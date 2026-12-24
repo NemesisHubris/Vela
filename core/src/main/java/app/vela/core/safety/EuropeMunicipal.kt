@@ -30,7 +30,7 @@ object EuropeMunicipal {
     val countries: List<EuMunicipalCountry> = listOf(
         EuMunicipalCountry(
             "fi-statfin", "FI", "Finland", "fi_kunta.json",
-            "Statistics Finland, StatFin recorded offences by municipality 2025, table 13ex, and population 11ra (CC BY 4.0); GISCO LAU 2023 municipality outlines (EuroGeographics)",
+            "Statistics Finland, StatFin recorded offences by municipality 2025, table 13ex (vehicle crime includes stealing a motor vehicle for temporary use), and population 11ra (CC BY 4.0); GISCO LAU 2023 municipality outlines (EuroGeographics)",
             AreaUnit.MUNICIPALITY, "municipality level", 5_600_000,
         ),
         EuMunicipalCountry(
@@ -50,7 +50,7 @@ object EuropeMunicipal {
         ),
         EuMunicipalCountry(
             "pl-police", "PL", "Poland", "pl_powiaty.json",
-            "Statistics Poland, offenses recorded by the police by district, 2025",
+            "Statistics Poland, offenses recorded by the police by district, 2025 (violence is fights, beatings and homicide only)",
             AreaUnit.MUNICIPALITY, "district level", 37_500_000,
         ),
         EuMunicipalCountry(

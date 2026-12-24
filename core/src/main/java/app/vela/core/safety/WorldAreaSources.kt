@@ -68,7 +68,7 @@ object WorldAreaProfiles {
 object WorldAreaSources {
     /** Spain by municipality: not a profile of its own (a test pins Madrid to the Eurostat profile), asked first by the Eurostat source for a place in Spain. */
     fun spain(fetcher: SafetyFetcher): SafetySource = AreaTableSource(
-        "es-municipality", "Ministerio del Interior, Balance de Criminalidad by municipality (Ley 37/2007 reuse); Wikidata population (CC0); geoBoundaries outlines (CC BY 4.0)",
+        "es-municipality", "Ministerio del Interior, Balance de Criminalidad by municipality, sexual offenses not counted as violence (Ley 37/2007 reuse); Wikidata population (CC0) and Eurostat national population; geoBoundaries outlines (CC BY 4.0)",
         "es_municipalities.json", AreaUnit.MUNICIPALITY, AreaTableSource.POLYGONS, fetcher,
     )
 
@@ -89,7 +89,7 @@ object WorldAreaSources {
 
     /** Japan by prefecture: also the level a place outside the Osaka neighborhoods answers at. */
     private fun japanPrefecture(fetcher: SafetyFetcher): SafetySource = AreaTableSource(
-        "jp-prefecture", "National Police Agency recorded offences by prefecture via the e-Stat Statistics Dashboard; GSI reverse geocoder",
+        "jp-prefecture", "National Police Agency recorded offences by prefecture, police yearbook 2025; 2025 census, preliminary counts; GSI reverse geocoder",
         "jp_prefectures.json", AreaUnit.REGION, AreaTableSource.JAPAN_PREFECTURE, fetcher,
     )
 
@@ -110,15 +110,15 @@ object WorldAreaSources {
             "gb_ni_districts.json", AreaUnit.MUNICIPALITY, AreaTableSource.onsDistrict("N09"), fetcher,
         ),
         AreaTableSource(
-            "se-kommun", "Brottsförebyggande rådet via Kolada (RKA), reported offences by municipality (CC BY 4.0); SCB municipality outlines",
+            "se-kommun", "Brottsförebyggande rådet (Brå), reported assaults, attempted murders and robberies by municipality, and vehicle crime via Kolada (RKA, CC BY 4.0); SCB municipality outlines",
             "se_kommun.json", AreaUnit.MUNICIPALITY, AreaTableSource.POLYGONS, fetcher, otherwise = EurostatRegionSource(fetcher),
         ),
         AreaTableSource(
-            "br-municipality", "Ministerio da Justica e Seguranca Publica, Sinesp VDE occurrences by municipality; IBGE population and boundaries",
+            "br-municipality", "Ministerio da Justica e Seguranca Publica, Sinesp VDE occurrences by municipality (violence is killings and attempted killings only); IBGE population and boundaries",
             "br_municipalities.json", AreaUnit.MUNICIPALITY, BrazilMunicipalityLocator(), fetcher,
         ),
         AreaTableSource(
-            "in-state", "National Crime Records Bureau, Crime in India 2022 (Table 1A.4, Government Open Data License - India); geoBoundaries (CC BY 2.5 IN)",
+            "in-state", "National Crime Records Bureau, Crime in India 2024 (Table 1A.4, Government Open Data License - India); geoBoundaries (CC BY 2.5 IN)",
             "in_states.json", AreaUnit.REGION, AreaTableSource.POLYGONS, fetcher,
         ),
         AreaTableSource(
@@ -139,7 +139,7 @@ object WorldAreaSources {
         ),
         AreaTableSource(
             "pe-district", "Peruvian Ministry of the Interior, police reports by district (Open Data Commons Attribution License)",
-            "pe_districts.json", AreaUnit.MUNICIPALITY, AreaTableSource.POLYGONS, fetcher,
+            "pe_districts.json", AreaUnit.MUNICIPALITY, AreaTableSource.POLYGONS, fetcher, minResidents = FineLevels.MIN_SUBURB_RESIDENTS,
         ),
         AreaTableSource(
             "kr-district", "Korean National Police Agency; Statistics Korea",
@@ -156,7 +156,7 @@ object WorldAreaSources {
         WaPoliceSource(fetcher),
         AreaTableSource(
             "au-act", "ACT Policing crime statistics by suburb (CC BY 4.0); ABS Census 2021 population and suburb boundaries",
-            "au_act_suburbs.json", AreaUnit.NEIGHBOURHOOD, AreaTableSource.POLYGONS, fetcher, otherwise = NswBocsSource(fetcher),
+            "au_act_suburbs.json", AreaUnit.NEIGHBOURHOOD, AreaTableSource.POLYGONS, fetcher, minResidents = FineLevels.MIN_SUBURB_RESIDENTS, otherwise = NswBocsSource(fetcher),
         ),
         buenosAiresComuna(fetcher),
         AreaTableSource(

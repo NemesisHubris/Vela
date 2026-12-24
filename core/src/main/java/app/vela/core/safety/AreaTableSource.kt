@@ -125,6 +125,8 @@ class AreaTableSource(
     private val levelLabel: String? = null,
     /** A unit whose level differs from the table's ([levelLabel]): its key to its own tier label (Uganda's "Kampala Metropolitan area"). */
     private val levelByKey: Map<String, String> = emptyMap(),
+    /** An area with fewer residents shows its counts and no rate: one or two crimes would change its level. */
+    private val minResidents: Int = 0,
 ) : SafetySource {
     override val attribution: String = otherwise?.let { "$attribution; ${it.attribution}" } ?: attribution
 
@@ -161,7 +163,7 @@ class AreaTableSource(
         put(SafetyCategory.ALL_OFFENSES, row.all, ref?.all)
         if (mine.isEmpty()) return null
         return AreaData(
-            id, row.name.ifBlank { serviceName ?: return null }, unit, mine, row.residents, refRates, table.referenceName, table.period,
+            id, row.name.ifBlank { serviceName ?: return null }, unit, mine, row.residents.takeIf { it >= minResidents }, refRates, table.referenceName, table.period,
             mine.keys.toSet(), generalTheft = general && SafetyCategory.THEFT_PERSON in mine, compare = true, levelLabel = levelLabel,
         )
     }

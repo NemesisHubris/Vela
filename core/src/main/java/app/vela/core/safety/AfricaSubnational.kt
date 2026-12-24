@@ -26,23 +26,18 @@ class AfricaCountry(
 object AfricaSubnational {
     val countries: List<AfricaCountry> = listOf(
         AfricaCountry(
-            "ng-state", "NG", "Nigeria", "ng_states.json",
-            "National Bureau of Statistics (Nigeria), Crime Statistics: Reported Offences by Type and State 2017, and projected population 2017 (Demographic Statistics Bulletin 2020); geoBoundaries/GRID3 state outlines (CC BY 4.0)",
-            AreaUnit.REGION, "state level", 200_000_000,
-        ),
-        AfricaCountry(
             "tz-region", "TZ", "Tanzania", "tz_regions.json",
-            "National Bureau of Statistics (Tanzania) and Tanzania Police Force, Crime and Traffic Incidents Statistics January-December 2025, and the 2022 census (Tanzania in Figures 2024); geoBoundaries/NBS region outlines (CC BY 4.0)",
+            "National Bureau of Statistics (Tanzania) and Tanzania Police Force, Crime and Traffic Incidents Statistics January-December 2025 (violence is murder and rape only: the report lists no assaults), and the 2022 census (Tanzania in Figures 2024); geoBoundaries/NBS region outlines (CC BY 4.0)",
             AreaUnit.REGION, "region level", 65_000_000,
         ),
         AfricaCountry(
             "zw-province", "ZW", "Zimbabwe", "zw_provinces.json",
-            "Zimbabwe National Statistics Agency (ZIMSTAT), Crime in Zimbabwe, Fourth Quarter 2025 (police recorded crime by province, one quarter); geoBoundaries/ZIMSTAT province outlines (CC BY 3.0 IGO)",
+            "Zimbabwe National Statistics Agency (ZIMSTAT), Crime in Zimbabwe, Fourth Quarter 2025, First Quarter 2026 and Second Quarter 2026 (police recorded crime by province, three quarters added); geoBoundaries/ZIMSTAT province outlines (CC BY 3.0 IGO)",
             AreaUnit.REGION, "province level", 15_000_000,
         ),
         AfricaCountry(
             "ke-county", "KE", "Kenya", "ke_counties.json",
-            "National Police Service, Annual Crime Report 2021 (offences per county), checked against the KNBS Economic Survey 2026; KNBS 2019 census population; geoBoundaries county outlines (public domain)",
+            "Kenya National Bureau of Statistics, Economic Survey 2026, Table 17.2 (crimes reported to the police by county, 2025, provisional, all offenses together); KNBS 2019 census population; geoBoundaries county outlines (public domain)",
             AreaUnit.REGION, "county level", 48_000_000,
         ),
         AfricaCountry(
@@ -57,7 +52,7 @@ object AfricaSubnational {
             // The three Kampala Metropolitan Police regions are one unit over the Kampala, Wakiso and Mukono outlines (africa_ug.py).
             levelByKey = mapOf("UGKMP" to "metropolitan police area level"),
         ),
-        // Totals only: the report publishes one all-offenses figure per district and no kinds (the page model's totals-only row).
+        // Totals only (the page model's totals-only row): the report lists its kinds by police station, not by district, so the bundled row is the all-offenses figure.
         AfricaCountry(
             "mw-district", "MW", "Malawi", "mw_districts.json",
             "Malawi Police Service, Annual Report 2023 (recorded cases by district, all offenses together, the cities counted in their districts); Malawi National Statistics Office 2023 population projection via OCHA COD-PS; NSO/OCHA district outlines (CC BY-IGO)",

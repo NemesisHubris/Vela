@@ -30,7 +30,7 @@ class WorldAreaTablesTest {
     @Test fun `victoria table holds the 79 areas with residents and a state reference`() {
         val t = AreaTables.load("au_vic_lga.json")
         assertEquals(79, t.rows.size)
-        assertTrue(t.period.startsWith("Year ending June"))
+        assertTrue(t.period.startsWith("Year ending September"))
         assertTrue(t.ref!!.residents in 6_000_000..8_000_000)
         assertTrue(t.rows.values.all { it.residents > 0 && it.violence != null && it.person == null })
         assertEquals("Melbourne", t.rows.getValue("24600").name)
@@ -63,7 +63,8 @@ class WorldAreaTablesTest {
     @Test fun `japan table holds 47 prefectures and osaka resolves through the reverse geocoder`() = runBlocking {
         val t = AreaTables.load("jp_prefectures.json")
         assertEquals(47, t.rows.size)
-        assertEquals("2023", t.period)
+        assertEquals("2025", t.period)
+        assertEquals(69_137, t.rows.values.sumOf { it.violence!! })
         assertTrue(t.ref!!.residents in 120_000_000..127_000_000)
         val http = Http { res("gsi_osaka.json") }
         val d = source("jp-prefecture", http).load(req(LatLng(34.6937, 135.5023))) as AreaData
@@ -119,6 +120,9 @@ class WorldAreaTablesTest {
     @Test fun `sweden holds 290 municipalities with outlines and hands neighbours to the eurostat source`() = runBlocking {
         val t = AreaTables.load("se_kommun.json")
         assertEquals(290, t.rows.size)
+        // Assaults with attempted murders, all robberies, and a reference that is the sum of the rows.
+        assertEquals(10_835, t.rows.getValue("0180").violence); assertEquals(499, t.rows.getValue("0180").robbery)
+        assertEquals(t.rows.values.sumOf { it.violence!! }, t.ref!!.violence); assertEquals(t.rows.values.sumOf { it.robbery!! }, t.ref!!.robbery)
         assertEquals(t.rows.keys, t.rings.keys)
         assertEquals("Stockholm", t.rows.getValue("0180").name)
         val http = Http { null }
@@ -181,7 +185,7 @@ class WorldAreaTablesTest {
     @Test fun `india table holds 36 states and bengaluru resolves to karnataka by bundled outline`() = runBlocking {
         val t = AreaTables.load("in_states.json")
         assertEquals(36, t.rows.size)
-        assertEquals("2022", t.period)
+        assertEquals("2024", t.period)
         assertTrue(t.ref!!.residents in 1_200_000_000..1_500_000_000)
         assertTrue(t.rows.values.all { it.person == null && it.violence != null && it.robbery != null && it.vehicle != null && it.theft != null })
         val http = Http { null }
@@ -222,8 +226,11 @@ class WorldAreaTablesTest {
         val t = AreaTables.load("es_municipalities.json")
         assertTrue(t.rows.size in 420..440)
         assertEquals(t.rows.keys, t.rings.keys)
-        assertTrue(t.period.startsWith("Jan to Jun"))
+        assertTrue(t.period.startsWith("Jan to Sep"))
         assertTrue(t.rows.values.all { it.residents > 10_000 && it.violence != null && it.robbery != null && it.vehicle != null && it.person == null })
+        // The reference is the whole country: the national residents, and killings, attempts and serious injuries without sexual offenses.
+        assertEquals(49_590_099, t.ref!!.residents); assertEquals(27_178, t.ref!!.violence)
+        assertTrue(t.rows.values.sumOf { it.violence!! } < t.ref!!.violence!!)
         val src = SafetySources.default(SafetyFetcher(Http { null }))["eurostat-region"]!!
         assertEquals("eurostat-region", SafetyProfiles.at(LatLng(40.4168, -3.7038))?.sourceId)
         for ((name, p) in listOf(
@@ -309,7 +316,11 @@ class WorldAreaTablesTest {
 
     @Test fun `korea table feeds violence robbery and general theft and routes before japan`() = runBlocking {
         val t = AreaTables.load("kr_districts.json")
-        assertTrue(t.rows.size in 215..235)
+        assertEquals(229, t.rows.size)
+        assertEquals(390_618, t.rows.getValue("29010").residents)
+        // The three districts a 2026 reform renamed keep the outlines and names their crime figures were counted in.
+        assertEquals(listOf(834, 172, 2_106), listOf("23010", "23020", "23080").map { t.rows.getValue(it).violence })
+        assertEquals("23020", t.keyAt(37.4738, 126.6432))
         assertEquals(t.rows.keys, t.rings.keys)
         assertTrue(t.rows.values.all { it.vehicle == null && it.person == null && it.theft != null && it.violence != null })
         val d = source("kr-district", Http { null }).load(req(LatLng(35.1631, 129.1639))) as AreaData
@@ -363,6 +374,7 @@ class WorldAreaTablesTest {
 
     @Test fun `buenos aires holds 15 comunas with census residents and finds the obelisco comuna`() = runBlocking {
         val t = AreaTables.load("ar_ba_comunas.json")
+        assertEquals("a car theft is vehicle crime and not general theft too", 44_970, t.ref!!.theft)
         assertEquals(15, t.rows.size)
         assertEquals(t.rows.keys, t.rings.keys)
         assertTrue(t.ref!!.residents in 3_000_000..3_300_000)

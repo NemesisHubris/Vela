@@ -81,8 +81,8 @@ class SydneySuburbTest {
         val t = FineTables.load(FineLevels2.SYDNEY_RESOURCE)
         assertEquals(899, t.units.size)
         assertEquals(expected(t.ref)[SafetyCategory.ROBBERY]!! * 1000.0 / t.refResidents, d.referencePer1000[SafetyCategory.ROBBERY]!!, 1e-9)
-        // A suburb under 200 residents is a count-only row.
-        val tiny = t.units.first { it.residents < FineLevels.MIN_RESIDENTS && it.counts.isNotEmpty() }
+        // A suburb under 1,000 residents is a count-only row.
+        val tiny = t.units.first { it.residents < FineLevels.MIN_SUBURB_RESIDENTS && it.counts.isNotEmpty() }
         val c = FineLevels2.sydney((tiny.south + tiny.north) / 2, (tiny.west + tiny.east) / 2)
         if (c != null && c.areaName == tiny.name) assertNull(c.residents)
     }
