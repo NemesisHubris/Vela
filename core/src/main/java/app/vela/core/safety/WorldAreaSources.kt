@@ -175,12 +175,12 @@ object WorldAreaSources {
      * police precinct. Each falls through to the old source for a point in no unit.
      */
     fun fineLevels(fetcher: SafetyFetcher): List<SafetySource> = listOf(
-        FineFirstSource(TokyoMpdSource(fetcher), FineLevels.TOKYO_ATTRIBUTION, FineLevels::tokyo),
-        FineFirstSource(RioSource(fetcher), FineLevels.RIO_ATTRIBUTION, FineLevels::rio),
+        FineFirstSource(TokyoMpdSource(fetcher), FineLevels.TOKYO_ATTRIBUTION, FineLevels::tokyo, { FineTables.load(FineLevels.TOKYO_RESOURCE) }),
+        FineFirstSource(RioSource(fetcher), FineLevels.RIO_ATTRIBUTION, FineLevels::rio, FineLevels::rioTable),
         // Sao Paulo by police district, Sydney by suburb, Buenos Aires by barrio.
-        FineFirstSource(SaoPauloSource(fetcher), FineLevels2.SAO_PAULO_ATTRIBUTION, FineLevels2::saoPaulo),
-        FineFirstSource(NswBocsSource(fetcher), FineLevels2.SYDNEY_ATTRIBUTION, FineLevels2::sydney),
-        FineFirstSource(buenosAiresComuna(fetcher), FineLevels2.BUENOS_AIRES_ATTRIBUTION, FineLevels2::buenosAires),
+        FineFirstSource(SaoPauloSource(fetcher), FineLevels2.SAO_PAULO_ATTRIBUTION, FineLevels2::saoPaulo, { FineTables.load(FineLevels2.SAO_PAULO_RESOURCE) }),
+        FineFirstSource(NswBocsSource(fetcher), FineLevels2.SYDNEY_ATTRIBUTION, FineLevels2::sydney, { FineTables.load(FineLevels2.SYDNEY_RESOURCE) }),
+        FineFirstSource(buenosAiresComuna(fetcher), FineLevels2.BUENOS_AIRES_ATTRIBUTION, FineLevels2::buenosAires, { FineTables.load(FineLevels2.BUENOS_AIRES_RESOURCE) }),
     )
 
     /** Buenos Aires by comuna: the level a point outside every barrio outline still answers at. */

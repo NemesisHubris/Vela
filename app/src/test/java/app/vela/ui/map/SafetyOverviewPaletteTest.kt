@@ -1,14 +1,19 @@
 package app.vela.ui.map
 
+import app.vela.core.model.LatLng
 import app.vela.core.safety.CrimeLabel
+import app.vela.core.safety.OverviewItem
+import app.vela.core.safety.SafetyUsLocal
 import app.vela.core.safety.OverviewTier
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.pow
 
-/** The overview ramp, the faded fill and the legend entries. */
+/** The layer's one color ramp, how light its fills are and which swatches the legend names. */
 class SafetyOverviewPaletteTest {
+    private val town = SafetyUsLocal.at(LatLng(38.5449, -121.7405))!!.item
+
     private fun rgb(hex: String) = doubleArrayOf(
         hex.substring(1, 3).toInt(16) / 255.0, hex.substring(3, 5).toInt(16) / 255.0, hex.substring(5, 7).toInt(16) / 255.0,
     )
@@ -26,9 +31,9 @@ class SafetyOverviewPaletteTest {
     private val protanopia = arrayOf(doubleArrayOf(0.152286, 1.052583, -0.204868), doubleArrayOf(0.114503, 0.786281, 0.099216), doubleArrayOf(-0.003882, -0.048116, 1.051998))
 
     @Test fun `the ramp separates by lightness for normal vision, deuteranopia and protanopia`() {
-        val low = rgb(SafetyLayerLogic.overviewFill(CrimeLabel.LOW))
-        val mod = rgb(SafetyLayerLogic.overviewFill(CrimeLabel.MODERATE))
-        val high = rgb(SafetyLayerLogic.overviewFill(CrimeLabel.HIGH))
+        val low = rgb(SafetyLayerLogic.fill(CrimeLabel.LOW))
+        val mod = rgb(SafetyLayerLogic.fill(CrimeLabel.MODERATE))
+        val high = rgb(SafetyLayerLogic.fill(CrimeLabel.HIGH))
         for (m in listOf(null, deuteranopia, protanopia)) {
             val l = luminance(low, m); val o = luminance(mod, m); val h = luminance(high, m)
             assertTrue("low lighter than moderate", l - o > 0.12)
@@ -46,8 +51,10 @@ class SafetyOverviewPaletteTest {
 
     @Test fun `the legend names country figures only for a regional view that has them`() {
         val levels = listOf(SafetyLayerLogic.LegendEntry.LOW, SafetyLayerLogic.LegendEntry.MODERATE, SafetyLayerLogic.LegendEntry.HIGH)
-        assertEquals(levels + SafetyLayerLogic.LegendEntry.FALLBACK, SafetyLayerLogic.legendEntries(OverviewTier.CITY, true))
-        assertEquals(levels, SafetyLayerLogic.legendEntries(OverviewTier.CITY, false))
-        assertEquals(levels, SafetyLayerLogic.legendEntries(OverviewTier.COUNTRY, true))
+        fun view(tier: OverviewTier, vararg backdrop: OverviewItem) = SafetyMapState(answered = true, overview = SafetyOverviewShown(tier, listOf(town), backdrop.toList()))
+        assertEquals(levels + SafetyLayerLogic.LegendEntry.FALLBACK, SafetyLayerLogic.legendEntries(view(OverviewTier.CITY, town)))
+        assertEquals(levels, SafetyLayerLogic.legendEntries(view(OverviewTier.CITY)))
+        assertEquals(levels, SafetyLayerLogic.legendEntries(view(OverviewTier.COUNTRY, town)))
+        assertEquals("a blank map names no colors", emptyList<Any>(), SafetyLayerLogic.legendEntries(SafetyMapState(answered = true)))
     }
 }

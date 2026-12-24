@@ -610,6 +610,35 @@ class SafetyRepository(
         return SafetyResult.Data(LayerData.Points(records, mainData.periodLabel, fromDay, to, partial))
     }
 
+    /**
+     * The bundled areas in the view, each in its own outline with the label its place sheet shows: neighborhoods where a city table
+     * has them, else the areas of the sources at the center and the corners. No request, but tables are parsed: call it off the main thread.
+     */
+    fun shapesIn(south: Double, west: Double, north: Double, east: Double): List<HoodShape> {
+        val hoods = SafetyHoods.shapesIn(south, west, north, east)
+        if (hoods.isNotEmpty()) return hoods
+        val tried = HashSet<String>()
+        return centerAndCorners(south, west, north, east).flatMap { p ->
+            SafetyProfiles.matching(snap(p)).asSequence().filter { tried.add(it.sourceId) }
+                .map { sources[it.sourceId]?.shapesIn(south, west, north, east).orEmpty() }.firstOrNull { it.isNotEmpty() }.orEmpty()
+        }.distinct()
+    }
+
+    /** True when a source at [p] lists single reports, so a close map view there has more to ask for than the bundled areas. */
+    fun listsReportsAt(p: LatLng): Boolean = layerProfile(p)?.listsReports == true
+
+    /** Lets the map ask the sources of a view again although they failed less than [SOURCE_WAIT_MS] ago. */
+    fun retryLayer(south: Double, west: Double, north: Double, east: Double) {
+        val asked = centerAndCorners(south, west, north, east).mapNotNull { layerProfile(it)?.id }.toSet()
+        synchronized(this) {
+            sourceFailures.keys.removeAll(asked)
+            cornerFailures.keys.removeAll(asked)
+        }
+    }
+
+    private fun centerAndCorners(south: Double, west: Double, north: Double, east: Double): List<LatLng> =
+        listOf(LatLng((south + north) / 2, centerLng(west, east)), LatLng(south, west), LatLng(south, east), LatLng(north, west), LatLng(north, east))
+
     /** The profile whose source answers the map layer at [p]. */
     private fun layerProfile(p: LatLng): SafetyProfile? = SafetyProfiles.matching(snap(p)).firstOrNull { it.sourceId in sources }
 

@@ -28,6 +28,12 @@ interface SafetySource {
      */
     suspend fun loadResult(req: SafetyRequest): SafetyResult<SafetyData> = load(req)?.let { SafetyResult.Data(it) } ?: SafetyResult.Failed
 
+    /**
+     * The source's bundled areas that meet the view, each in its own outline and with the label its place sheet shows. Empty for a
+     * source with no bundled outlines. No request, but the first call parses a table: never call it on the main thread.
+     */
+    fun shapesIn(south: Double, west: Double, north: Double, east: Double): List<HoodShape> = emptyList()
+
     /** City-wide 12-month totals per category (one aggregate request per dataset) for the baseline; null when unsupported or failed. */
     suspend fun cityTotals(window: SafetyWindow): Map<SafetyCategory, Int>? = null
 

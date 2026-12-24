@@ -1860,19 +1860,36 @@
     <string name="safety_chip_violence">Violence</string>
     <string name="safety_chip_theft">Theft</string>
     <string name="safety_chip_car">Car break-ins</string>
-    <string name="safety_ov_zoom">Zoom in to see reports</string>
-    <string name="safety_ov_loading">Loading reports</string>
-    <string name="safety_ov_quiet">Nothing above typical in this view</string>
-    <string name="safety_ov_country">Country level (homicide rates)</string>
-    <string name="safety_ov_city">City and municipality level</string>
-    <string name="safety_ov_city_rate">Per 100,000 people, by municipality</string>
-    <string name="safety_ov_country_rate">Homicides per 100,000, by country</string>
+    <string name="safety_this_spot">This spot</string>
+    <!-- The one or two lines under the chips of the Safety map layer: what the shading stands for. -->
+    <string name="safety_map_loading">Looking up crime data</string>
+    <string name="safety_map_countries">Homicide rate by country</string>
+    <string name="safety_map_cities">Crime rate by city or district</string>
+    <string name="safety_map_areas">Crime level by area</string>
+    <!-- %1$s is a period, such as 2025. -->
+    <string name="safety_map_areas_period">Crime level by area, %1$s</string>
+    <string name="safety_map_none">No crime data here. That does not mean there is no crime.</string>
     <string name="safety_ov_backdrop">Country data</string>
-    <string name="safety_local_pill">%1$s: %2$s · %3$s data, %4$s</string>
-    <string name="safety_local_city">city</string>
-    <string name="safety_local_county">county</string>
-    <string name="safety_local_state">state</string>
-    <string name="safety_ov_country_only">%1$s: country data only here</string>
+    <!-- %1$s is a place, %2$s its level (Low, Moderate, High). -->
+    <string name="safety_figure_title">%1$s: %2$s</string>
+    <!-- %1$s is a period, such as 2025. -->
+    <string name="safety_figure_city">Figure for the whole city, %1$s</string>
+    <string name="safety_figure_county">Figure for the whole county, %1$s</string>
+    <string name="safety_figure_state">Figure for the whole state, %1$s</string>
+    <string name="safety_figure_country">Figure for the whole country, %1$s</string>
+    <!-- Street reports: single crime reports with a location, drawn as a heat map. -->
+    <string name="safety_reports_loading">Loading street reports</string>
+    <string name="safety_reports_year">Street reports, past 12 months</string>
+    <!-- %1$s is a date. The source could not give all reports of the year. -->
+    <string name="safety_reports_partial">Some street reports, since %1$s</string>
+    <string name="safety_reports_none">No street reports in this view</string>
+    <string name="safety_reports_failed">Street reports did not load</string>
+    <string name="safety_reports_retry">Try again</string>
+    <string name="safety_reports_offline">Street reports need a connection</string>
+    <string name="safety_reports_low_data">Street reports are off in low data mode</string>
+    <string name="safety_reports_notes_off">Street reports are off. Turn on safety notes in Settings.</string>
+    <string name="safety_reports_fewer">Fewer</string>
+    <string name="safety_reports_more">More</string>
     <string name="safety_ov_low">Low</string>
     <string name="safety_ov_moderate">Moderate</string>
     <string name="safety_ov_high">High</string>

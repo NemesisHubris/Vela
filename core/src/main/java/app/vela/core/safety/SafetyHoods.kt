@@ -40,7 +40,11 @@ class HoodShape(
     val period: String,
     val polygons: List<List<DoubleArray>>,
     internal val box: DoubleArray,
-)
+) {
+    fun holds(lat: Double, lng: Double): Boolean = lat in box[0]..box[2] && lng in box[1]..box[3] && polygons.any { rings ->
+        SafetyCities.inRing(rings.first(), lat, lng) && rings.drop(1).none { SafetyCities.inRing(it, lat, lng) }
+    }
+}
 
 /**
  * One city's neighborhood table (`hoods/<id>.json`, built by the generator in the job folder from the city's own open
@@ -242,8 +246,7 @@ object SafetyHoods {
      * west greater than east. The first view of a city parses its table, so never call it on the main thread.
      */
     fun shapesIn(south: Double, west: Double, north: Double, east: Double): List<HoodShape> {
-        fun meets(b: DoubleArray) =
-            b[0] <= north && b[2] >= south && if (west <= east) b[1] <= east && b[3] >= west else b[1] <= east || b[3] >= west
+        fun meets(b: DoubleArray) = boxMeetsView(b, south, west, north, east)
         return index().filter { meets(it.box) }.flatMap { city(it.id)?.shapes.orEmpty() }.filter { meets(it.box) }
     }
 

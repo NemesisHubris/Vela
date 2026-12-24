@@ -8,10 +8,6 @@ import org.junit.Test
 
 /** What the map shades is what the place sheet says: each neighborhood in its own outline and its own label. */
 class SafetyHoodShapesTest {
-    private fun HoodShape.contains(lat: Double, lng: Double) = polygons.any { rings ->
-        SafetyCities.inRing(rings.first(), lat, lng) && rings.drop(1).none { SafetyCities.inRing(it, lat, lng) }
-    }
-
     /** The centers of the grid cells in the box, [step] degrees apart. */
     private fun cells(box: DoubleArray, step: Double): List<LatLng> =
         generateSequence(box[0] + step / 2) { it + step }.takeWhile { it < box[2] }.flatMap { lat ->
@@ -26,7 +22,7 @@ class SafetyHoodShapesTest {
             var checked = 0
             for (p in cells(box, 2 * SafetyRepository.CELL_DEG)) {
                 val unit = city.unitAt(p.lat, p.lng) ?: continue
-                val shape = shapes.first { it.contains(p.lat, p.lng) }
+                val shape = shapes.first { it.holds(p.lat, p.lng) }
                 assertEquals("$id ${unit.name}", SafetyClassifier.unit(city, unit)!!.label, shape.label)
                 checked++
             }
@@ -41,7 +37,7 @@ class SafetyHoodShapesTest {
             for ((unit, shape) in city.units.zip(city.shapes)) {
                 val step = (unit.box[2] - unit.box[0]).coerceAtLeast(unit.box[3] - unit.box[1]) / 12
                 for (p in cells(unit.box, step)) {
-                    assertEquals("${entry.id} ${unit.name} $p", unit.contains(p.lat, p.lng), shape.contains(p.lat, p.lng))
+                    assertEquals("${entry.id} ${unit.name} $p", unit.contains(p.lat, p.lng), shape.holds(p.lat, p.lng))
                 }
             }
         }

@@ -33,10 +33,10 @@ class SafetyLayerUsLocalTest {
 
     @Test fun `the close-view tint is lighter than the overview tint at every level and grows with the level`() {
         for (l in listOf(CrimeLabel.LOW, CrimeLabel.MODERATE, CrimeLabel.HIGH)) {
-            assertTrue(SafetyLayerLogic.localOpacity(l) < SafetyLayerLogic.overviewOpacity(l))
+            assertTrue(SafetyLayerLogic.areaOpacity(l) < SafetyLayerLogic.overviewOpacity(l))
         }
-        assertTrue(SafetyLayerLogic.localOpacity(CrimeLabel.LOW) < SafetyLayerLogic.localOpacity(CrimeLabel.MODERATE))
-        assertTrue(SafetyLayerLogic.localOpacity(CrimeLabel.MODERATE) < SafetyLayerLogic.localOpacity(CrimeLabel.HIGH))
-        assertTrue(SafetyLayerLogic.localOpacity(CrimeLabel.HIGH) <= 0.3)
+        assertTrue(SafetyLayerLogic.areaOpacity(CrimeLabel.LOW) < SafetyLayerLogic.areaOpacity(CrimeLabel.MODERATE))
+        assertTrue(SafetyLayerLogic.areaOpacity(CrimeLabel.MODERATE) < SafetyLayerLogic.areaOpacity(CrimeLabel.HIGH))
+        assertTrue(SafetyLayerLogic.areaOpacity(CrimeLabel.HIGH) <= 0.3)
     }
 }

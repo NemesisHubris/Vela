@@ -4914,9 +4914,6 @@ fun VelaMapView(
                             return@handleTap true
                         }
                     }
-                    if (!navMode && SafetyLayerTap.handle(map, box, LatLng(tapped.latitude, tapped.longitude), navMode)) {
-                        return@handleTap true
-                    }
                     val bldgLayers = (sequenceOf("building", "building-3d") +
                         (map.style?.layers?.asSequence()?.map { it.id }?.filter { it.startsWith("vela-ovl-") }
                             ?: emptySequence())).toList().toTypedArray()
@@ -4924,7 +4921,8 @@ fun VelaMapView(
                         longPress.value(LatLng(tapped.latitude, tapped.longitude))
                         return@handleTap true
                     }
-                    false
+                    // The Safety shading covers whole cities, so it only gets a tap nothing else wanted.
+                    SafetyLayerTap.handle(map, box, LatLng(tapped.latitude, tapped.longitude), navMode)
                 }
                 map.addOnMapClickListener { handleTap(it) }
                 // Only flag camera settling when the user dragged the map (not

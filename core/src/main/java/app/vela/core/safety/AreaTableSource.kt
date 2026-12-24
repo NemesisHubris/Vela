@@ -40,6 +40,9 @@ class AreaTable(
         }
     }
 
+    /** The map shape of each area asked for so far (null = it has no level), dropped with the table. */
+    internal val shapes = HashMap<String, HoodShape?>()
+
     /** The same outlines with the smallest first, for tables where one area encloses another ([EuropeMunicipal]). */
     internal val smallestFirst: EuropeMunicipal.Index by lazy { EuropeMunicipal.Index(this) }
 
@@ -144,6 +147,24 @@ class AreaTableSource(
         val data = row?.let { build(table, it, found.name, levelByKey[found.key] ?: levelLabel) }
         synchronized(cache) { cache[found.key] = clock() to data }
         return data
+    }
+
+    /** Only the tables with an outline over the view are parsed; a view that meets none of them goes to [otherwise]. */
+    override fun shapesIn(south: Double, west: Double, north: Double, east: Double): List<HoodShape> {
+        fun meets(s: Double, w: Double, n: Double, e: Double) = boxMeetsView(doubleArrayOf(s, w, n, e), south, west, north, east)
+        val own = if (AreaIndex.boxes(resource, 0.0).none { meets(it.south, it.west, it.north, it.east) }) emptyList() else {
+            val table = AreaTables.load(resource)
+            synchronized(table.shapes) {
+                table.boxes.filter { meets(it.south, it.west, it.north, it.east) }.mapNotNull { box ->
+                    if (box.key !in table.shapes) {
+                        table.shapes[box.key] = table.rows[box.key]?.let { build(table, it, null, levelByKey[box.key] ?: levelLabel) }
+                            ?.let { shapeOf(it, box.rings, doubleArrayOf(box.south, box.west, box.north, box.east)) }
+                    }
+                    table.shapes[box.key]
+                }
+            }
+        }
+        return own.ifEmpty { otherwise?.shapesIn(south, west, north, east).orEmpty() }
     }
 
     private fun build(table: AreaTable, row: AreaRow, serviceName: String?, levelLabel: String?): AreaData? {
