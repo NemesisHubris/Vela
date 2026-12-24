@@ -2,6 +2,7 @@ package app.vela.core.safety
 
 import app.vela.core.model.LatLng
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 
@@ -246,14 +247,14 @@ open class SafetyWorldSource(
 
     /**
      * One download a month at most, kept with its time in [store], so a store that outlives the app saves the next launch the request.
-     * A failed try keeps the bundled table and is repeated after [RETRY_MS].
+     * A failed try, or one still going after [WAIT_MS] (a place is waiting for it), keeps the bundled table and is repeated after [RETRY_MS].
      */
     suspend fun refreshIfStale(store: SafetyStore? = null) {
         val f = fetcher ?: return
         if (isWithin(fetchedAt, MONTH_MS) || isWithin(triedAt, RETRY_MS)) return
         triedAt = clock()
         store?.get(STORE_KEY)?.takeIf { (at, _) -> isWithin(at, MONTH_MS) }?.let { (at, body) -> if (use(body)) { fetchedAt = at; return } }
-        val body = try { f.get(SafetyWorld.WORLD_URL) } catch (e: CancellationException) { triedAt = null; throw e } catch (e: Exception) { null } ?: return
+        val body = try { withTimeoutOrNull(WAIT_MS) { f.get(SafetyWorld.WORLD_URL) } } catch (e: CancellationException) { triedAt = null; throw e } catch (e: Exception) { null } ?: return
         if (!use(body)) return
         fetchedAt = clock()
         store?.put(STORE_KEY, clock(), body)
@@ -273,6 +274,9 @@ open class SafetyWorldSource(
     companion object {
         const val MONTH_MS = 30L * 24 * 3_600_000
         const val RETRY_MS = 30L * 60_000
+
+        /** The table arrives in under half a second when its host is well. */
+        const val WAIT_MS = 2_000L
         private const val STORE_KEY = "world-table"
     }
 }

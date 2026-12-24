@@ -129,7 +129,7 @@ class XlsxStreamTest {
     @Test fun `mexico source answers from the real layout`() = runBlocking {
         val xlsx = realLayoutXlsx(210)
         val http = CountingHttp(text = { null }, binary = { if (it.endsWith(".xlsx")) xlsx else null })
-        val data = MexicoSource(SafetyFetcher(http)).load(SafetyRequest(LatLng(32.5, -117.0), window)) as AreaData
+        val data = MexicoSource(SafetyFetcher(http), table = null).load(SafetyRequest(LatLng(32.5, -117.0), window)) as AreaData
         assertEquals("Tijuana", data.areaName)
         assertEquals(105 * 10, data.counts[SafetyCategory.ROBBERY])
     }
@@ -137,7 +137,7 @@ class XlsxStreamTest {
     @Test fun `a file that does not parse is not fetched again on the next open`() = runBlocking {
         var now = 1_000_000L
         val http = CountingHttp(text = { null }, binary = { if (it.endsWith(".xlsx")) "not a zip".toByteArray() else null })
-        val src = MexicoSource(SafetyFetcher(http), clock = { now })
+        val src = MexicoSource(SafetyFetcher(http), table = null, clock = { now })
         val req = SafetyRequest(LatLng(19.355, -99.1625), window)
         assertNull(src.load(req))
         val first = http.binaryCalls

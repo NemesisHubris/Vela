@@ -57,7 +57,7 @@ class SafetyWhatThePhoneHasTest {
     @Test fun `a source read offline still asks once it can`() = runBlocking {
         val saoPaulo = LatLng(-23.5505, -46.6333)
         val tijuana = LatLng(32.5149, -117.0382)
-        for ((source, p) in listOf(SaoPauloSource(SafetyFetcher(http)) to saoPaulo, MexicoSource(SafetyFetcher(http)) to tijuana)) {
+        for ((source, p) in listOf(SaoPauloSource(SafetyFetcher(http)) to saoPaulo, MexicoSource(SafetyFetcher(http), table = null) to tijuana)) {
             http.asked.clear()
             val req = SafetyRequest(p, SafetyWindow(day))
             kotlinx.coroutines.withContext(NoRequests) { source.load(req) }

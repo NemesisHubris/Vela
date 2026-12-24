@@ -45,7 +45,9 @@ class SafetyNamesLatinTest {
         val bad = ArrayList<String>()
         for (f in files) {
             if (f.extension == "tsv") {
-                f.readLines().filter { AdminNames.hasNonLatinLetter(it) }.take(3).forEach { bad += "${f.name}: $it" }
+                // The Israeli table is looked up by the Hebrew name, its first column; the second is the one shown.
+                val shown = if (f.name == "il_localities.tsv") f.readLines().map { it.substringAfter('\t') } else f.readLines()
+                shown.filter { AdminNames.hasNonLatinLetter(it) }.take(3).forEach { bad += "${f.name}: $it" }
                 continue
             }
             val strings = ArrayList<String>()

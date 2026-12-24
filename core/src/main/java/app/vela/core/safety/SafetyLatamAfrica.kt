@@ -3,6 +3,9 @@ package app.vela.core.safety
 import app.vela.core.model.LatLng
 import app.vela.core.model.LatLngBounds
 import app.vela.core.util.scan
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -59,9 +62,11 @@ class ColombiaSource(private val fetcher: SafetyFetcher) : SafetySource {
         val wantTo = want.max() ?: return SafetyResult.Failed
         val from = "$wantFrom-01"
         val to = req.window.end.toString()
-        val hom = parseYm(fetcher.get(aggUrl(HOMICIDE, city.code, from, to))) ?: return SafetyResult.Failed
-        val per = parseYm(fetcher.get(aggUrl(HURTO_PERSONAS, city.code, from, to))) ?: return SafetyResult.Failed
-        val veh = parseYm(fetcher.get(aggUrl(HURTO_VEHICULOS, city.code, from, to))) ?: return SafetyResult.Failed
+        // Side by side: the portal takes up to 4 seconds for each table.
+        val (hom, per, veh) = coroutineScope {
+            listOf(HOMICIDE, HURTO_PERSONAS, HURTO_VEHICULOS).map { async { parseYm(fetcher.get(aggUrl(it, city.code, from, to))) } }.awaitAll()
+        }
+        if (hom == null || per == null || veh == null) return SafetyResult.Failed
         fun sum(m: Map<String, Int>): Int = want.filter { it >= wantFrom }.sumOf { m[it] ?: 0 }
         // One lagging (or empty) table must not emit a zero for its category: every table
         // needs at least 9 of the 12 months. A partial year is still scored, but the
@@ -357,18 +362,23 @@ internal object XlsxScan {
 /**
  * Mexico, municipality level: the SESNSP municipal file (xlsx, one row per municipality, crime type and
  * month, Jan to Oct 2026, 3.7 MB, cached a week). The current file is found on the historical-reports page
- * (its upload id changes every month); the last verified file is the fallback. Tracked: intentional
+ * (its upload id changes every month); the last verified file is the fallback. The bundled copy of its sums answers first while it is
+ * at most [BUNDLED_MONTHS] months old ([BundledCounts.MEXICO]), because the file is 3.7 MB. Tracked: intentional
  * homicide, femicide, intentional injury and rape = violence; street robbery = robbery; car, motorcycle and
  * parts theft = vehicle. Home and business burglary, fraud, threats, domestic violence and attempts are not
  * traveller categories and are left out (documented, like France's withheld indicators). The reference is
  * the same file's national sums over the same months. Residents are INEGI Censo 2020 per city.
  */
-class MexicoSource(
+class MexicoSource internal constructor(
     private val fetcher: SafetyFetcher,
     private val clock: () -> Long = System::currentTimeMillis,
     /** Fewest tracked rows a file must hold to be taken as the national file; tests with a trimmed fixture lower it. */
     private val minRows: Int = MIN_ROWS,
+    /** The same figures as bundled with the app; null asks the file itself. */
+    private val table: BundledCounts?,
 ) : SafetySource {
+    constructor(fetcher: SafetyFetcher) : this(fetcher, table = BundledCounts.MEXICO)
+
     override val id = "mx-sesnsp"
     override val attribution = "Mexico's National Public Security System"
 
@@ -419,6 +429,28 @@ class MexicoSource(
 
     override suspend fun loadResult(req: SafetyRequest): SafetyResult<SafetyData> {
         val city = CITIES.firstOrNull { inBox(req.center, it.box) } ?: return SafetyResult.Empty
+        val bundled = table?.let { bundled(it, city) }
+        if (bundled != null && req.window.end < bundled.second.plusMonths(BUNDLED_MONTHS)) return SafetyResult.Data(bundled.first)
+        val live = published(city)
+        return if (live is SafetyResult.Data || bundled == null) live else SafetyResult.Data(bundled.first)
+    }
+
+    /** The figures of [city] in [table], and the first day after them. */
+    private fun bundled(table: BundledCounts, city: City): Pair<AreaData, LocalDate>? {
+        val row = table.find(city.codes.first().trimStart('0')) ?: return null
+        val national = table.find("national") ?: return null
+        val last = LocalDate.parse("${row.period}-01")
+        return areaData(city, row.counts, national.counts.mapValues { it.value.toDouble() }, last) to last.plusMonths(1)
+    }
+
+    /** [national] are the country's sums over the same months, January to [last]. */
+    private fun areaData(city: City, counts: Map<SafetyCategory, Int>, national: Map<SafetyCategory, Double>, last: LocalDate): AreaData {
+        val period = "${SafetyScorer.monthLabel(last.withMonth(1))} to ${SafetyScorer.monthLabel(last)}"
+        return AreaData(id, city.name, AreaUnit.MUNICIPALITY, counts, city.residents, national.mapValues { it.value / MX_POP * 1000.0 }, "the Mexican national rate", period, counts.keys.toSet())
+    }
+
+    /** The figures of [city] in the newest file: a page, then 3.7 MB. */
+    private suspend fun published(city: City): SafetyResult<SafetyData> {
         val (_, rows) = rows() ?: return SafetyResult.Failed
         if (rows.isEmpty()) return SafetyResult.Failed
         val header = rows[0].first
@@ -432,7 +464,6 @@ class MexicoSource(
         for (m in 0 until nMonths) if (national[m] > 0) last = m
         if (last < 8) return SafetyResult.Failed
         val counts = HashMap<SafetyCategory, Int>()
-        val ref = HashMap<SafetyCategory, Double>()
         val nationalCat = HashMap<SafetyCategory, Double>()
         // File codes mix zero-padded ("02004") and unpadded ("9002") forms; compare unpadded.
         val codes = city.codes.map { it.trimStart('0') }.toSet()
@@ -444,11 +475,8 @@ class MexicoSource(
             if (strs[3].trimStart('0') in codes) counts.merge(cat, n.toInt(), Int::plus)
         }
         if (counts.isEmpty() || counts.values.sum() == 0) return SafetyResult.Failed
-        for ((c, n) in nationalCat) ref[c] = n / MX_POP * 1000.0
         val year = rows.drop(1).firstOrNull { it.first[0].toIntOrNull() != null }?.first?.get(0)?.toInt() ?: 2026
-        val lo = SafetyScorer.monthLabel(LocalDate.of(year, 1, 1))
-        val hi = SafetyScorer.monthLabel(LocalDate.of(year, last + 1, 1))
-        return SafetyResult.Data(AreaData(id, city.name, AreaUnit.MUNICIPALITY, counts, city.residents, ref, "the Mexican national rate", "$lo to $hi", counts.keys.toSet()))
+        return SafetyResult.Data(areaData(city, counts, nationalCat, LocalDate.of(year, last + 1, 1)))
     }
 
     companion object {
@@ -458,6 +486,10 @@ class MexicoSource(
         const val FAIL_RETRY_MS = 30L * 60_000
         const val MAX_BYTES = 5 * 1024 * 1024
         const val MIN_ROWS = 100
+
+        /** The bundled figures answer until this long after their last month; then the published file is asked first. */
+        const val BUNDLED_MONTHS = 3L
+
         /** INEGI World Bank 2025 population used for the national reference. */
         const val MX_POP = 131_946_900.0
 

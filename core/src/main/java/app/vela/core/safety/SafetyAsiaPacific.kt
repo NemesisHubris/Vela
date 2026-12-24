@@ -5,11 +5,6 @@ import app.vela.core.util.scan
 import java.io.ByteArrayInputStream
 import java.nio.charset.Charset
 import java.util.zip.ZipInputStream
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 
@@ -374,103 +369,31 @@ class TokyoMpdSource(
 }
 
 /**
- * Israel, locality (Yeshuv) level: the Police case file on data.gov.il (2025 resource, one row per offence with a
- * statistical offence type; keyless CKAN) counted server-side per type with limit=0 (a full city's rows would be
- * megabytes, so rows are never downloaded), the locality's CBS code and 2022-census population from the CBS
- * locality table, and the place's locality from Nominatim (Hebrew, loosely matched). The national reference per
- * 1,000 of the 9.59 M census residents was measured 2026-11-30 and is pinned below (Queensland precedent).
+ * Israel, locality (Yeshuv) level: the Police case file on data.gov.il (2025, one row per offence with a statistical offence type)
+ * counted per locality and joined to the CBS locality table's 2022-census population in a bundled table ([BundledCounts.ISRAEL]); the
+ * portal needs one request for each of the 25 offence types. The place's locality comes from Nominatim (Hebrew, loosely matched). The
+ * national reference per 1,000 of the 9.59 M census residents was measured 2026-11-30 and is pinned below (Queensland precedent).
  */
-class IsraelPoliceSource(
+class IsraelPoliceSource internal constructor(
     private val fetcher: SafetyFetcher,
-    private val clock: () -> Long = System::currentTimeMillis,
+    private val table: BundledCounts,
 ) : SafetySource {
+    constructor(fetcher: SafetyFetcher) : this(fetcher, BundledCounts.ISRAEL)
+
     override val id = "il-police"
     override val attribution = "Israel Police via data.gov.il; population: Israel Central Bureau of Statistics 2022 Census"
-
-    private class Localities(val atMs: Long, val byName: Map<String, Pair<Int, Int>>)
-
-    @Volatile private var localities: Localities? = null
-
-    internal fun countsUrl(yCode: Int, tCode: Int): String {
-        val filters = enc("""{"YeshuvKod":$yCode,"StatisticTypeKod":$tCode}""")
-        return "$DATASTORE?resource_id=$CRIME_RESOURCE&filters=$filters&limit=0"
-    }
-
-    internal fun countOf(body: String?): Int? {
-        val root = body?.let { parseObject(it) } ?: return null
-        val result = root["result"] as? JsonObject ?: return null
-        return result["total"].dbl()?.toInt()
-    }
-
-    private suspend fun localities(): Map<String, Pair<Int, Int>>? {
-        localities?.takeIf { clock() - it.atMs in 0 until CACHE_MS }?.let { return it.byName }
-        val body = fetcher.get("$DATASTORE?resource_id=$POP_RESOURCE&limit=1500") ?: return null
-        val records = (parseObject(body)?.get("result") as? JsonObject)?.get("records") as? JsonArray ?: return null
-        val map = HashMap<String, Pair<Int, Int>>()
-        for (e in records) {
-            val o = e as? JsonObject ?: continue
-            val code = o["LocalityCode"].dbl()?.toInt() ?: continue
-            val name = o.s("LocNameHeb") ?: continue
-            val pop = o.s("Total_Population")?.replace(",", "")?.toIntOrNull()?.takeIf { it > 0 } ?: continue
-            map[Nominatim.loose(name)] = code to pop
-        }
-        if (map.isEmpty()) return null
-        localities = Localities(clock(), map)
-        return map
-    }
 
     override suspend fun load(req: SafetyRequest) = (loadResult(req) as? SafetyResult.Data)?.value
 
     override suspend fun loadResult(req: SafetyRequest): SafetyResult<SafetyData> {
-        // Both lookups are slow, and the second one is kept for a month: they run side by side.
-        val (found, table) = coroutineScope {
-            val names = async { localities() }
-            Nominatim.lookup(fetcher, req.center.lat, req.center.lng, "he") to names.await()
-        }
-        val addr = found ?: return SafetyResult.Failed
+        val addr = Nominatim.lookup(fetcher, req.center.lat, req.center.lng, "he") ?: return SafetyResult.Failed
         val city = (addr["city"] ?: addr["town"] ?: addr["village"] ?: addr["municipality"])?.str()?.takeIf { it.isNotBlank() } ?: return SafetyResult.Empty
-        val (code, residents) = (table ?: return SafetyResult.Failed)[Nominatim.loose(city)] ?: return SafetyResult.Empty
-        // The English name comes from the bundled CBS locality list by the code the source holds, never from the geocoder.
-        val display = NameTables.load("il_localities_en.json")[code.toString()] ?: "Israel (locality)"
-        val gate = Semaphore(8)
-        // A missing answer is never 0: a type that fails drops its whole category.
-        val fetched: List<Pair<Int, Int?>> = coroutineScope {
-            TYPES.keys.map { type ->
-                async {
-                    gate.withPermit { type to countOf(fetcher.get(countsUrl(code, type))) }
-                }
-            }.awaitAll()
-        }
-        val byCat = HashMap<SafetyCategory, MutableList<Int?>>()
-        for ((type, n) in fetched) byCat.getOrPut(TYPES.getValue(type)) { ArrayList() } += n
-        val counts = HashMap<SafetyCategory, Int>()
-        for ((cat, ns) in byCat) {
-            if (ns.any { it == null }) continue
-            counts[cat] = ns.sumOf { it!! }
-        }
-        if (counts.isEmpty()) return SafetyResult.Failed
-        return SafetyResult.Data(AreaData(id, display, AreaUnit.MUNICIPALITY, counts, residents, NATIONAL_PER_1000, "the Israeli national rate", "2025", counts.keys.toSet()))
+        // The English name comes from the table, never from the geocoder.
+        val row = table.find(Nominatim.loose(city)) ?: return SafetyResult.Empty
+        return SafetyResult.Data(AreaData(id, row.name, AreaUnit.MUNICIPALITY, row.counts, row.residents, NATIONAL_PER_1000, "the Israeli national rate", row.period, row.counts.keys))
     }
 
     companion object {
-        const val DATASTORE = "https://data.gov.il/api/3/action/datastore_search"
-        const val CRIME_RESOURCE = "e311b6a1-be5a-4a82-8298-f3afbee07b6b"
-        const val POP_RESOURCE = "38207cf8-afe2-48ed-a3b0-c8f70c796015"
-        const val CACHE_MS = 30L * 24 * 3_600_000
-
-        /** StatisticTypeKod to category (Hebrew offence names; English categories only reach the app). */
-        val TYPES: Map<Int, SafetyCategory> = mapOf(
-            301 to SafetyCategory.VIOLENCE, 302 to SafetyCategory.VIOLENCE, 303 to SafetyCategory.VIOLENCE,
-            305 to SafetyCategory.VIOLENCE, 306 to SafetyCategory.VIOLENCE, 307 to SafetyCategory.VIOLENCE,
-            308 to SafetyCategory.VIOLENCE, 401 to SafetyCategory.VIOLENCE, 403 to SafetyCategory.VIOLENCE,
-            404 to SafetyCategory.VIOLENCE, 405 to SafetyCategory.VIOLENCE, 406 to SafetyCategory.VIOLENCE,
-            407 to SafetyCategory.VIOLENCE, 410 to SafetyCategory.VIOLENCE, 412 to SafetyCategory.VIOLENCE,
-            701 to SafetyCategory.ROBBERY, 702 to SafetyCategory.ROBBERY, 704 to SafetyCategory.ROBBERY,
-            711 to SafetyCategory.VEHICLE, 712 to SafetyCategory.VEHICLE, 723 to SafetyCategory.VEHICLE,
-            713 to SafetyCategory.BIKE_THEFT, 714 to SafetyCategory.THEFT_PERSON, 722 to SafetyCategory.THEFT_PERSON,
-            223 to SafetyCategory.WEAPONS,
-        )
-
         /** 2025 national counts per 1,000 of 9,593,408 residents (measured 2026-11-30). */
         val NATIONAL_PER_1000: Map<SafetyCategory, Double> = mapOf(
             SafetyCategory.VIOLENCE to 6.456, SafetyCategory.ROBBERY to 0.1461, SafetyCategory.VEHICLE to 3.308,
