@@ -25,7 +25,7 @@ disclaimer. A route card shows the same warning for its destination. **Settings 
   City sources listed first (Zurich, Basel, the Czech, Danish, Finnish, Irish, Norwegian and Polish cities) keep their answer.
 - **Eight more countries by area .** Official tables by prefecture, state, municipality or metropolitan area now answer
   Victoria (79 local government areas), Japan (47 prefectures), Taiwan (368 townships), Canada (40 census metropolitan areas), Sweden
-  (290 municipalities), Brazil (5,319 municipalities), India (36 states and territories) and Mexico (32 states), about 1.9 billion
+  (290 municipalities), Brazil (5,319 municipalities), India (36 states and territories) and Mexico (1,291 municipalities or groups of small ones), about 1.9 billion
   residents in all. Each table is bundled; a place finds its area by a bundled outline or one keyless lookup
   that is cached, so panning costs nothing. Every kind a table lacks stays off: Japan feeds Violence only, Taiwan feeds Robbery, Vehicle
   and snatch thefts, Brazil feeds Violence and Vehicle. Figures are one year (India is 2022, the newest NCRB release) and are read
@@ -62,7 +62,7 @@ disclaimer. A route card shows the same warning for its destination. **Settings 
   box. For example, Chicago (77 community areas), Seattle (94
   neighborhoods) and Toronto (158 neighborhoods) are typical.
 - **One table at a time.** The bundled area tables are found through a small index of their outline boxes
-  (`area_index.bin`, 17,495 boxes, 235 KB). A place reads the index once, then only a table with a box over it, away from
+  (`area_index.bin`, 15,877 boxes, 256 KB). A place reads the index once, then only a table with a box over it, away from
   the main thread. The last 4 tables stay in memory. Reading every table to route the first place took 300 to 500 ms and
   277 MB of allocations on a desktop JVM; with the index a place in Davis, which no bundled outline covers, takes under 30 ms
   and 5 MB, most of it the JVM loading classes. Reading the index itself is about 1 ms and 0.3 MB.
@@ -72,6 +72,12 @@ disclaimer. A route card shows the same warning for its destination. **Settings 
   hold over 98% of the national count of every kind; the rest has no neighborhood in the source. The figures are
   police table 47022NED, the outlines and residents Statistics Netherlands 2026, all CC BY 4.0. A place in no unit
   asks the municipality table as before.
+- **Mexico by municipality.** Crimes reported to prosecutors in 2025, from the National Public Security System's
+  municipal file (CC BY 4.0), over INEGI Census 2020 residents, against the national rate: violence (intentional
+  homicide, femicide, assault and rape), robbery (any theft with violence but of a vehicle), vehicle crime and
+  pickpocketing. A municipality under 15,000 residents is read together with its neighbors in the same state, and its
+  name says "and nearby municipalities". The outlines are geoBoundaries (CC BY 4.0) of 2012; a municipality founded
+  since then is read with the one it was part of. The six largest cities keep their live source.
 - **Small outlines.** The area tables keep their outlines as encoded polylines, about half the size of lists of numbers once
   packed. Every point reads back exactly as published in the table.
 - **Fallback tiers.** Where no finer source answers, a bundled table of published rates answers for the city, and below that
