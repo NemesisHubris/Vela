@@ -33,7 +33,7 @@ object UkForceRates {
         "dyfed-powys" to "0.023,0.142,0.051,1.153,0.138,1.009",
         "essex" to "0.058,0.561,0.219,1.097,0.392,1.102",
         "gloucestershire" to "0.045,0.39,0.258,0.938,0.599,0.821",
-        "greater-manchester" to "0.135,0.567,0.421,1.47,0.511,2.047",
+        // No "greater-manchester": the force sends the API nothing, so its area holds only stray records of its neighbors.
         "gwent" to "0.026,0.556,0.21,1.376,0.23,1.323",
         "hampshire" to "0.053,0.379,0.25,1.083,0.491,1.308",
         "hertfordshire" to "0.086,0.516,0.225,0.94,0.464,0.824",

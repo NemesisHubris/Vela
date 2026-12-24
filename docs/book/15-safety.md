@@ -13,7 +13,10 @@ disclaimer. A route card shows the same warning for its destination. **Settings 
 
 - **Street level, England, Wales and Northern Ireland.** `data.police.uk`, one request per month for the last 12 months,
   at most three at a time, over a box 450 m either side of the place. The newest published month is read from
-  `crime-last-updated`, asked once per session and kept 6 hours.
+  `crime-last-updated`, asked once per session and kept 6 hours. The map covers its view with squares of 4 km, because the service
+  refuses a box with more than 10,000 crimes, and spends at most 36 requests on them: a view 12 km around central London shows the
+  newest month, a view 2 km around it twelve. Greater Manchester Police sends the service nothing, so a place there gets no
+  street-level answer.
 - **Other point and district sources.** Open city and national datasets, each wired to the area it covers
   (`SafetyProfiles`), several in North America, Europe, Asia-Pacific and Latin America.
 - **Europe by region .** Eurostat's police-recorded offences table (`crim_gen_reg`, keyless) answers 31 countries
@@ -76,7 +79,9 @@ disclaimer. A route card shows the same warning for its destination. **Settings 
   rate does not flag every address in it. Coarse wording names the area, never "here".
 - **England and Wales detail.** Each force has its own baseline relative to London's; with no force named there is no answer
   rather than London's rates. A year with no offense of any kind means the API does not serve that area and is no answer.
-  Failed months are retried twice; more than two failed months is no answer. A UK answer is stored 14 days, shown at once on a
+  Failed months are retried twice; more than two failed months is no answer. A force that sent nothing for a month still leaves a few
+  records of its neighbors in the box, so a month with under a twentieth of the usual month's count is left out and the period says so
+  (Cardiff and Nottingham end in September 2026, London in October). Below 20 crimes a month a quiet month and a missing one look alike. A UK answer is stored 14 days, shown at once on a
   reopen and refreshed in the background after 7.
 - **Fallback order.** Point, then neighborhood (a live district source, else the bundled neighborhood table), then every other
   source whose box holds the place, then the bundled region tables, then the world table's city, then its country. A place is

@@ -51,7 +51,7 @@ class SafetyForceBaselineTest {
         assertEquals("London", UkForceRates.baseline("city-of-london")!!.cityName)
         assertEquals("England and Wales outside London", UkForceRates.baseline("northern-ireland")!!.cityName)
         assertNull(UkForceRates.baseline("atlantis"))
-        assertEquals(41, UkForceRates.forceIds.size)
+        assertEquals(40, UkForceRates.forceIds.size)
         assertEquals("Devon and Cornwall", UkForceRates.forceName("devon-and-cornwall"))
     }
 

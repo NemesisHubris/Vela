@@ -13,23 +13,25 @@ import kotlinx.serialization.builtins.ListSerializer
 import java.time.LocalDate
 import java.time.YearMonth
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.ceil
 import kotlin.math.cos
 
 /**
- * England, Wales and Northern Ireland: `data.police.uk/api/crimes-street/all-crime`, one request per
- * month (street-snapped, anonymised points, month only, no time of day). Point assessments ask a small
- * `poly` box around the place (the 300 m counted circle plus a 50 percent margin); the map heat layer
- * keeps the wide one-mile request. The newest month comes from `crime-last-updated` (one request per
- * session, cached 6 hours), falling back to the two-month lag. An empty month inside the published range
- * is a true zero for the tracked categories; a year with no offence of any kind is outside the forces
- * this API serves and is no answer, never a quiet place. More than [maxFailedMonths] failed months is no
- * answer too. A 429 or 503 on one month is retried twice for that month without backing off the host;
- * the host backs off only after 3 consecutive failures.
+ * England, Wales and Northern Ireland: `data.police.uk/api/crimes-street/all-crime`, one request per month and square
+ * (street-snapped, anonymised points, month only, no time of day). A place asks a small square around it (the 300 m
+ * counted circle plus a 50 percent margin). The map covers its view with squares of at most [TILE_M] a side, because the
+ * API refuses a square with more than 10,000 crimes, and [MAX_TILE_REQUESTS] bounds how many months a wide view asks for.
+ * The newest month comes from `crime-last-updated` (one request per session, cached 6 hours), falling back to the two-month lag.
+ *
+ * An empty month inside the published range is a true zero for the tracked categories, except where the force sent nothing
+ * for that month: its count then falls below [GAP_SHARE] of the usual month, and the month is left out ([withoutGaps]). A year
+ * with no offence of any kind is outside the forces this API serves and is no answer, never a quiet place. More than
+ * [maxFailedMonths] failed months is no answer too. A 429 or 503 on one month is retried twice for that month without
+ * backing off the host; the host backs off only after 3 consecutive failures.
  */
 class UkPoliceSource(
     private val fetcher: SafetyFetcher,
     private val lagMonths: Int = 2,
-    private val parallel: Int = 3,
     private val maxFailedMonths: Int = 2,
     private val clock: () -> Long = System::currentTimeMillis,
     private val retryFirstMs: Long = 2_000L,
@@ -57,85 +59,100 @@ class UkPoliceSource(
         return UkForceRates.baseline(force)
     }
 
-    /** Point assessment: a small polygon around the place covering the counted circle plus a 50 percent margin. */
-    fun urlFor(lat: Double, lng: Double, month: YearMonth): String {
-        val dLat = POINT_HALF_M / 110_574.0
-        val dLng = POINT_HALF_M / (111_320.0 * cos(Math.toRadians(lat.coerceIn(-85.0, 85.0))))
+    /** A place's square: the counted circle plus a 50 percent margin. */
+    fun urlFor(lat: Double, lng: Double, month: YearMonth): String = squareUrl(lat, lng, POINT_HALF_M, month)
+
+    private fun squareUrl(lat: Double, lng: Double, halfM: Double, month: YearMonth): String {
+        val dLat = halfM / M_PER_DEG_LAT
+        val dLng = halfM / mPerDegLng(lat)
         fun f(v: Double): String = "%.5f".format(java.util.Locale.ROOT, v)
         val poly = "${f(lat + dLat)},${f(lng - dLng)}:${f(lat + dLat)},${f(lng + dLng)}:" +
             "${f(lat - dLat)},${f(lng + dLng)}:${f(lat - dLat)},${f(lng - dLng)}"
         return "https://data.police.uk/api/crimes-street/all-crime?poly=$poly&date=$month"
     }
 
-    /** Heat layer: the wide one-mile request it has always used. */
-    fun wideUrlFor(lat: Double, lng: Double, month: YearMonth): String =
-        "https://data.police.uk/api/crimes-street/all-crime?lat=${"%.5f".format(java.util.Locale.ROOT, lat)}&lng=${"%.5f".format(java.util.Locale.ROOT, lng)}&date=$month"
+    private fun mPerDegLng(lat: Double) = 111_320.0 * cos(Math.toRadians(lat.coerceIn(-85.0, 85.0)))
 
-    override suspend fun load(req: SafetyRequest): SafetyData? {
-        // The map heat layer passes its own radius (the view half-diagonal); it keeps the wide request.
-        if (req.radiusM != SAFETY_RADIUS_M) return loadWide(req)
+    override suspend fun load(req: SafetyRequest) = (loadResult(req) as? SafetyResult.Data)?.value
+
+    override suspend fun loadResult(req: SafetyRequest): SafetyResult<SafetyData> {
+        if (req.isMapView) return loadMap(req)
         val t0 = System.nanoTime()
         val newest = newestPublished(req.window.end)
         val retries = AtomicInteger(0)
-        val results = fetchYear(req.center.lat, req.center.lng, newest, retries, point = true)
-        val ok = results.count { it.second != null }
-        if (results.size - ok > maxFailedMonths) { vlog("uk load empty: reason=too-many-failed-months ok=$ok/${results.size} newest=$newest"); return null }
-        val records = ArrayList<CrimeRecord>()
-        var rawTotal = 0
-        for ((_, month) in results) {
-            val m = month ?: continue
-            rawTotal += m.rawCount
-            records += m.records
-        }
+        val months = fetchPlace(req.center, newest, retries)
+        val ok = months.size
+        if (12 - ok > maxFailedMonths) { vlog("uk load failed: ok=$ok/12 newest=$newest"); return SafetyResult.Failed }
         // No offence of any kind in a year: outside the forces this API serves, never a quiet place.
-        if (rawTotal == 0) { vlog("uk load empty: reason=raw-total-zero ok=$ok/${results.size} newest=$newest"); return null }
-        if (ok < 12 - maxFailedMonths - 1) { vlog("uk load empty: reason=too-few-months ok=$ok"); return null }
-        val oldest = results.minOf { it.first }
-        val latest = results.maxOf { it.first }
-        val data = PointData(
-            sourceId = id, records = records, monthsCovered = ok,
-            periodLabel = "${SafetyScorer.monthLabel(oldest.atDay(1))} to ${SafetyScorer.monthLabel(latest.atDay(1))}",
-            currentFromDay = oldest.atDay(1).toEpochDay(),
-        )
+        if (months.values.all { it.rawCount == 0 }) { vlog("uk load empty: reason=raw-total-zero ok=$ok/12 newest=$newest"); return SafetyResult.Empty }
+        val sent = withoutGaps(months)
+        if (sent.size < 12 - maxFailedMonths - 1) { vlog("uk load empty: reason=too-few-months sent=${sent.size}"); return SafetyResult.Empty }
         val ms = (System.nanoTime() - t0) / 1_000_000
-        runCatching { android.util.Log.i("VelaSafety", "uk months=$ok/${results.size} ms=$ms retries=${retries.get()} source=network tier=point") }
-        return data
+        runCatching { android.util.Log.i("VelaSafety", "uk months=${sent.size}/12 ms=$ms retries=${retries.get()} source=network tier=point") }
+        return SafetyResult.Data(dataOf(sent))
     }
 
-    /** The map heat layer's data: the wide one-mile request, one month at a time, with the old counting. */
-    private suspend fun loadWide(req: SafetyRequest): SafetyData? {
-        val newest = newestPublished(req.window.end)
-        val retries = AtomicInteger(0)
-        val results = fetchYear(req.center.lat, req.center.lng, newest, retries, point = false)
-        if (results.count { it.second == null } > maxFailedMonths) return null
-        val records = ArrayList<CrimeRecord>()
-        var covered = 0
-        var oldest: YearMonth? = null
-        var latest: YearMonth? = null
-        for ((m, month) in results) {
-            if (month == null || month.rawCount == 0) continue
-            covered++
-            if (oldest == null || m < oldest) oldest = m
-            if (latest == null || m > latest) latest = m
-            records += month.records
-        }
-        if (covered < 12 - maxFailedMonths - 1) return null
+    private fun dataOf(months: Map<YearMonth, Month>): PointData {
+        val oldest = months.keys.min().atDay(1)
         return PointData(
-            sourceId = id, records = records, monthsCovered = covered,
-            periodLabel = "${SafetyScorer.monthLabel(oldest!!.atDay(1))} to ${SafetyScorer.monthLabel(latest!!.atDay(1))}",
-            currentFromDay = oldest.atDay(1).toEpochDay(),
+            sourceId = id, records = months.values.flatMap { it.records }, monthsCovered = months.size,
+            periodLabel = "${SafetyScorer.monthLabel(oldest)} to ${SafetyScorer.monthLabel(months.keys.max().atDay(1))}",
+            currentFromDay = oldest.toEpochDay(),
         )
     }
 
-    /** The 12 months ending at [newest], at most 3 requests at a time through the shared gate (the gate wraps only the request, never the retry wait). */
-    private suspend fun fetchYear(lat: Double, lng: Double, newest: YearMonth, retries: AtomicInteger, point: Boolean): List<Pair<YearMonth, Month?>> = coroutineScope {
-        newest.let { n -> (0 until 12).map { n.minusMonths(it.toLong()) } }.map { m ->
-            async { m to fetchMonth(lat, lng, m, retries, point) }
-        }.awaitAll()
+    /**
+     * [months] without those the force sent nothing for. A few records of another force still fall inside the square, so such
+     * a month is not empty: it is far below the median of the others. Where that median is under [GAP_MIN_MEDIAN], a quiet month and a missing one look the same.
+     */
+    private fun withoutGaps(months: Map<YearMonth, Month>): Map<YearMonth, Month> = months.filter { (m, month) ->
+        val others = months.filterKeys { it != m }.values.map { it.rawCount }.sorted()
+        val median = others.getOrElse(others.size / 2) { 0 }
+        median < GAP_MIN_MEDIAN || month.rawCount >= median * GAP_SHARE
     }
 
-    /** One month, retried twice on 429/503 (Retry-After or 2 s, then 5 s) without backing off the host. */
-    private suspend fun fetchMonth(lat: Double, lng: Double, month: YearMonth, retries: AtomicInteger, point: Boolean): Month? {
+    /** The map: the newest months, over every square of the view. A month with a square missing is left out whole. */
+    private suspend fun loadMap(req: SafetyRequest): SafetyResult<SafetyData> {
+        val retries = AtomicInteger(0)
+        // The place's months go first: where the force lookup answers 404 (Scotland, the sea), their replies keep the host out of its pause.
+        val place = fetchPlace(req.center, newestPublished(req.window.end), retries)
+        val reply = fetcher.getWithStatus(UkForceRates.locateUrl(req.center)) ?: return SafetyResult.Failed
+        if (reply.status == 404) return SafetyResult.Empty
+        val force = reply.body?.let { parseObject(it) }?.s("force") ?: return SafetyResult.Failed
+        if (UkForceRates.baseline(force) == null) return SafetyResult.Empty // a force that sends no data
+
+        val tiles = tiles(req)
+        val wanted = withoutGaps(place).keys.sortedDescending().take((MAX_TILE_REQUESTS / tiles.size).coerceAtLeast(1))
+        val months = coroutineScope {
+            wanted.map { m ->
+                async {
+                    val parts = tiles.map { t -> async { fetchMonth(squareUrl(t.lat, t.lng, TILE_HALF_M, m), m, retries, MAP_GATE) } }.awaitAll().filterNotNull()
+                    if (parts.size < tiles.size) null else m to Month(parts.sumOf { it.rawCount }, parts.flatMap { it.records })
+                }
+            }.awaitAll()
+        }.filterNotNull().toMap()
+        if (months.isEmpty()) return SafetyResult.Failed
+        val sent = withoutGaps(months)
+        return if (sent.values.all { it.rawCount == 0 }) SafetyResult.Empty else SafetyResult.Data(dataOf(sent))
+    }
+
+    /** Centers of the squares that cover the request's circle. Neighbors share an edge, so no crime is counted twice but one on the edge itself. */
+    private fun tiles(req: SafetyRequest): List<LatLng> {
+        val n = ceil(req.radiusM * 2 / TILE_M).toInt()
+        val offsets = (0 until n).map { (it - (n - 1) / 2.0) * TILE_M }
+        val lngScale = mPerDegLng(req.center.lat)
+        return offsets.flatMap { y -> offsets.map { x -> LatLng(req.center.lat + y / M_PER_DEG_LAT, req.center.lng + x / lngScale) } }
+    }
+
+    /** The place's square in each of the 12 months ending at [newest]; a month that failed is left out. */
+    private suspend fun fetchPlace(center: LatLng, newest: YearMonth, retries: AtomicInteger): Map<YearMonth, Month> = coroutineScope {
+        (0 until 12).map { newest.minusMonths(it.toLong()) }.map { m ->
+            async { fetchMonth(urlFor(center.lat, center.lng, m), m, retries, GATE)?.let { m to it } }
+        }.awaitAll()
+    }.filterNotNull().toMap()
+
+    /** One month of one square, retried twice on 429/503 (Retry-After or 2 s, then 5 s) without backing off the host. [gate] wraps only the request, never the retry wait. */
+    private suspend fun fetchMonth(url: String, month: YearMonth, retries: AtomicInteger, gate: Semaphore): Month? {
         var retryAfterMs: Long? = null
         for (attempt in 0..MAX_RETRIES) {
             if (attempt > 0) {
@@ -149,10 +166,9 @@ class UkPoliceSource(
                     // A broken clock never stops the lookup.
                 }
             }
-            val url = if (point) urlFor(lat, lng, month) else wideUrlFor(lat, lng, month)
             val t0 = System.nanoTime()
             val reply = try {
-                GATE.withPermit { fetcher.getWithStatus(url, countThrottle = attempt == MAX_RETRIES) }
+                gate.withPermit { fetcher.getWithStatus(url, countThrottle = attempt == MAX_RETRIES) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -209,8 +225,24 @@ class UkPoliceSource(
     }
 
     companion object {
-        /** One gate shared by every caller of this source: 3 crime-month requests at a time. */
+        /** Shared by every place: 3 crime-month requests at a time. */
         internal val GATE = Semaphore(3)
+
+        /** The map's own gate, so a place opened over the map does not wait for the map's squares. The API starts to answer 429 at about 10 at a time. */
+        private val MAP_GATE = Semaphore(5)
+
+        /** Side of a map square. The busiest one, in central London, holds about 7,000 crimes a month; the API's limit is 10,000. */
+        const val TILE_M = 4_000.0
+        private const val TILE_HALF_M = TILE_M / 2
+
+        /** Squares times months the map asks for in one view: one month at the widest view, twelve in a close one. */
+        const val MAX_TILE_REQUESTS = 36
+
+        /** A month under this share of the median month was not sent by the force. */
+        const val GAP_SHARE = 0.05
+        const val GAP_MIN_MEDIAN = 20
+
+        private const val M_PER_DEG_LAT = 110_574.0
 
         /** Half-side of the point box: the 300 m counted circle plus a 50 percent margin. */
         const val POINT_HALF_M = 450.0
