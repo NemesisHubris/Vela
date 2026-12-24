@@ -65,7 +65,7 @@ class OkHttpSafetyHttp(
 
     override suspend fun <T : Any> stream(url: String, headers: Map<String, String>, body: String?, parse: (BufferedSource) -> T): T? =
         exchange(streamClient, request(url, headers, body)) { r ->
-            r.body?.takeIf { r.isSuccessful }?.source()?.let { parse(CappedSource(it, maxStreamBytes).buffer()) }
+            if (r.isSuccessful) parse(CappedSource(r.body.source(), maxStreamBytes).buffer()) else null
         }
 
     private fun request(url: String, headers: Map<String, String>, body: String?): Request? = try {
@@ -117,9 +117,8 @@ class OkHttpSafetyHttp(
 
     /** The whole body, read into memory; null when it is over [maxBytes]. */
     private fun buffered(r: Response): BufferedSource? {
-        val body = r.body ?: return null
-        if (refused(body.contentLength())) return null
-        val src = body.source()
+        if (refused(r.body.contentLength())) return null
+        val src = r.body.source()
         src.request(maxBytes + 1)
         return if (refused(src.buffer.size)) null else src
     }
