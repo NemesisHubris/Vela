@@ -73,6 +73,7 @@ import app.vela.core.safety.CityAlertSource
 import app.vela.core.safety.CrimeCategoryFigure
 import app.vela.core.safety.CrimeClassification
 import app.vela.core.safety.CrimeLabel
+import app.vela.core.safety.CrimeGridStore
 import app.vela.core.safety.FileSafetyStore
 import app.vela.core.safety.MemorySafetyStore
 import app.vela.core.safety.OverpassExposure
@@ -119,7 +120,16 @@ object SafetyNotes {
             cityAlert = CityAlertSource(fetcher),
             store = folder?.let { FileSafetyStore(it) } ?: MemorySafetyStore(),
             world = SafetyWorldSource(fetcher),
+            grid = grid,
         )
+    }
+
+    /** The baked police reports (SPEC 7.8); null until [init], as in a unit test. */
+    private var grid: CrimeGridStore? = null
+
+    /** Fetches newer baked reports when there are any, while the notes are on. Once per launch, off the main thread. */
+    suspend fun refreshGrid() {
+        if (allowed()) grid?.refresh(app.vela.core.config.VelaLinks.crimeManifest())
     }
 
     /** Where answers are kept between launches; null until [init], as in a unit test. */
@@ -131,6 +141,7 @@ object SafetyNotes {
     fun init(context: Context) {
         on.value = prefs(context).getBoolean(KEY, true)
         folder = File(context.cacheDir, "safety")
+        grid = app.vela.data.CrimeGridFiles.store(context.applicationContext)
     }
 
     fun set(context: Context, value: Boolean) {
@@ -141,15 +152,19 @@ object SafetyNotes {
     private fun prefs(c: Context) = c.getSharedPreferences("vela_settings", Context.MODE_PRIVATE)
     private const val KEY = "safety_notes"
 
-    /** No fetch and no row while the toggle is off, the app is offline or in low data mode. */
+    /** No fetch while the toggle is off, the app is offline or in low data mode. */
     fun allowed(): Boolean = allowed(on.value, offline.value, LowDataMode.enabled)
 
     internal fun allowed(on: Boolean, offline: Boolean, lowData: Boolean): Boolean = on && !offline && !lowData
 
-    /** The assessment for [loc], off the caller's thread; null when gated, uncovered or failed. Cached by the repository. */
+    /**
+     * The assessment for [loc], off the caller's thread; null when switched off, uncovered or failed. Cached by the repository. Offline
+     * and in low data mode it is what the phone already has.
+     */
     suspend fun assess(loc: LatLng, placeIso: String? = null, preferHood: Boolean = false): SafetyAssessment? {
-        if (!allowed()) return null
-        return withContext(Dispatchers.IO) { repository.assess(loc, placeIso, preferHood) }
+        if (!on.value) return null
+        val live = allowed()
+        return withContext(Dispatchers.IO) { if (live) repository.assess(loc, placeIso, preferHood) else repository.local(loc, placeIso, preferHood) }
     }
 
     /**
@@ -162,6 +177,12 @@ object SafetyNotes {
             val shown = if (area == null) here else SafetyArea.apply(here, area.kind, loc, area.name, placeIso)
             shown?.let { a -> SafetyUiLogic.view(a)?.let { SafetyReading(a, it) } }
         }
+    }
+
+    /** [shown] with the busiest hours, trend and weapon counts of the live feed; null when gated or there is nothing to add. */
+    suspend fun details(shown: SafetyAssessment, loc: LatLng, placeIso: String?): SafetyAssessment? {
+        if (!allowed()) return null
+        return withContext(Dispatchers.IO) { repository.details(shown, loc, placeIso) }
     }
 
     /** Recent incidents for the safety page; empty when gated or none. */
@@ -422,10 +443,10 @@ object SafetyUiLogic {
 
 /** The open safety page's request: set by the place row or the route warning, drawn by [SafetyHost]. */
 object SafetyOverlay {
-    class Req(val assessment: SafetyAssessment, val placeName: String, val loc: LatLng)
+    class Req(val assessment: SafetyAssessment, val placeName: String, val loc: LatLng, val placeIso: String? = null)
     var req by mutableStateOf<Req?>(null)
         private set
-    fun show(a: SafetyAssessment, placeName: String, loc: LatLng) { req = Req(a, placeName, loc) }
+    fun show(a: SafetyAssessment, placeName: String, loc: LatLng, placeIso: String? = null) { req = Req(a, placeName, loc, placeIso) }
     fun dismiss() { req = null }
 }
 
@@ -442,9 +463,9 @@ internal fun rememberSafety(loc: LatLng?, placeIso: String? = null, preferHood: 
     // Keyed state, not produceState: produceState keeps the PREVIOUS place's answer until the new one arrives, which
     // would show place A's warning on place B.
     val allowed = SafetyNotes.allowed()
-    var reading by androidx.compose.runtime.remember(loc?.lat, loc?.lng, allowed, preferHood, area) { mutableStateOf<SafetyReading?>(null) }
+    var reading by androidx.compose.runtime.remember(loc?.lat, loc?.lng, SafetyNotes.on.value, preferHood, area) { mutableStateOf<SafetyReading?>(null) }
     androidx.compose.runtime.LaunchedEffect(loc?.lat, loc?.lng, allowed, placeIso, preferHood, area) {
-        reading = if (loc == null || !allowed) null else SafetyNotes.read(loc, placeIso, preferHood, area)
+        reading = if (loc == null || !SafetyNotes.on.value) null else SafetyNotes.read(loc, placeIso, preferHood, area)
     }
     return reading
 }
@@ -535,7 +556,7 @@ private val AREA_WHOLE = setOf(SafetyArea.Scope.CITY, SafetyArea.Scope.REGION, S
 /** The place sheet's safety row (after the info group): every place or area with data shows one of the three labels; nothing without data. */
 @Composable
 internal fun SafetyPlaceRow(place: Place, dark: Boolean, ink: Color, dim: Color, travelCity: Boolean = false) {
-    if (!SafetyNotes.allowed()) return // off, offline or low data: no row and no fetch
+    if (!SafetyNotes.on.value) return
     // The country the place itself reports (its country code, else its address) answers before the position does.
     val placeIso = androidx.compose.runtime.remember(place.countryCode, place.address) {
         place.countryCode?.trim()?.uppercase(Locale.ROOT)?.takeIf { it.length == 2 }
@@ -547,12 +568,15 @@ internal fun SafetyPlaceRow(place: Place, dark: Boolean, ink: Color, dim: Color,
     // Only an area's row reads the title, so a business whose name resolves a moment later is not looked up again.
     val area = if (scope == SafetyArea.Scope.PLACE) null else SheetArea(kind, place.name)
     val reading = rememberSafety(place.location, placeIso, SafetyArea.prefersHood(kind, place.category), area) ?: return
+    // The row is up already. The live feed's details are fetched behind it and stored, so the safety page has them or waits less.
+    val live = SafetyNotes.allowed()
+    androidx.compose.runtime.LaunchedEffect(reading, live) { if (live) SafetyNotes.details(reading.assessment, place.location, placeIso) }
     val v = reading.view
     val level = v.level ?: return
     val title = stringResource(if (v.leveled) level.titleRes else R.string.safety_level_none)
     val sub = SafetyUiLogic.secondLine(v, place.name.takeIf { scope in AREA_WHOLE })
     SafetyLevelRow(level, title, sub, dark, ink, dim, Modifier.padding(horizontal = 4.dp).padding(top = 12.dp), card = true, neutral = !v.leveled) {
-        SafetyOverlay.show(reading.assessment, place.name, place.location)
+        SafetyOverlay.show(reading.assessment, place.name, place.location, placeIso)
     }
 }
 
@@ -564,7 +588,7 @@ internal fun SafetyPlaceRow(place: Place, dark: Boolean, ink: Color, dim: Color,
  */
 @Composable
 internal fun SafetyRouteWarning(dest: LatLng?, destName: String, dark: Boolean, modifier: Modifier = Modifier) {
-    if (!SafetyNotes.allowed()) return // off, offline or low data: no row and no fetch
+    if (!SafetyNotes.on.value) return
     val reading = rememberSafety(dest) ?: return
     val v = reading.view
     val level = v.level ?: return
@@ -679,7 +703,9 @@ private fun SafetyPage(req: SafetyOverlay.Req, onClose: () -> Unit) {
     val dim = if (dark) SheetPalette.DimDark else SheetPalette.PageDimLight
     val bg = if (dark) SheetPalette.Dark else SheetPalette.Light
     val sub = dim
-    val a = req.assessment
+    var a by androidx.compose.runtime.remember(req) { mutableStateOf(req.assessment) }
+    val live = SafetyNotes.allowed()
+    androidx.compose.runtime.LaunchedEffect(req, live) { if (live) SafetyNotes.details(req.assessment, req.loc, req.placeIso)?.let { a = it } }
     val v = androidx.compose.runtime.remember(a) { SafetyUiLogic.view(a) }
     var recent by androidx.compose.runtime.remember(req.loc.lat, req.loc.lng) { mutableStateOf<List<RecentIncident>>(emptyList()) }
     var aboutOpen by androidx.compose.runtime.remember { mutableStateOf(false) }

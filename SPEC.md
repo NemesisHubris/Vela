@@ -7808,6 +7808,7 @@ prices under the Open Government Licence v3.0.
 - **Requests (`SafetyFetcher`).** `get` returns a body of up to 8 MB as text within 25 s. `stream` hands a body of up to 32 MB to a parser as it arrives, within 60 s, so a large reply is never held whole; a body over the cap or one that does not parse is a failure, never a short result. Three failures in a row pause the host, 5 minutes at first and up to an hour.
 - **Store (`SafetyStore`).** The app keeps answers in `cacheDir/safety` (`FileSafetyStore`): one file per key, named by the key's SHA-256 (a key holds a place), written off the caller's thread, 4 MB in all with the oldest files removed first. An answer is used for 30 days (street-level UK 14). The 500 used last are also in memory (`MemorySafetyStore`). The first read of a key opens a file, so it is read off the main thread. The files are cache, so they are not backed up. "Clear history" (`SafetyRepository.clear`) and Android's Clear cache delete them.
 - **Answers (`SafetyResult`).** A source answers `Failed`, `Empty` or `Data`. `Failed` skips the source for every cell and map box of its city for 30 minutes (`SOURCE_WAIT_MS`; street-level UK keeps its own one-minute rule). A failure at a corner of a map view is separate: only corners skip the source, for one minute (`CORNER_WAIT_MS`). `Empty` concerns that cell or view only. A source that does not override `loadResult` cannot tell the two apart, and its null counts as `Failed`; a bundled table's null is `Empty`. Every live source overrides it.
+- **Baked first (7.8).** Where the crime grid has a square, a place is answered from the phone, also offline. An open sheet then asks the live source for the busiest hours, trend and weapon counts only.
 - **Live lists.** A place asks for 24 months, the map for 12 (`SafetyRequest.firstDay`), newest rows first. Socrata gives up to 50,000 rows a table; the tables of a city are asked newest first, all must answer, and records from before the oldest day of a cut table are dropped. ArcGIS gives up to 64,000 rows in pages of 16,000 (`resultType=standard`), three at a time; the records stop at the first page that failed. A yearly ArcGIS layer the app does not know is found by name in the service's list (`MultiArcGisSource`), and a current year without a layer lowers `monthsCovered`. UK map views use 4 km squares, 36 requests at most; a month under 5% of the median month (of 20 or more) was not sent by the force and is left out, and a force that sends nothing (Greater Manchester) has no baseline and gives no answer, so its places read their district (`UkDistricts`, `gb_districts.json`).
 - **What a city feed holds (`FeedSpans`, `OffenceMapper`).** Each US and Canadian city feed is asked for its newest day and the size of a few months, kept 6 hours. A feed that ends more than 14 days ago is read for its own last year, one that starts inside the year names only its months, city totals are scaled to them, and under 3 months is `Empty`. `reportField` counts a report once per kind, `codeField` sorts by NIBRS code before the words. A kind the city's totals never had is left out (`CityBaseline.records`).
 - **US areas (`UsAgencies`, `UsAreas`).** `us_outlines.bin` holds the Census outlines of the rows of `us_agencies.tsv`, in 1/10,000 degree. A point reads the smallest city outline over it, else its county, else the state; a row without an outline keeps a circle. A city whose police sent the FBI no full year (kind `X`) reads the state.
@@ -8589,6 +8590,7 @@ exists and shows one status line asking the user to download those regions again
 | Maxspeed overlay | `maxspeed-overlays.yml`, `scripts/build-maxspeed-region.sh` | `maxspeed-overlays` | `maxspeed-overlay-manifest.json` | 90 days | streamed |
 | ALPR cameras | `flock-cameras.yml`, `scripts/build-flock-cameras.py` | `flock-cameras` | `flock-manifest.json` | Mondays 08:17 UTC | bundled asset, refreshed at launch |
 | Toll prices (4.3) | `tolls.yml`, `scripts/build-tolls.py`, source `tools/tolls/roads.json` | `tolls` | `tolls-manifest.json` | checked Mondays 09:41 UTC, published when it changed | bundled asset, refreshed at launch |
+| Crime grid (7.8) | `crime-grid.yml`, `scripts/build-crime-grid.py`, `scripts/build-us-agencies.py`, source `tools/crime-sources.json` | `crime-grid` | `crime-manifest.json` | 30 days | bundled asset, refreshed at launch |
 | UK fuel prices (5.8) | `fuel-gb.yml`, `tools/build-fuel-gb.py` | `fuel-gb` | `fuel-gb-manifest.json` | checked hourly, published when the source changed | `fuelgb/`, checked at most every 3 h when a UK gas station needs a price |
 | Glyphs | `scripts/build-map-fonts.sh` | `map-fonts`, asset `map-fonts.zip` | none | by hand | `glyphs/<stack>/<range>.pbf` |
 
@@ -9483,6 +9485,61 @@ shared one that does not ride along, and when a manifest cannot be read.
 into `MapUiState.cellUpdates`. The Downloaded row says how many pieces have a newer version and
 its Update pulls them again whole (`updateCells`). `maybeAutoPatch` does the same under the
 update setting (7.3).
+
+### 7.8 Crime grid
+
+Police reports counted per map square, for a phone to read with no request. Place sheets and route
+cards read it first (`SafetyRepository`); the Safety layer does not draw it yet. No release has been
+published yet, so the app has the bundled files only.
+
+- **Square.** 1/200 of a degree on each side. Per square, source and kind of crime
+  (`theft_person`, `vehicle`, `robbery`, `violence`, `bike`, `weapons`) the file holds one count. No
+  report, position, date or address is in it.
+- **File** (`crime-<id>.bin`, `scripts/crime_grid.py`). `VELACRM1`, the header's length (4 bytes),
+  the header as zlib JSON (version, kinds, sources, tile list), then one zlib block of varints per
+  tile of 100 by 100 squares. A reader inflates only the tiles in view.
+- **Period.** The 12 months that end with the feed's last full month. A month with under 30% of the
+  median month was not delivered and is left out. A feed with under 6 months, under 100 reports, or
+  that stopped 18 months ago is refused.
+- **Labels.** `scripts/offence_mapper.py` reads its patterns out of `OffenceMapper.kt`.
+  `offence_labels.tsv` holds both to the same answers.
+- **Positions.** A report over `reach` degrees (1 unless the source sets it) from its feed's middle
+  has a wrong position. When over 20% are, the feed is refused, since `reach` is too small.
+- **Failures.** A feed that does not answer, or has under half the published yearly count, keeps its
+  published counts. When none answers the script exits 3 and nothing is uploaded.
+- **Licenses.** Every source in `tools/crime-sources.json` has a `license`, which the file's header
+  and the manifest repeat. `none stated` marks a publisher that names none; those are in the
+  `-unlicensed` files and ODbL sources in the `-odbl` file. Terms that forbid a reworked copy keep a
+  feed out. Book chapter 15 lists them all.
+- **Reader.** `CrimeGrid.squares(view)` returns the squares with a report. A missing square means no
+  report or no source, and a missing kind one the source does not publish: neither is "quiet". Two
+  sources in one square are added, also across files, and the one with more reports is named. `CrimeSquare.level`
+  compares a square with the average square of its source through `SafetyScorer.levelFor` (5.10).
+- **Bundled files.** `assets/crimegrid/` holds the 9 files (590 KB) and `version.txt`. `CrimeGridStore`
+  copies them to `filesDir/crimegrid/` the first time they are read after an install or an update
+  that has a newer bake, unless a download is newer; `bundled.txt` there holds the version copied. To
+  refresh them, run the bake, copy `crime-*.bin` and write the manifest's version to `version.txt`.
+- **Place.** Where the first source for a place lists single reports (`SafetyProfile.listsReports`),
+  the square that holds its cell answers (`SafetyScorer.scoreSquare`). It has no busiest hours, trend
+  or weapon count: an open place sheet or safety page asks the live source for them behind the answer
+  (`SafetyRepository.details`), and they are added to it. Counts, levels and period stay the
+  square's. Nothing is asked while Safety notes is off, offline or in low data mode. The level of the place is the classifier's, as for a live answer. An area
+  table keeps its place. With no square there, the live source is asked as before.
+- **Newer data.** Up to 45 days after the bake (`BAKED_CURRENT_DAYS`) the square stands alone. Later it
+  still answers at once, and the live source is asked behind it; its answer is stored, and is used
+  the next time the place is opened. From then on a stored live answer from after the bake comes first.
+- **Offline and low data mode.** `SafetyRepository.local` answers from the grid, the stored answers
+  and the neighborhood tables, and asks nobody.
+- **Map view.** `SafetyRepository.baked` returns the squares in a view and `current`, true when every
+  report source at the center and corners has a square baked in the last 45 days within 0.02 degrees.
+  Only when it is false can `layerData` add something.
+- **Store.** `CrimeGridStore.refresh` runs once per launch, only while Safety notes is on and low data
+  mode off (`SafetyNotes.refreshGrid`). It downloads every file with a newer version, checks its size and
+  opens it before it replaces the old one, and deletes a file the manifest no longer lists. All
+  files are fetched wherever the user is, so the request does not tell the place.
+- **US agency table.** `us-agencies.tsv` is `us_agencies.tsv` with the newest 12 months from the
+  FBI's monthly file. A row keeps its bundled year when a month is missing, when an agency with
+  10,000 residents sent a month of zeros, or when a count of 20 or more fell under a fifth.
 
 ---
 
@@ -13738,6 +13795,8 @@ is separate and also never committed. The `MAPTILER_KEY` secret reaches `BuildCo
   issue when their source stops updating.
 - `tolls.yml` rebuilds the toll price file on Mondays on its own cron (section 4.3) and publishes
   it only when it changed.
+- `crime-grid.yml` counts police feeds per map square and refreshes the US agency table (section
+  7.8). `bake-conductor.yml` starts it.
 - `cronet-build.yml` publishes the newest Chrome for Android stable build to the `cronet-runtime`
   release daily at 06:20 UTC, and moves the app's Cronet pin (`vela.cronetVersion`, section 3.6)
   on canary. It never commits to main.

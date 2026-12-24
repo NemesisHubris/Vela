@@ -1,0 +1,103 @@
+name: Crime grid
+
+# Counts the police feeds in tools/crime-sources.json into map squares (SPEC 7.8) and refreshes the
+# US agency table, then publishes both to the `crime-grid` release. Started by bake-conductor.yml. A
+# feed that does not answer keeps its published counts, so a run needs no retry of its own. The
+# `crime-grid` release is a data release (fixed tag, prerelease): never delete it.
+
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: "Source ids to read again, comma-separated (empty = all)"
+        default: ""
+
+permissions:
+  contents: write # the crime-grid release
+
+concurrency:
+  group: crime-grid
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            scripts
+            tools
+            core/src/main
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: Build and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ONLY: ${{ inputs.only }}
+        run: |
+          set -uo pipefail
+          source scripts/bake-lib.sh # CELLS_RELEASE_TARGET, the root commit data releases sit on
+          source scripts/gh-retry.sh
+          export GH_RETRY_TRIES=3
+          REL="https://github.com/$REPO/releases/download/crime-grid"
+          summary() { echo "$1" >> "$GITHUB_STEP_SUMMARY"; }
+          mkdir -p out previous
+
+          # Reads the New Zealand workbook. Without it that one source keeps its published counts.
+          pip install --quiet tableauhyperapi==0.0.27579 || echo "::warning::tableauhyperapi did not install."
+
+          # The published files, which a feed that fails falls back on. A file that is listed but does
+          # not download stops the run: publishing without it would drop its sources.
+          code="$(curl -sSL -m 60 -o previous/crime-manifest.json -w '%{http_code}' "$REL/crime-manifest.json")"
+          if [ "$code" = 200 ]; then
+            for url in $(python3 -c 'import json; print(*(f["url"] for f in json.load(open("previous/crime-manifest.json"))["files"]))'); do
+              curl -fsSL --retry 3 -m 300 -o "previous/${url##*/}" "$url" || exit 1
+            done
+          elif [ "$code" != 404 ]; then
+            echo "::warning::The published manifest answered $code. Nothing built; the next run tries again."
+            exit 0
+          else
+            rm -f previous/crime-manifest.json
+          fi
+
+          rc=0
+          python3 scripts/build-crime-grid.py --out out --previous previous --only "$ONLY" --base-url "$REL" > build.log 2>&1 || rc=$?
+          cat build.log
+          sed 's/^/    /' build.log >> "$GITHUB_STEP_SUMMARY"
+          if [ "$rc" -eq 3 ]; then
+            echo "::warning::No police feed answered. The published files stay."
+            exit 0
+          fi
+          [ "$rc" -eq 0 ] || exit "$rc"
+
+          rc=0
+          python3 scripts/build-us-agencies.py --out out > agencies.log 2>&1 || rc=$?
+          cat agencies.log
+          sed 's/^/    /' agencies.log >> "$GITHUB_STEP_SUMMARY"
+          if [ "$rc" -eq 3 ]; then
+            echo "::warning::The FBI did not answer. The published agency table stays."
+          elif [ "$rc" -ne 0 ]; then
+            exit "$rc"
+          fi
+
+          NOTES="Police reports counted per map square for Vela Maps, built by scripts/build-crime-grid.py. Each file's header names its sources and their licenses. Data files for the app; do not delete."
+          if ! view_err="$(gh release view crime-grid --repo "$REPO" --json tagName 2>&1 >/dev/null)"; then
+            if grep -qi "not found" <<<"$view_err"; then
+              gh_retry gh release create crime-grid --repo "$REPO" --prerelease --target "$CELLS_RELEASE_TARGET" \
+                --title "Crime grid" --notes "$NOTES" >/dev/null || exit 1
+            else
+              echo "$view_err"; exit 1
+            fi
+          fi
+          files=(out/crime-*.bin)
+          if [ -f out/us-agencies.tsv ]; then files+=(out/us-agencies.tsv); fi
+          # The files before the manifest, so an app never reads a version whose files are not up yet.
+          gh_retry gh release upload crime-grid "${files[@]}" --repo "$REPO" --clobber || exit 1
+          gh_retry gh release upload crime-grid out/crime-manifest.json --repo "$REPO" --clobber || exit 1
+          summary "Published."

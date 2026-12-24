@@ -1,6 +1,7 @@
 package app.vela.core.safety
 
 import app.vela.core.model.LatLng
+import app.vela.core.model.LatLngBounds
 import app.vela.core.util.AtomicFiles
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -24,9 +25,12 @@ import kotlinx.serialization.json.put
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
+import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.ZoneOffset
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.floor
 
 /** Where assessments and city baselines are kept between launches. Entries older than the repository's TTL are ignored. */
@@ -145,6 +149,7 @@ class SafetyRepository(
     private val failTtlMs: Long = 30L * 60_000,
     private val recentTtlMs: Long = 15L * 60_000,
     private val world: SafetyWorldSource? = null,
+    private val grid: CrimeGridStore? = null,
 ) {
     private val locks = HashMap<String, Mutex>()
     private val failures = HashMap<String, Long>()
@@ -293,7 +298,72 @@ class SafetyRepository(
         // A park, a neighborhood or another named area asks for the city's neighborhood table first: its figures cover the area and carry per-category levels.
         if (preferHood) hoodAssess(p)?.let { return it }
         val c = snap(p)
-        return assessThrough(SafetyProfiles.matching(c, placeIso), c, p, placeIso)
+        val profiles = SafetyProfiles.matching(c, placeIso)
+        bakedAt(profiles, c)?.let { (profile, square) ->
+            if (!isCurrent(square)) refreshScope.launch { assessThrough(profiles, c, p, placeIso) }
+            return bakedAnswer(square, profile, c)
+        }
+        return assessThrough(profiles, c, p, placeIso)
+    }
+
+    /** What the phone itself knows about the place, with no request: for when it is offline or saving data. */
+    suspend fun local(p: LatLng, placeIso: String? = null, preferHood: Boolean = false): SafetyAssessment? {
+        val c = snap(p)
+        val hood = if (preferHood) hoodAssess(p) else null
+        val a = hood ?: bakedAt(SafetyProfiles.matching(c, placeIso), c)?.let { (profile, square) ->
+            bakedAnswer(square, profile, c)
+        } ?: cachedRaw(p, placeIso)
+        return classified(p, a, placeIso)
+    }
+
+    /** The baked square that holds [c], where a feed of single reports answers. An area table keeps its place: its figures carry the level. */
+    private suspend fun bakedAt(profiles: List<SafetyProfile>, c: LatLng): Pair<SafetyProfile, CrimeSquare>? {
+        val profile = profiles.firstOrNull { it.sourceId in sources }?.takeIf { it.listsReports } ?: return null
+        val square = grid?.squares(LatLngBounds(c.lat, c.lng, c.lat, c.lng))?.firstOrNull { it.counts.isNotEmpty() } ?: return null
+        return profile to square
+    }
+
+    /** The answer from [square], with the details of a stored live answer; once the bake is old, a live answer from after it comes first. */
+    private fun bakedAnswer(square: CrimeSquare, profile: SafetyProfile, c: LatLng): SafetyAssessment {
+        val live = pointCachedQuiet(profile, c)
+        if (live != null && !isCurrent(square)) {
+            val bakedOn = square.bakedOn
+            if (bakedOn == null || Instant.ofEpochMilli(live.computedAtMs).atZone(ZoneOffset.UTC).toLocalDate() > bakedOn) return live
+        }
+        val baked = SafetyScorer.scoreSquare(square, c, profile.cityName, clock())
+        return if (live == null) baked else SafetyScorer.withDetails(baked, live)
+    }
+
+    /**
+     * [shown], an answer from a baked square, with the details only the live feed has ([SafetyScorer.withDetails]). Asks the feed unless its
+     * answer is stored. Null when [shown] is not from a square or the feed has no answer: what is on screen stays.
+     */
+    suspend fun details(shown: SafetyAssessment, p: LatLng, placeIso: String? = null): SafetyAssessment? {
+        if (shown.sourceId != SafetyScorer.SQUARE_SOURCE) return null
+        val c = snap(p)
+        val profile = SafetyProfiles.matching(c, placeIso).firstOrNull { it.sourceId in sources }?.takeIf { it.listsReports } ?: return null
+        if (pointCachedQuiet(profile, c) == null) assessThrough(listOf(profile), c, p, placeIso)
+        return pointCachedQuiet(profile, c)?.let { SafetyScorer.withDetails(shown, it) }
+    }
+
+    /** True while the feed behind [square] can hardly have a month the bake did not. */
+    private fun isCurrent(square: CrimeSquare): Boolean = square.bakedOn?.let { today() <= it.plusDays(BAKED_CURRENT_DAYS) } == true
+
+    /** The baked squares of a map view. [current] is false when a live feed may add to them, so [layerData] is worth asking. */
+    class BakedView(val squares: List<CrimeSquare>, val current: Boolean)
+
+    /**
+     * The baked squares that touch the view, with no request. A square that is not there has no data: draw nothing, never "quiet".
+     * A view is current when each feed of single reports at its center and corners has a recent square within [BAKED_NEAR_DEG].
+     */
+    suspend fun baked(south: Double, west: Double, north: Double, east: Double): BakedView {
+        val squares = grid?.squares(LatLngBounds(south, west, north, east)).orEmpty()
+        val recent = squares.filter(::isCurrent)
+        val probes = listOf(LatLng((south + north) / 2, centerLng(west, east)), LatLng(south, west), LatLng(south, east), LatLng(north, west), LatLng(north, east))
+        val current = squares.isNotEmpty() && probes.mapNotNull { p -> layerProfile(p)?.takeIf { it.listsReports }?.let { it.sourceId to p } }
+            .distinctBy { it.first }
+            .all { (_, p) -> recent.any { abs(it.bounds.south - p.lat) <= BAKED_NEAR_DEG && lngDelta(it.bounds.west, p.lng) <= BAKED_NEAR_DEG } }
+        return BakedView(squares, current)
     }
 
     /**
@@ -686,6 +756,12 @@ class SafetyRepository(
 
         /** Two sources' reports of one day and kind this close are one crime: each city moves a point to its own block or crossing. */
         const val SAME_REPORT_M = 100.0
+
+        /** How long after a bake its squares stand alone: the bake runs every 30 days and the feeds add a month at a time. */
+        const val BAKED_CURRENT_DAYS = 45L
+
+        /** How near a baked square must be for a point of the view to count as baked, about 2 km. */
+        const val BAKED_NEAR_DEG = 0.02
 
         /** The widest circle a map view asks a source for. */
         const val LAYER_RADIUS_M = 12_000

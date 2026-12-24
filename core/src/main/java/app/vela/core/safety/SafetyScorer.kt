@@ -174,6 +174,42 @@ object SafetyScorer {
         )
     }
 
+    /** [SafetyAssessment.sourceId] of an answer from a baked map square. */
+    const val SQUARE_SOURCE = "crime-grid"
+
+    /**
+     * [square] with what only single reports can tell, taken from the [live] answer for the same place: the busiest hours, and the trend
+     * and weapon count of each notice. Its counts, levels and period stay, so nothing already on screen changes.
+     */
+    fun withDetails(square: SafetyAssessment, live: SafetyAssessment): SafetyAssessment {
+        val notices = square.notices.map { n ->
+            val d = live.notices.firstOrNull { it.category == n.category } ?: return@map n
+            val made = notice(n.category, n.level, n.count, n.expected, n.ratio, 0, d.trendPct, n.unitPhrase, square.cityName, "from ${square.periodLabel}")
+            val weapons = if (d.weaponCount > 0) " ${d.weaponCount} reports ${d.unitPhrase} involved a weapon." else ""
+            SafetyNotice(n.category, n.level, n.count, n.expected, n.ratio, d.weaponCount, d.trendPct, n.unitPhrase, n.headline, made.text + weapons)
+        }
+        return SafetyAssessment(
+            square.center, square.sourceId, square.attribution, square.periodLabel, square.unitPhrase, square.cityName, notices, square.counts,
+            live.busiest, square.exposureAdjusted, square.truncated, square.computedAtMs, square.tier, square.areaName, square.dataYear,
+            square.ratesPer100k, square.tierLabel, square.classification, square.wholeScope, square.generalTheft, square.areaSource,
+        )
+    }
+
+    /** A baked map square: the ratio is its count over the average square of its source, so nothing has to be asked for. */
+    fun scoreSquare(square: CrimeSquare, center: LatLng, cityName: String, nowMs: Long): SafetyAssessment {
+        val unit = "in the map square around it"
+        val notices = square.counts.mapNotNull { (c, n) ->
+            val (level, ratio) = square.compare(c)
+            if (level == SafetyLevel.NONE) null
+            else notice(c, level, n, square.expected(c), ratio, 0, null, unit, cityName, "from ${square.source.periodLabel}")
+        }.sortedWith(compareByDescending<SafetyNotice> { it.level }.thenByDescending { it.ratio })
+        return SafetyAssessment(
+            center = center, sourceId = SQUARE_SOURCE, attribution = "Police reports, ${square.source.name}", periodLabel = square.source.periodLabel,
+            unitPhrase = unit, cityName = cityName, notices = notices, counts = square.counts, busiest = null,
+            exposureAdjusted = false, truncated = false, computedAtMs = nowMs, tier = SafetyTier.POINT,
+        )
+    }
+
     /** Neighborhood data: the ratio is the area's rate per resident over the reference rate. */
     fun scoreArea(data: AreaData, center: LatLng, attribution: String, nowMs: Long, exposure: Exposure? = null): SafetyAssessment {
         val residents = data.residents ?: 0
