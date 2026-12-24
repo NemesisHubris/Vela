@@ -34,6 +34,21 @@ class AreaShapesTest {
         }
     }
 
+    @Test fun `Madrid has its outline, with the label of its place sheet`() = runBlocking {
+        val madrid = LatLng(40.4168, -3.7038)
+        assertEquals("Madrid", shapeAt(madrid).name)
+        assertEquals(repository.assess(madrid)!!.classification!!.label, shapeAt(madrid).label)
+    }
+
+    @Test fun `Paris and Rome have the boundary their figure covers`() {
+        for ((center, outside) in mapOf(LatLng(48.8566, 2.3522) to LatLng(48.95, 2.35), LatLng(41.9028, 12.4964) to LatLng(42.5, 12.5))) {
+            val rings = CityOutlines.at(center)
+            assertTrue(rings.any { SafetyCities.inRing(it, center.lat, center.lng) })
+            assertFalse(rings.any { SafetyCities.inRing(it, outside.lat, outside.lng) })
+        }
+        assertTrue(CityOutlines.at(LatLng(0.0, -30.0)).isEmpty())
+    }
+
     @Test fun `the same area is the same object, so an unchanged view needs no upload`() {
         val p = LatLng(-33.8688, 151.2093)
         assertEquals(around(p), around(p))

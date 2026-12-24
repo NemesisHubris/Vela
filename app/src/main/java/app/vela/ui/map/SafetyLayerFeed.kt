@@ -4,6 +4,7 @@ import app.vela.core.data.LowDataMode
 import app.vela.core.model.LatLng
 import app.vela.core.model.LatLngBounds
 import app.vela.core.safety.AdminNames
+import app.vela.core.safety.CityOutlines
 import app.vela.core.safety.HoodShape
 import app.vela.core.safety.OverviewTier
 import app.vela.core.safety.ReportSquares
@@ -337,7 +338,7 @@ private object AppSafetyFigures : SafetyFigures {
         val c = SafetyClassifier.at(center) ?: return null
         val country = c.tier == SafetyTier.COUNTRY
         val kinds = if (country) mapOf(SafetyCategory.VIOLENCE to c.label) else c.labelsByCategory()
-        return AreaFigure(AdminNames.display(c.areaName), c.label, if (country) FigureScope.COUNTRY else FigureScope.CITY, c.monthsLabel, kinds)
+        return AreaFigure(AdminNames.display(c.areaName), c.label, if (country) FigureScope.COUNTRY else FigureScope.CITY, c.monthsLabel, kinds, if (country) emptyList() else CityOutlines.at(center))
     }
 
     override suspend fun boundary(figure: AreaFigure): AreaFigure? {

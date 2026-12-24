@@ -105,6 +105,9 @@ class EurostatRegionSource(
 
     private val cache = HashMap<String, Pair<Long, AreaData>>()
 
+    /** Only the municipal table has outlines fine enough for a close map; the region outlines are cut for finding a region, not for drawing one. */
+    override fun shapesIn(south: Double, west: Double, north: Double, east: Double): List<HoodShape> = spainFirst?.shapesIn(south, west, north, east).orEmpty()
+
     override suspend fun load(req: SafetyRequest) = (loadResult(req) as? SafetyResult.Data)?.value
 
     override suspend fun loadResult(req: SafetyRequest): SafetyResult<SafetyData> {

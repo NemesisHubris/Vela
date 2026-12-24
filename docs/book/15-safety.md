@@ -229,7 +229,9 @@ work). Those are figures for a whole city or county: they belong on a sheet and 
   (`SafetyRepository.shapesIn`): neighborhoods, else the police precincts, suburbs, districts or municipalities of the sources at
   the center and the corners. Of the 275 m cells of Sacramento that have a neighborhood reading, 83% lie in an outline and are
   right. The other 17% (parks, water, the city's edge) stay clear, while the place sheet there reads the nearest neighborhood.
-  The Eurostat regions have no bundled outlines, so a place that has only those shows its figure in the legend.
+  Madrid and the other towns of the Spanish municipal table are among them. The outlines of the Eurostat regions are too coarse to draw,
+  so a place that has only those shows its figure in the legend. Paris and Rome have a boundary of their own (`CityOutlines`), and
+  Rome's is the metropolitan city, because that is what its figures count.
 - **Street reports instead of it.** From zoom 13 (from 11 where no area is outlined) street reports are shown, for sources that
   list them. They are counted per map square and drawn as fewer, typical or more than the average square. A heat map
   over the area shading would give one orange two meanings, a level here and a number of reports there, and a strength fitted to
@@ -389,6 +391,7 @@ be taken out without touching another.
 | Spain | `es_municipalities.json` | Public sector reuse, Ley 37/2007 |
 | European regions | `eu_regions.json` | Eurostat, reuse with credit |
 | Mexico | `mx_municipalities.json` | CC BY 4.0 |
+| Paris and Rome, boundaries only | `city_outlines.json` | IGN ADMIN EXPRESS, Etalab Open License 2.0; ISTAT through geoBoundaries, CC BY 3.0 |
 | Brazil, municipalities | `br_municipalities.json` | CC BY-ND 3.0 BR: no derivatives, and this table is a reworked one |
 | Sao Paulo | `br_sp_dp.json`, `br_sp_munis.json` | None found (state Public Security Secretariat) |
 | Rio de Janeiro | `br_rio_cisp.json` | None found; the state portal lists it as "license not specified" |
