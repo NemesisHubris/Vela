@@ -3,8 +3,8 @@ package app.vela.core.safety
 import app.vela.core.model.LatLng
 
 /**
- * Scotland by council area (32): Police Scotland's recorded crime by multi-member ward summed to the council, 12 months April 2024 to March
- * 2025, against the Scottish rate, with the ONS mid-2024 residents and the December 2024 council outlines bundled (`scot_councils.json`). The place's council comes from the outlines, no request; a point within [SafetyHoods.EDGE_M] of an outline
+ * Scotland by council area (32): the Scottish Government's Recorded Crime in Scotland, April 2025 to March 2026 (assault and homicide,
+ * robbery, theft of and from motor vehicles), against the Scottish rate, with mid-2024 residents and the December 2024 council outlines bundled (`scot_councils.json`). The place's council comes from the outlines, no request; a point within [SafetyHoods.EDGE_M] of an outline
  * edge reads the nearest council, so a simplified coast or a river bank never drops the place to the country row. A point in no council (England,
  * the sea) is no data here and the next profile answers.
  */
@@ -15,7 +15,7 @@ object ScotlandAreas {
     val LOCATOR = AreaLocator { _, table, lat, lng -> (table.keyAt(lat, lng) ?: AreaEdge.keyNear(table, lat, lng))?.let { AreaKey(it) } }
 
     fun source(fetcher: SafetyFetcher): SafetySource = AreaTableSource(
-        ID, "Police Scotland, recorded crime by multi-member ward (Open Government Licence) summed by council area; ONS mid-year estimates (OGL); ONS council area boundaries (OGL)",
+        ID, "Scottish Government, Recorded Crime in Scotland 2025-26 (Open Government Licence v3.0); National Records of Scotland residents (OGL); ONS council area boundaries (OGL)",
         RESOURCE, AreaUnit.MUNICIPALITY, LOCATOR, fetcher, levelLabel = "council area level",
     )
 

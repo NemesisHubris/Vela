@@ -35,8 +35,8 @@ disclaimer. A route card shows the same warning for its destination. **Settings 
   there is opened, the phone reads the police's monthly workbook (3.7 MB) and asks the state's boundary service for the district
   (`WaPoliceSource`). The parsed year stays in memory for a week and the answer on the phone for 30 days. Only the residents of the
   15 districts are in the code, from the Australian Bureau of Statistics (CC BY 4.0).
-- **Scotland by council area .** Police Scotland's open workbook of recorded crime by ward, summed to the 32 council areas for April 2024 to March 2025
-  (violence, robbery and vehicle theft), against the Scottish rate, with the ONS mid-2024 residents and the council outlines bundled. Glasgow, Edinburgh and Aberdeen read their
+- **Scotland by council area.** The Scottish Government's Recorded Crime in Scotland (Open Government Licence v3.0) for the 32
+  council areas, April 2025 to March 2026: assault and homicide, robbery, and theft of and from vehicles, against the Scottish rate, with the National Records of Scotland mid-2024 residents and the council outlines bundled. Glasgow, Edinburgh and Aberdeen read their
   council; a point within 600 m of an outline edge reads the nearest council. The page words it as "council area level".
 - **New Zealand by territorial authority .** NZ Police's victimisations of the 12 months to October 2026 (assault, robbery, vehicle theft, theft from a person), taken from the
   policedata.nz dashboard's own crosstab download, against the national rate, with Stats NZ residents and outlines bundled; Auckland, Wellington City, Christchurch City and the
