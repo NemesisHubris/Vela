@@ -170,6 +170,21 @@ object SafetyScorer {
         )
     }
 
+    /** A baked map square: the ratio is its count over the average square of its source, so nothing has to be asked for. */
+    fun scoreSquare(square: CrimeSquare, center: LatLng, cityName: String, nowMs: Long): SafetyAssessment {
+        val unit = "in the map square around it"
+        val notices = square.counts.mapNotNull { (c, n) ->
+            val (level, ratio) = square.compare(c)
+            if (level == SafetyLevel.NONE) null
+            else notice(c, level, n, square.expected(c), ratio, 0, null, unit, cityName, "from ${square.source.periodLabel}")
+        }.sortedWith(compareByDescending<SafetyNotice> { it.level }.thenByDescending { it.ratio })
+        return SafetyAssessment(
+            center = center, sourceId = "crime-grid", attribution = "Police reports, ${square.source.name}", periodLabel = square.source.periodLabel,
+            unitPhrase = unit, cityName = cityName, notices = notices, counts = square.counts, busiest = null,
+            exposureAdjusted = false, truncated = false, computedAtMs = nowMs, tier = SafetyTier.POINT,
+        )
+    }
+
     /** Neighborhood data: the ratio is the area's rate per resident over the reference rate. */
     fun scoreArea(data: AreaData, center: LatLng, attribution: String, nowMs: Long, exposure: Exposure? = null): SafetyAssessment {
         val residents = data.residents ?: 0

@@ -3,12 +3,11 @@ package app.vela.core.safety
 import app.vela.core.model.LatLng
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Scotland by council area (Police Scotland ward counts summed to the 32 councils, bundled outlines). */
+/** Scotland by council area (the Scottish Government's recorded crime, bundled outlines). */
 class ScotlandAreasTest {
     private val glasgow = LatLng(55.8642, -4.2518)
     private val edinburgh = LatLng(55.9533, -3.1883)
@@ -19,8 +18,10 @@ class ScotlandAreasTest {
         override suspend fun get(url: String, headers: Map<String, String>, body: String?): SafetyReply? = null
     }
 
-    private fun answer(p: LatLng): SafetyAssessment =
-        runBlocking { SafetyRepository(SafetySources.default(SafetyFetcher(Http())), world = SafetyWorldSource()).assess(p) } ?: error("no answer at $p")
+    /** The council table alone: a place in a ward reads the ward first ([FineKindsTest]). */
+    private fun answer(p: LatLng): AreaData = runBlocking {
+        ScotlandAreas.source(SafetyFetcher(Http())).load(SafetyRequest(p, SafetyWindow(java.time.LocalDate.of(2026, 12, 1)))) as? AreaData
+    } ?: error("no answer at $p")
 
     @Test fun `the table holds the 32 councils with residents, three counts each and outlines`() {
         val t = AreaTables.load(ScotlandAreas.RESOURCE)
@@ -29,6 +30,12 @@ class ScotlandAreasTest {
         assertTrue(t.rows.values.all { it.residents > 10_000 && it.violence != null && it.robbery != null && it.vehicle != null })
         assertEquals(t.rows.values.sumOf { it.residents }, t.ref!!.residents)
         assertEquals(t.rows.values.sumOf { it.violence!! }, t.ref!!.violence)
+        // The published Scottish totals of 2025-26: homicide 55, serious assault 3,075, common assault 62,763; robbery; vehicle theft 1,537 and 4,898.
+        assertEquals("April 2025 to March 2026", t.period)
+        assertEquals(55 + 3_075 + 62_763, t.ref!!.violence)
+        assertEquals(1_849, t.ref!!.robbery)
+        assertEquals(1_537 + 4_898, t.ref!!.vehicle)
+        assertEquals(5_546_900, t.ref!!.residents)
     }
 
     @Test fun `the first profile of a Scottish place is the council table, ahead of the England and Wales box`() {
@@ -41,8 +48,7 @@ class ScotlandAreasTest {
             val a = answer(p)
             assertEquals(p.toString(), "scot-council", a.sourceId)
             assertEquals(name, a.areaName)
-            assertEquals("council area level", a.tierLabel)
-            assertNotNull(a.classification)
+            assertEquals("council area level", a.levelLabel)
         }
     }
 

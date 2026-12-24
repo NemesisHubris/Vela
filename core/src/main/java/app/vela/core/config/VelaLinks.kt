@@ -44,6 +44,7 @@ object VelaLinks {
     const val POI_PACK_MANIFEST = "poiPackManifest"
     const val FLOCK_MANIFEST = "flockManifest"
     const val TOLLS_MANIFEST = "tollsManifest"
+    const val CRIME_MANIFEST = "crimeManifest"
     const val ROAD_FEATURES_MANIFEST = "roadFeaturesManifest"
     const val OSM_STATIONS_MANIFEST = "osmStationsManifest"
     const val MAP_FONTS = "mapFonts"
@@ -90,6 +91,7 @@ object VelaLinks {
         POI_PACK_MANIFEST to (RELEASES to "/poi-packs/poi-pack-manifest.json"),
         FLOCK_MANIFEST to (RELEASES to "/flock-cameras/flock-manifest.json"),
         TOLLS_MANIFEST to (RELEASES to "/tolls/tolls-manifest.json"),
+        CRIME_MANIFEST to (RELEASES to "/crime-grid/crime-manifest.json"),
         ROAD_FEATURES_MANIFEST to (RELEASES to "/road-features/road-features-manifest.json"),
         OSM_STATIONS_MANIFEST to (RELEASES to "/osm-stations/osm-stations-manifest.json"),
         MAP_FONTS to (PAGES to "/fonts"),
@@ -154,6 +156,7 @@ object VelaLinks {
     fun poiPackManifest(): String = get(POI_PACK_MANIFEST)
     fun flockManifest(): String = get(FLOCK_MANIFEST)
     fun tollsManifest(): String = get(TOLLS_MANIFEST)
+    fun crimeManifest(): String = get(CRIME_MANIFEST)
     fun roadFeaturesManifest(): String = get(ROAD_FEATURES_MANIFEST)
     fun osmStationsManifest(): String = get(OSM_STATIONS_MANIFEST)
     fun mapFonts(): String = get(MAP_FONTS)

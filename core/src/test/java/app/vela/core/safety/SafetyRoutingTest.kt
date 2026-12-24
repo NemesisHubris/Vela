@@ -104,7 +104,7 @@ class SafetyRoutingTest {
         for (p in listOf(berlin, munich)) {
             val a = answer(p)
             assertEquals(p.toString(), "de-kreis", a.sourceId)
-            assertEquals("district level", a.tierLabel)
+            assertEquals(if (p == berlin) "neighborhood level" else "district level", a.tierLabel)
         }
         val l = answer(lisbon)
         assertEquals("pt-concelho", l.sourceId)

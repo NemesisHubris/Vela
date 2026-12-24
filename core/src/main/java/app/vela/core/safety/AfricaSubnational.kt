@@ -57,11 +57,6 @@ object AfricaSubnational {
             // The three Kampala Metropolitan Police regions are one unit over the Kampala, Wakiso and Mukono outlines (africa_ug.py).
             levelByKey = mapOf("UGKMP" to "metropolitan police area level"),
         ),
-        AfricaCountry(
-            "gh-region", "GH", "Ghana", "gh_regions.json",
-            "Ghana Police Service, Director-General CID, crime statistics January to 21 May 2018 (police regions summed into today's regions); Ghana Statistical Service 2021 census; geoBoundaries region outlines (CC BY-SA 2.0)",
-            AreaUnit.REGION, "region level", 31_000_000,
-        ),
         // Totals only: the report publishes one all-offenses figure per district and no kinds (the page model's totals-only row).
         AfricaCountry(
             "mw-district", "MW", "Malawi", "mw_districts.json",

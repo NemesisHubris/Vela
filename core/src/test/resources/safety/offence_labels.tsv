@@ -1,0 +1,56 @@
+# A feed's label and the kind it is counted as (- for none). Kotlin and the bake must agree on every line.
+THEFT FROM PERSON	theft_person
+Theft from the person	theft_person
+Pocket-picking	theft_person
+Purse-snatching	theft_person
+LARCENY - FROM PERSON	theft_person
+MOTOR VEHICLE THEFT	vehicle
+Theft From Motor Vehicle	vehicle
+Vehicle crime	vehicle
+Burglary From Vehicle	vehicle
+LARCENY/THEFT OF VEHICLE PARTS	vehicle
+AUTO THEFT	vehicle
+Robbery	robbery
+ROBBERY - COMMERCIAL	robbery
+STRONG ARM ROBBERY	robbery
+Carjacking	robbery
+Robo	robbery
+Robo automotor	vehicle
+Hurto	-
+Vols qualifiés	robbery
+Vol de véhicule à moteur	vehicle
+Vol dans / sur véhicule à moteur	vehicle
+AGGRAVATED ASSAULT	violence
+ASSAULT W/DANGEROUS WEAPON	violence
+Simple Assault	violence
+Homicide	violence
+MURDER AND NONNEGLIGENT MANSLAUGHTER	violence
+Violence and sexual offences	violence
+Infractions entrainant la mort	-
+Homicidios	violence
+Bicycle theft	bike
+THEFT OF BICYCLE	bike
+Possession of weapons	weapons
+WEAPON LAW VIOLATIONS	weapons
+Shoplifting	-
+Vandalism	-
+Criminal damage and arson	-
+Fraud	-
+Burglary	-
+Residential Burglary	-
+Drugs	-
+Public order	-
+Anti-social behaviour	-
+Theft from Building	-
+All Other Larceny	-
+Méfait	-
+Introduction	-
+Theft Over	-
+Break and Enter	-
+ROBO A TRANSEUNTE EN VÍA PÚBLICA CON VIOLENCIA	robbery
+ROBO DE VEHÍCULO CON VIOLENCIA	robbery
+LESIONES DOLOSAS POR DISPARO DE ARMA DE FUEGO	violence
+HOMICIDIO DOLOSO	violence
+Acts Intended to Cause Injury Common Assault	violence
+Robbery, Extortion and Related Offences Aggravated Robbery	robbery
+Theft and Related Offences Motor Vehicle Theft and Related Offences	vehicle

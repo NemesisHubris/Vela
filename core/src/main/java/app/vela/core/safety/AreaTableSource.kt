@@ -74,6 +74,7 @@ object AreaTables {
     /**
      * The layout: `{"period":"2025","ref_name":"the national rate","ref":ROW,"u":{"CODE":ROW,...},"geo":{"CODE":[[lat,lng,...],...]}}`
      * where ROW is `[name, residents, violence, robbery, vehicle, person, theft]` (an eighth number, when present, is the all-offenses total of a table without kinds) and a null count is not published.
+     * An outline ring may also be an encoded polyline ([AreaRings]).
      * A reference row carries the name "" and its residents are the sum over the same areas.
      */
     fun parse(body: String): AreaTable {
@@ -88,13 +89,9 @@ object AreaTables {
         }
         val rows = HashMap<String, AreaRow>()
         (root["u"] as? JsonObject)?.forEach { (k, v) -> row(v)?.let { rows[k] = it } }
+        val outlines = AreaRings(root)
         val rings = HashMap<String, List<DoubleArray>>()
-        (root["geo"] as? JsonObject)?.forEach { (k, v) ->
-            val rs = (v as? JsonArray)?.mapNotNull { r ->
-                (r as? JsonArray)?.mapNotNull { it.dbl() }?.takeIf { it.size >= 6 && it.size % 2 == 0 }?.toDoubleArray()
-            }.orEmpty()
-            if (rs.isNotEmpty()) rings[k] = rs
-        }
+        for (k in outlines.keys) outlines.of(k).takeIf { it.isNotEmpty() }?.let { rings[k] = it }
         return AreaTable(root.s("period") ?: "", root.s("ref_name") ?: "the national rate", row(root["ref"]), rows, rings)
     }
 }

@@ -48,9 +48,17 @@ class SafetyLevelWordsTest {
 
     @Test fun `German districts, Scottish council areas, New Zealand territorial authorities and Finnish municipalities`() {
         check(LatLng(47.9990, 7.8421), "District", "DE")
-        check(LatLng(55.8642, -4.2518), "Council area")
+        check(LatLng(58.2090, -6.3890), "Council area")          // Stornoway: no ward figures
         check(LatLng(-36.8485, 174.7633), "District")
         check(LatLng(60.1699, 24.9384), "Municipality", "FI")
+    }
+
+    @Test fun `a ward or neighborhood inside a city reads neighborhood, not city`() {
+        for (p in listOf(LatLng(55.86375, -4.25125), LatLng(52.37375, 4.88125), LatLng(52.52125, 13.40625), LatLng(34.66875, 135.50125))) {
+            val m = model(p)
+            assertEquals("$p", FigureScope.NEIGHBOURHOOD, m.scope)
+            assertEquals("$p", "Neighborhood", m.scopeWord)
+        }
     }
 
     @Test fun `the United States fallback reads city, county and state`() {

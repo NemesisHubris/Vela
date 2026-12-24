@@ -24,15 +24,15 @@ oldest go first, and "Clear history" and Android's Clear cache delete them.
   (`SafetyProfiles`), several in North America, Europe, Asia-Pacific and Latin America.
 - **Europe by region .** Eurostat's police-recorded offences table (`crim_gen_reg`, keyless) answers 31 countries
   by NUTS region: Germany by district (400), Spain, Italy and Portugal by province, Poland, Romania, Sweden, Austria and the
-  rest by county or province, years 2021 to 2024. The outlines are bundled (66 KB gzipped, no request to find the region) and
+  rest by county or province, years 2021 to 2024. The outlines are bundled (no request to find the region) and
   one small request refreshes the figures. Violence is homicide plus assault, Robbery is robbery, Vehicle is theft of a
   motorized land vehicle; Theft and Pickpocketing stay disabled because the table has only general theft. Each region is read
   against its own country's rate, never against another country's, because countries count offences differently.
   City sources listed first (Zurich, Basel, the Czech, Danish, Finnish, Irish, Norwegian and Polish cities) keep their answer.
 - **Eight more countries by area .** Official tables by prefecture, state, municipality or metropolitan area now answer
   Victoria (79 local government areas), Japan (47 prefectures), Taiwan (368 townships), Canada (40 census metropolitan areas), Sweden
-  (290 municipalities), Brazil (5,319 municipalities), India (36 states and territories) and Mexico (32 states), about 1.9 billion
-  residents in all. Each table is bundled (190 KB gzipped together); a place finds its area by a bundled outline or one keyless lookup
+  (290 municipalities), Brazil (5,319 municipalities), India (36 states and territories) and Mexico (1,291 municipalities or groups of small ones), about 1.9 billion
+  residents in all. Each table is bundled; a place finds its area by a bundled outline or one keyless lookup
   that is cached, so panning costs nothing. Every kind a table lacks stays off: Japan feeds Violence only, Taiwan feeds Robbery, Vehicle
   and snatch thefts, Brazil feeds Violence only. Figures are one year (India is 2022, the newest NCRB release) and are read
   against the same table's own state or national rate. Where a city source exists (Rio, Sao Paulo, the six Mexican cities, Toronto,
@@ -41,19 +41,19 @@ oldest go first, and "Clear history" and Android's Clear cache delete them.
   there is opened, the phone reads the police's monthly workbook (3.7 MB) and asks the state's boundary service for the district
   (`WaPoliceSource`). The parsed year stays in memory for a week and the answer on the phone for 30 days. Only the residents of the
   15 districts are in the code, from the Australian Bureau of Statistics (CC BY 4.0).
-- **Scotland by council area .** Police Scotland's open workbook of recorded crime by ward, summed to the 32 council areas for April 2024 to March 2025
-  (violence, robbery and vehicle theft), against the Scottish rate, with the ONS mid-2024 residents and the council outlines bundled (139 KB gzipped). Glasgow, Edinburgh and Aberdeen read their
+- **Scotland by council area.** The Scottish Government's Recorded Crime in Scotland (Open Government Licence v3.0) for the 32
+  council areas, April 2025 to March 2026: assault and homicide, robbery, and theft of and from vehicles, against the Scottish rate, with the National Records of Scotland mid-2024 residents and the council outlines bundled. Glasgow, Edinburgh and Aberdeen read their
   council; a point within 600 m of an outline edge reads the nearest council. The page words it as "council area level".
 - **New Zealand by territorial authority .** NZ Police's victimisations of the 12 months to October 2026 (assault, robbery, vehicle theft, theft from a person), taken from the
-  policedata.nz dashboard's own crosstab download, against the national rate, with Stats NZ residents and outlines bundled (116 KB gzipped); Auckland, Wellington City, Christchurch City and the
+  policedata.nz dashboard's own crosstab download, against the national rate, with Stats NZ residents and outlines bundled; Auckland, Wellington City, Christchurch City and the
   rural districts read their authority, with the 600 m edge rule. The dashboard omits victimisations with an unknown area, so the figures are counts of located victimisations. The page words it as
   "territorial authority level".
 - **Europe by municipality or district .** Eleven countries now read their statistics office's own table instead of the wide Eurostat region: Finland (308 municipalities, 2025), Norway (340 of 357,
   the yearly average of 2024 and 2025; the 17 smallest are suppressed by Statistics Norway), Denmark (99 municipalities, 2025), Germany (400 districts, 2025), Poland (380 districts, 2025) and Portugal
-  (308 municipalities, 2025), 65 to 156 KB gzipped each; the second round added Ireland (564 Garda station areas, 2025, from the CSO and the Garda sub-district outlines), Czechia (6,254 municipalities, 2025, from the
-  police crime map, 477 KB gzipped), Belgium (565 communes, 2025, from the Federal Police per-commune reports), Lithuania (60 municipalities, 2025, from the Ministry of the Interior's open data) and Slovenia
-  (58 administrative units, 2024, from the police open data; a district level). A place reads the smallest outline that holds it, so a city inside a surrounding district reads as the city, and a point within 600 m of an edge
-  reads the nearest unit. Each table keeps only the kinds whose unit rows add up to within 1 percent of the national total, so Germany shows general theft and Portugal no pickpocketing. The kinds differ by
+  (308 municipalities, 2025); the second round added Ireland (564 Garda station areas, 2025, from the CSO and the Garda sub-district outlines), Czechia (6,254 municipalities, 2025, from the
+  police crime map), Belgium (565 communes, 2025, from the Federal Police per-commune reports), Lithuania (60 municipalities, 2025, from the Ministry of the Interior's open data) and Slovenia
+  (58 administrative units, 2025, from the police open data; a district level). A place reads the smallest outline that holds it, so a city inside a surrounding district reads as the city, and a point within 600 m of an edge
+  reads the nearest unit. Each table keeps only the kinds whose unit rows add up to within 1 percent of the national total (Slovenia's robbery, 208 of 214, is the exception), so Germany shows general theft and Portugal no pickpocketing. The kinds differ by
   country and each is read against its own national rate: Norway's violence group includes threats and robbery, Poland counts only fights, beatings and homicide. The page words it as "municipality level"
   or "district level" (Garda stations read "Garda station area level"). Units are named the way English text names them ("Kaunas", "Trakai district", "Bochnia County", "Brussels"), with the official native name kept out of sight, and an Irish station area with no station is joined only to a neighbor in its own county. Not built: Austria, Switzerland, Italy, Slovakia, Hungary and Latvia, because no
   official table of offences by unit below the region exists in a form that can be read.
@@ -68,16 +68,92 @@ oldest go first, and "Clear history" and Android's Clear cache delete them.
   box. For example, Chicago (77 community areas), Seattle (94
   neighborhoods) and Toronto (158 neighborhoods) are typical.
 - **One table at a time.** The bundled area tables are found through a small index of their outline boxes
-  (`area_index.bin`, 14,628 boxes, 236 KB). A place reads the index once, then only a table with a box over it, away from
+  (`area_index.bin`, 15,877 boxes, 256 KB). A place reads the index once, then only a table with a box over it, away from
   the main thread. The last 4 tables stay in memory, as do the last 4 cities' neighborhood tables, and all of them go when the phone runs low on memory. Reading every table to route the first place took 300 to 500 ms and
   277 MB of allocations on a desktop JVM; with the index a place in Davis, which no bundled outline covers, takes under 30 ms
   and 5 MB, most of it the JVM loading classes. Reading the index itself is about 1 ms and 0.3 MB.
+- **The Netherlands by neighborhood.** A place reads its own neighborhood (7,384 units, median 2,045 residents) for
+  December 2025 to November 2026: violence, robbery, vehicle crime, pickpocketing and bike theft against the national
+  rate. Neighborhoods under 1,500 residents are read together with the other small ones of their district. The units
+  hold over 98% of the national count of every kind; the rest has no neighborhood in the source. The figures are
+  police table 47022NED, the outlines and residents Statistics Netherlands 2026, all CC BY 4.0. A place in no unit
+  asks the municipality table as before.
+- **Mexico by municipality.** Crimes reported to prosecutors in 2025, from the National Public Security System's
+  municipal file (CC BY 4.0), over INEGI Census 2020 residents, against the national rate: violence (intentional
+  homicide, femicide, assault and rape), robbery (any theft with violence but of a vehicle), vehicle crime and
+  pickpocketing. A municipality under 15,000 residents is read together with its neighbors in the same state, and its
+  name says "and nearby municipalities". The outlines are geoBoundaries (CC BY 4.0) of 2012; a municipality founded
+  since then is read with the one it was part of. The six largest cities keep their live source.
+- **Scotland by ward.** A place reads its electoral ward (342, January to December 2025): assault and homicide,
+  robbery, vehicle crime and bike theft against the Scottish rate, over mid-2021 residents, the newest published by
+  ward. Wards the police file names by older boundaries are joined. The Western Isles, whose wards were redrawn, read
+  their council. License status: the counts are Police Scotland's open workbook, which states no license; only the
+  residents and outlines are under the Open Government Licence. The council figures do not depend on this table.
+- **Berlin by neighborhood.** A place in Berlin reads its Bezirksregion (143, 4,500 to 64,000 residents) for 2025:
+  violence, robbery, vehicle crime and bike theft against the Berlin rate, from the police crime atlas. Residents are
+  the atlas's own, worked out from its counts and rates. Up to seven percent of a kind is recorded for the city or a
+  borough only and is in the Berlin rate, not in a neighborhood. The table is a file of its own, `de_berlin.json`,
+  because its figures are CC BY-SA and the file stays under that license; the outlines are CC BY 3.0 DE (Amt für
+  Statistik Berlin-Brandenburg).
+- **Osaka by neighborhood.** A place in Osaka Prefecture reads the thefts of its own neighborhood in 2025: vehicle
+  crime (cars, motorcycles and what was in them) and bike theft against the prefecture's rate. The police publish each
+  theft with its block; blocks are summed by neighborhood, and one under 3,000 residents is read with its neighbors in
+  the same ward or city (1,330 units, 99.7% of the thefts). The open files hold no violence or robbery, so an Osaka
+  page has neither; before this table it showed the prefecture's 2023 violence and theft. The police files are open
+  data compatible with CC BY 4.0; outlines and residents are the 2020 census from e-Stat, on the same terms.
+- **Small outlines.** The area tables keep their outlines as encoded polylines, about half the size of lists of numbers once
+  packed. Every point reads back exactly as published in the table. All the tables outside the US and Canada together are about
+  3.4 MB packed.
 - **Fallback tiers.** Where no finer source answers, a bundled table of published rates answers for the city, and below that
   for the country, against the national rate or the world median. It is refreshed from the network at most
   once a month; the file and its time are kept with the safety answers, and a failed try is repeated after 30 minutes.
 - **Which country.** The outlines behind the lookup are one baked file (`outlines.bin`). A first world view of the map layer takes
   102 ms and 16 MB of allocations with it on a desktop JVM, against 154 ms and 59 MB when the same outlines were parsed from JSON.
 - No Google request is ever made.
+
+## The baked crime grid
+
+`crime-grid.yml` counts police feeds into map squares, so the phone can answer from its own storage. The files ship in the app
+(590 KB), and a newer bake is downloaded at launch once a release has one; none is published yet. A place inside a square is
+answered at once, also offline. The live feed is asked only where there is no square, or behind the answer when the bake is over 45
+days old. The Safety map layer does not draw the squares yet. [SPEC 7.8](../../SPEC.md#78-crime-grid) has the file format and the rules.
+
+A square is 1/200 of a degree on each side, about 550 m north to south. The files hold counts per square and kind of crime for
+the newest 12 full months, never a single report or its position. A square that is missing means no report or no source, so it
+must stay blank and never read as quiet. A kind the police service does not publish is missing too, not zero.
+
+On a desktop JVM in December 2026, with live police servers for comparison, one run each: a place in San Francisco, New York,
+London, Philadelphia, Dallas or Chicago took 6.5 to 26 seconds from the feeds and 0.7 to 4.1 ms from the files. The first read after an
+install copies and opens the files, 0.3 seconds there. Phone times have not been measured.
+
+A square's figures cover the square and not a 300 m circle, so its counts differ a little from the feed's. It has no busiest
+hours, because the files hold no times.
+
+To add a feed, add its line to `tools/crime-sources.json` with its license and the page that states it, then try it with
+`python3 scripts/build-crime-grid.py --only <id> --out out --labels labels.tsv`. `labels.tsv` lists how each of the feed's own
+labels was counted. To drop a feed, delete its line; the next bake leaves it out and phones delete a file that has no source left.
+
+| License | Sources |
+| --- | --- |
+| PDDL 1.0 | San Diego, CA; San Francisco, CA; Boston, MA; Cambridge, MA |
+| ODC-By 1.0 | Dallas, TX |
+| Public domain | Montgomery County, MD; Seattle, WA; East Baton Rouge Parish, LA; Cincinnati, OH; Buffalo, NY; Kansas City, MO |
+| CC0 1.0 | Columbus, OH; Minneapolis, MN |
+| ODbL 1.0 | Cleveland, OH; Marin County, CA |
+| CC BY 4.0 | Tempe, AZ; Washington, DC; Service de police de la Ville de Montréal; New Zealand Police |
+| Open Government Licence - Ontario | Toronto Police Service |
+| CC BY | Buenos Aires Ciudad, Mapa del Delito |
+| Open Government Licence v3.0 | data.police.uk |
+
+These publish the data openly but name no license, so nothing states that a reworked copy may be shared. They are marked
+`none stated` in the list and sit in the `-unlicensed` files, apart from the rest. Delete a line to drop one, or set
+`BAKE_UNLICENSED = False` in the script to drop all of them: New York, NY; Los Angeles, CA; Chicago, IL; Houston, TX; Los Angeles County, CA; Las Vegas, NV; Philadelphia, PA; Fort Worth, TX; Mesa, AZ; Denver, CO; Nashville, TN; Colorado Springs, CO; Detroit, MI; Portland, OR; Memphis, TN; Douglas County, NE; Baltimore, MD; Grand Rapids, MI; Sacramento, CA; DeKalb County, GA; St. Louis County, MO; Miami, FL; Omaha, NE; King County, WA; Oakland, CA; Bakersfield, CA; Tampa, FL; Riverside, CA; Boise, ID; Des Moines, IA; Sonoma County, CA; Charleston, SC; Alameda County, CA; Dayton, OH; Columbia, MO; Athens, GA; Florence County, SC; Concord, CA; Independence, MO; Ventura, CA; Woodland, CA; Duluth, MN; Pittsburgh, PA; Ottawa Police Service; Hoyo de Crimen, Mexico City.
+
+Left out because their terms rule a reworked copy out: Yakima, WA (no derivatives), Gresham, OR (no copying), York Region, ON
+(no commercial use). London's ward table is left out because data.police.uk already has the same reports by street.
+
+`scripts/build-us-agencies.py`, in the same workflow, refreshes the US agency table from the FBI's monthly file (US government
+work). Those are figures for a whole city or county: they belong on a sheet and must not color a street.
 
 ## How it is decided
 
@@ -226,7 +302,7 @@ area's own figures (`SafetyAssessment.wholeScope`, set by `SafetyArea.apply`).
 - The level and the comparison are two statements. The level is on the scale every place shares, so it can be read against another city; the comparison says how the area differs from its own city or country, so "Low" can stand beside "Twice the Danish national average". The About text says so. A kind that is not counted has no level.
 - A circle's page is headed "Around this spot" with the city as a smaller second line. A park or a neighborhood sheet asks the city's neighborhood table first (`SafetyArea.prefersHood`, `SafetyRepository.assess(..., preferHood = true)`); a park outside every table unit falls back to the point source.
 - Names: a country page keeps its world-median sentence. A parenthesized internal note such as "(personal use)" is stripped from a source name. A point source that runs to the start of a month labels its span with the last full month ("Jul 2026 to Nov 2026").
-- Where a comparison would mislead it is left out and the page says that few people live there: a unit inside a city (neighborhood, suburb, barrio, block) whose top ratio is 10 or more (`UNIT_RATIO_CAP`; 19 of 4,551 neighborhoods), and a whole district of under 150,000 residents at 2.5 times a national average or more (`MIN_RATIO_RESIDENTS`). Reports by office workers and visitors over few residents are not a rate. The level stays, because the map shades the area with it. A kind with fewer reports than its notice minimum (`SafetyCategory.minCount`, 15 for a kind without one) shows its count and no level or comparison.
+- Where a comparison would mislead it is left out and the page says that few people live there: a unit inside a city (neighborhood, ward, suburb, barrio, block) whose top ratio is 10 or more (`UNIT_RATIO_CAP`; 19 of 4,551 neighborhoods), and a whole district of under 150,000 residents at 2.5 times a national average or more (`MIN_RATIO_RESIDENTS`). Reports by office workers and visitors over few residents are not a rate. The level stays, because the map shades the area with it. A kind with fewer reports than its notice minimum (`SafetyCategory.minCount`, 15 for a kind without one) shows its count and no level or comparison.
 - England and Wales: a London-area point answers from the street-level source (12 of 12 months, newest published month 2026-09
   when checked 2026-12-01; the next month returns an empty list). The 2021 country page seen on a build was the page reading the
   country classification's year and empty category list instead of the point counts.
@@ -234,5 +310,49 @@ area's own figures (`SafetyAssessment.wholeScope`, set by `SafetyArea.apply`).
   Service) and Rwanda by province (2024, Rwanda Investigation Bureau via NISR) read their own unit instead of the country figure; residents are from each country's census or projection, outlines are
   geoBoundaries (CC BY 4.0, CC BY 3.0 IGO or public domain by country), and a source block whose cells do not add up to the report's own total is left out. South Africa keeps its police precincts. These are
   police-recorded offences and reporting varies by country, so a row compares a unit only with its own country's average.
-- Uganda by district (2025, 129 districts whose police stations carry the district's name, Jinja from the three stations of its KIIRA region) and Ghana by region (January to 21 May 2018, a partial year, from the police CID presentation, residents from the Statistical Service's own 2021 census) join the same list. Kampala, Wakiso and Mukono are one metropolitan unit shown as "Kampala" (metropolitan police area level): the report's three Kampala Metropolitan policing regions summed, over the outlines of the three districts every one of their divisions lies in; Kasese, Arua and Buikwe read the country row.
-- A table of totals only, with no offence kinds, now has a row: Malawi by district (2023, Malawi Police Service, 28 districts, the cities counted in their districts). The page shows one line, "All crime", compared with the Malawian average in the usual words ("Above the Malawian average") and the usual Low, Moderate and High bands; the row's second line reads "<district> · all reported offenses". The total is never shown as theft or violence, and no kind is invented. Zambia, Namibia and Botswana publish no usable official table by region or district, so they read their country row.
+- Uganda by district (2025, 129 districts whose police stations carry the district's name, Jinja from the three stations of its KIIRA region) joins the same list. Kampala, Wakiso and Mukono are one metropolitan unit shown as "Kampala" (metropolitan police area level): the report's three Kampala Metropolitan policing regions summed, over the outlines of the three districts every one of their divisions lies in; Kasese, Arua and Buikwe read the country row.
+- A table of totals only, with no offence kinds, now has a row: Malawi by district (2023, Malawi Police Service, 28 districts, the cities counted in their districts). The page shows one line, "All crime", compared with the Malawian average in the usual words ("Above the Malawian average") and the usual Low, Moderate and High bands; the row's second line reads "<district> · all reported offenses". The total is never shown as theft or violence, and no kind is invented. Zambia, Namibia and Botswana publish no usable official table by region or district, so they read their country row. Ghana does too: its only regional file covers part of 2018.
+
+## Licenses of the bundled tables outside the US
+
+Each row names the license the publisher states for the crime figures. "None found" means the publisher's pages state no
+license; the table is kept because the place has no licensed source as fine. Each such table is a file of its own, so it can
+be taken out without touching another.
+
+| Place | File | License of the crime figures |
+|---|---|---|
+| Netherlands | `nl_neighborhoods.json` | CC BY 4.0 |
+| Germany, districts | `de_kreise.json` | dl-de/by-2-0 (attribution) |
+| Berlin | `de_berlin.json` | CC BY-SA (no version stated); the file stays under it |
+| Scotland, councils | `scot_councils.json` | Open Government Licence v3.0 |
+| Scotland, wards | `scot_wards.json` | None found (Police Scotland) |
+| Northern Ireland | `gb_ni_districts.json` | Open Government Licence v3.0 |
+| Ireland, Czechia, Slovenia, Finland, Norway, Poland, Sweden | `ie_garda.json`, `cz_obce.json`, `si_upravne_enote.json`, `fi_kunta.json`, `no_kommune.json`, `pl_powiaty.json`, `se_kommun.json` | CC BY 4.0 |
+| Denmark, Portugal, Lithuania | `dk_kommune.json`, `pt_concelhos.json`, `lt_savivaldybes.json` | Not confirmed: the terms pages could not be read |
+| Belgium | `be_communes.json` | None found (Federal Police) |
+| Spain | `es_municipalities.json` | Public sector reuse, Ley 37/2007 |
+| European regions | `eu_regions.json` | Eurostat, reuse with credit |
+| Mexico | `mx_municipalities.json` | CC BY 4.0 |
+| Brazil, municipalities | `br_municipalities.json` | CC BY-ND 3.0 BR: no derivatives, and this table is a reworked one |
+| Sao Paulo | `br_sp_dp.json`, `br_sp_munis.json` | None found (state Public Security Secretariat) |
+| Rio de Janeiro | `br_rio_cisp.json` | None found; the state portal lists it as "license not specified" |
+| Chile | `cl_comunas.json` | None found |
+| Colombia | `co_municipalities.json` | CC BY-SA 4.0; the file stays under it |
+| Peru | `pe_districts.json` | Open Data Commons Attribution |
+| Costa Rica, Buenos Aires | `cr_cantons.json`, `ar_ba_barrios.json`, `ar_ba_comunas.json` | CC BY |
+| Uruguay | `uy_departments.json` | Uruguay open data license |
+| Japan, Tokyo and Osaka | `jp_prefectures.json`, `jp_tokyo_chome.json`, `jp_osaka.json` | Tokyo CC BY 4.0; the others state terms compatible with it |
+| Korea | `kr_districts.json` | "No restriction on use" (data.go.kr) |
+| Taiwan | `tw_townships.json` | Open Government Data License v1 |
+| Singapore | `sg_npc.json` | Singapore Open Data License |
+| Malaysia | `my_districts.json` | CC BY 4.0 |
+| India | `in_states.json` | Government Open Data License, India |
+| Australia | `au_*.json` | CC BY 4.0 or CC BY |
+| New Zealand | `nz_territorial.json` | CC BY 4.0 |
+| Rwanda | `rw_provinces.json` | CC BY 4.0 |
+| Tanzania | `tz_regions.json` | "All rights reserved" (National Bureau of Statistics) |
+| Nigeria, Zimbabwe, Kenya, Uganda, Malawi | `ng_states.json`, `zw_provinces.json`, `ke_counties.json`, `ug_districts.json`, `mw_districts.json` | None found |
+| World cities and countries | `cw_cities.json`, `cw_world.json` | None from the site that gathers them; the figures under them keep their own licenses |
+
+The outlines of Germany, Finland, Poland, Portugal, Belgium, Lithuania and the European regions are Eurostat's GISCO files
+(EuroGeographics), free for non-commercial use only. South Africa is not bundled: its precinct figures are read live.

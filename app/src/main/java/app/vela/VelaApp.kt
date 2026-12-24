@@ -256,6 +256,8 @@ class VelaApp : Application(), coil.ImageLoaderFactory {
         app.vela.ui.HideAdult.init(this)
         app.vela.ui.HideExternalLinks.init(this)
         app.vela.ui.place.SafetyNotes.init(this)
+        // Newer crime grid files than the bundled ones (SPEC 7.8), when a release has them.
+        CoroutineScope(Dispatchers.IO).launch { app.vela.ui.place.SafetyNotes.refreshGrid() }
         app.vela.ui.GoogleFree.init(this) // "Use Vela without Google": mirrors into the :core NoGoogle flag
         app.vela.ui.Buildings3d.init(this)
         app.vela.ui.RouteTrail.init(this)
