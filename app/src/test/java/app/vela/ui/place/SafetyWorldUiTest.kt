@@ -30,6 +30,7 @@ class SafetyWorldUiTest {
         assertEquals("in 2025", SafetyUiLogic.view(assessment(SafetyTier.COUNTRY, 4.0, "Thailand"))!!.periodPhrase)
         assertEquals("Thailand", SafetyUiLogic.view(assessment(SafetyTier.COUNTRY, 4.0, "Thailand"))!!.area)
         assertEquals("", SafetyUiLogic.view(assessment(SafetyTier.CITY, 4.0, year = null))!!.periodPhrase)
-        assertEquals("in the past 12 months", SafetyUiLogic.view(assessment(SafetyTier.NEIGHBOURHOOD, 4.0))!!.periodPhrase)
+        assertEquals("in 2025", SafetyUiLogic.view(assessment(SafetyTier.NEIGHBOURHOOD, 4.0))!!.periodPhrase)
+        assertEquals("in the past 12 months", SafetyUiLogic.view(assessment(SafetyTier.NEIGHBOURHOOD, 4.0, year = null))!!.periodPhrase)
     }
 }

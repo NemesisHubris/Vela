@@ -45,6 +45,11 @@ def count(rows, entry=ENTRY):
     return bake.count(entry, rows, TODAY, collections.Counter())
 
 
+def catalog():
+    with open(bake.CATALOG, encoding="utf-8") as f:
+        return json.load(f)["sources"]
+
+
 class FileTest(unittest.TestCase):
     def test_a_file_reads_back_as_it_was_written(self):
         info = {"id": "a", "name": "A", "license": "CC0 1.0", "from": "2025-12", "to": "2026-11", "months": 12}
@@ -92,7 +97,47 @@ class CountTest(unittest.TestCase):
         rows = [r._replace(case=i // 2) for i, r in enumerate(reports(40))]
         self.assertEqual(sum(count(rows).totals()), sum(count(reports(40)).totals()) // 2)
 
+    def test_a_code_is_read_before_the_words(self):
+        for code, words, kind in (("13C", "Assault", None), ("23F", "Larceny", "vehicle"), ("13B-Simple Assault", "", "violence"),
+                                  ("90Z", "Bicycle theft", "bike"), (None, "Robbery", "robbery"), ("4050", "Robbery", "robbery")):
+            row = bake.Report(TODAY, *DAVIS, words, code=code)
+            self.assertEqual(bake.kinds_in(row, ENTRY), {kind}, (code, words))
+        self.assertEqual(bake.kinds_in(bake.Report(TODAY, *DAVIS, "", code="13B;520;90Z"), ENTRY), {"violence", "weapons"})
+
+    def test_a_kind_with_withheld_locations_is_marked_and_a_lost_one_left_out(self):
+        rows = reports(20) + reports(5, label="Assault") + reports(5, label="Assault", at=(None, None)) \
+            + reports(1, label="Bicycle theft") + reports(30, label="Bicycle theft", at=(0, 0))
+        source = count(rows)
+        self.assertEqual(source.info["unplaced"], [0, 0, 0, 50, 97, 0])
+        self.assertEqual(source.info["partial"], ["violence"])
+        self.assertEqual(source.totals()[4], 0)
+        self.assertNotIn("partial", count(reports(20)).info)
+
+    def test_a_report_with_one_placed_row_is_not_withheld(self):
+        rows = [r._replace(case=i) for i, r in enumerate(reports(20))]
+        self.assertNotIn("unplaced", count([r._replace(lat=None) for r in rows] + rows).info)
+
+    def test_a_stray_kind_is_dropped_and_not_read_as_zero_elsewhere(self):
+        source = count(reports(20) + reports(1, label="Bicycle theft"), dict(ENTRY, omits=["bike"], partial=["robbery"]))
+        self.assertEqual(source.totals()[4], 0)
+        self.assertEqual(source.info["partial"], ["robbery"])
+
+    def test_reports_in_an_area_without_data_are_dropped(self):
+        manchester, preston = (53.4794, -2.2453), (53.7590, -2.7033)
+        entry = next(e for e in catalog() if e["id"] == "gb")
+        source = count(reports(20, at=preston) + reports(1, at=manchester), dict(ENTRY, outside=entry["outside"]))
+        self.assertEqual(list(source.squares), [grid.square_of(*preston)])
+
+    def test_projected_positions(self):
+        # Vancouver City Hall and the Tallinn town hall, to about 20 m.
+        for values, projection, place in (({"y": "5456320", "x": "491654"}, "utm10", (49.2609, -123.1147)),
+                                          ({"y": "6589000-6589499", "x": "542250-542749"}, "lest97", (59.4374, 24.7494))):
+            entry = {"lat": "y", "lng": "x", "projection": projection}
+            for got, want in zip(bake.position_of(values, entry), place):
+                self.assertAlmostEqual(got, want, 2)
+
     def test_dates_in_every_form(self):
+        self.assertEqual(bake.date_of({"y": 2026, "m": "Dec", "d": 24}, {"date": ["y", "m", "d"]}), TODAY)
         for value in (1798070400000, "2026-12-24T10:00:00.000", "12/24/2026 10:00", "20261224"):
             self.assertEqual(bake.day_of(value), TODAY, value)
         self.assertEqual(bake.day_of("2026-02"), dt.date(2026, 2, 28))

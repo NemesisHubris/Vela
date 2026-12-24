@@ -104,7 +104,7 @@ LOST_PERCENT = 90
 
 LICENSES = {
     "Public domain", "CC0 1.0", "PDDL 1.0", "CC BY", "CC BY 4.0", "ODC-By 1.0", "ODbL 1.0",
-    "Open Government Licence v3.0", "Open Government Licence - Ontario",
+    "Open Government Licence v3.0", "Open Government Licence - Maple Ridge", "Open Government Licence - Ontario",
 }
 NO_LICENSE = "none stated"
 BAKE_UNLICENSED = True
@@ -516,14 +516,16 @@ def usable_months(per_month, newest, today):
 
 
 def near(reports, reach):
-    """[reports] without the ones whose position is far from the others (a zero, a swapped sign)."""
+    """[reports] in two lists: the ones near the others, and those far away (a zero, a swapped sign)."""
     if not reports:
-        return reports
+        return reports, []
     lat, lng = (statistics.median(r[i] for r in reports) for i in (1, 2))
-    kept = [r for r in reports if abs(r[1] - lat) <= reach and abs(r[2] - lng) <= reach]
+    kept, far = [], []
+    for r in reports:
+        (kept if abs(r[1] - lat) <= reach and abs(r[2] - lng) <= reach else far).append(r)
     if len(kept) < (1 - MAX_FAR) * len(reports):
         raise Unusable(f"{len(reports) - len(kept)} of {len(reports)} reports are over {reach} degrees from the middle one")
-    return kept
+    return kept, far
 
 
 def unpacked(line, digits):
@@ -606,7 +608,8 @@ def count(entry, reports, today, labels):
         if not case or key not in seen:
             seen.add(key)
             unplaced.append(row)
-    placed = near(placed, entry.get("reach", REACH_DEG))
+    placed, far = near(placed, entry.get("reach", REACH_DEG))
+    unplaced += far
     if newest is None or len(placed) < MIN_REPORTS:
         raise Unusable(f"only {len(placed)} reports with a place and a known kind")
     per_month = collections.Counter()

@@ -204,13 +204,15 @@ class SafetyAssessment(
     val generalTheft: Boolean = false,
     /** The area table row this answer came from when its page compares every kind with a reference ([AreaData.compare]); kept in the stored copy so the comparison survives a cache read. */
     val areaSource: AreaData? = null,
+    /** The kinds the source publishes only in part ([CrimeSquare.partial]): their real number is higher, so a low count is not called few. */
+    val partial: Set<SafetyCategory> = emptySet(),
 ) {
     val topLevel: SafetyLevel get() = notices.maxOfOrNull { it.level } ?: SafetyLevel.NONE
 
     /** The same assessment carrying [c]. */
     fun withClassification(c: CrimeClassification?, whole: SafetyArea.Scope? = wholeScope): SafetyAssessment = SafetyAssessment(
         center, sourceId, attribution, periodLabel, unitPhrase, cityName, notices, counts, busiest, exposureAdjusted, truncated,
-        computedAtMs, tier, areaName, dataYear, ratesPer100k, tierLabel, c, whole, generalTheft, areaSource,
+        computedAtMs, tier, areaName, dataYear, ratesPer100k, tierLabel, c, whole, generalTheft, areaSource, partial,
     )
 }
 

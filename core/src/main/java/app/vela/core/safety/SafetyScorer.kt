@@ -191,7 +191,7 @@ object SafetyScorer {
         return SafetyAssessment(
             square.center, square.sourceId, square.attribution, square.periodLabel, square.unitPhrase, square.cityName, notices, square.counts,
             live.busiest, square.exposureAdjusted, square.truncated, square.computedAtMs, square.tier, square.areaName, square.dataYear,
-            square.ratesPer100k, square.tierLabel, square.classification, square.wholeScope, square.generalTheft, square.areaSource,
+            square.ratesPer100k, square.tierLabel, square.classification, square.wholeScope, square.generalTheft, square.areaSource, square.partial,
         )
     }
 
@@ -206,7 +206,7 @@ object SafetyScorer {
         return SafetyAssessment(
             center = center, sourceId = SQUARE_SOURCE, attribution = "Police reports, ${square.source.name}", periodLabel = square.source.periodLabel,
             unitPhrase = unit, cityName = cityName, notices = notices, counts = square.counts, busiest = null,
-            exposureAdjusted = false, truncated = false, computedAtMs = nowMs, tier = SafetyTier.POINT,
+            exposureAdjusted = false, truncated = false, computedAtMs = nowMs, tier = SafetyTier.POINT, partial = square.partial intersect square.counts.keys,
         )
     }
 

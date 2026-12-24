@@ -1851,9 +1851,10 @@
     <string name="safety_about_default">Every place is rated on one scale from Low to High, from official police and public statistics. The map uses the same ratings.</string>
     <string name="safety_about_note">Reported figures depend on local reporting practices and may not include every offense type.</string>
     <string name="safety_about_ok">Got it</string>
+    <string name="safety_partial_counts">The real number is higher for %1$s: the police list some of these reports under another name or without a location.</string>
     <string name="safety_disclaimer">Counts are police-recorded reports near this spot. No data for a category means it is not published here.</string>
     <string name="safety_disclaimer_area">Figures are police-recorded reports for %1$s, not this specific spot. No data for a category means it is not published for %1$s.</string>
-    <string name="safety_disclaimer_hood">Counts are police-recorded reports for the whole community of %1$s over the past 12 months, not only this spot. No data for a category means it is not published there.</string>
+    <string name="safety_disclaimer_hood">Counts are police-recorded reports for the whole community of %1$s, not only this spot. No data for a category means it is not published there.</string>
     <string name="safety_per_area_context">Few or no residents live in this district. Levels compare reports per square kilometer with the city average.</string>
     <string name="layers_safety">Safety</string>
     <string name="safety_chip_all">All</string>

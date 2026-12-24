@@ -74,6 +74,7 @@ import app.vela.core.safety.CrimeCategoryFigure
 import app.vela.core.safety.CrimeClassification
 import app.vela.core.safety.CrimeLabel
 import app.vela.core.safety.CrimeGridStore
+import app.vela.core.safety.FigureScope
 import app.vela.core.safety.FileSafetyStore
 import app.vela.core.safety.MemorySafetyStore
 import app.vela.core.safety.OverpassExposure
@@ -84,6 +85,7 @@ import app.vela.core.safety.SafetyCategory
 import app.vela.core.safety.SafetyClassifier
 import app.vela.core.safety.SafetyFetcher
 import app.vela.core.safety.SafetyNotice
+import app.vela.core.safety.SafetyPageModels
 import app.vela.core.safety.SafetyRepository
 import app.vela.core.safety.SafetyScorer
 import app.vela.core.safety.SafetySources
@@ -275,7 +277,7 @@ object SafetyUiLogic {
         }.sortedWith(compareByDescending<SafetyFigure> { it.ratio ?: -1.0 }.thenByDescending { it.count ?: 0 })
         val unit = if (a.tier == SafetyTier.POINT) "" else a.areaName
         val period = when {
-            a.tier == SafetyTier.POINT || a.tier == SafetyTier.NEIGHBOURHOOD -> "in the past 12 months"
+            a.tier == SafetyTier.POINT || a.tier == SafetyTier.NEIGHBOURHOOD -> SafetyPageModels.periodText(a.periodLabel, FigureScope.POINT)
             a.periodLabel.isBlank() -> ""
             else -> "in ${a.periodLabel}"
         }
@@ -285,6 +287,10 @@ object SafetyUiLogic {
         if (top == null && a.areaSource != null && a.counts.isNotEmpty()) return SafetyView(ShownLevel.LOW, unit.ifBlank { a.cityName }, figures, period, tier = a.tier, leveled = false)
         return SafetyView(top?.let { fallbackLevel(it) }, unit.ifBlank { a.cityName }, figures, period, tier = a.tier)
     }
+
+    /** The kinds on the page that the source publishes only in part, separated by commas; null when there are none. */
+    fun partialKinds(a: SafetyAssessment): String? =
+        a.partial.filter { it in a.counts }.sorted().map { it.headline.lowercase() }.takeIf { it.isNotEmpty() }?.joinToString(", ")
 
     private fun shown(l: CrimeLabel): ShownLevel? = when (l) {
         CrimeLabel.LOW -> ShownLevel.LOW
@@ -753,6 +759,10 @@ private fun SafetyPage(req: SafetyOverlay.Req, onClose: () -> Unit) {
                             SafetyFigureRow(f, period, dark, ink, dim, openKey == f.name, { openKey = if (openKey == f.name) null else f.name })
                         }
                     }
+                }
+                // Only when the page shows this source's counts, not a whole area's figures in their place.
+                SafetyUiLogic.partialKinds(a)?.takeIf { v?.model == null || v.model.scope == FigureScope.POINT }?.let {
+                    Text(stringResource(R.string.safety_partial_counts, it), style = MaterialTheme.typography.bodyMedium, color = sub, modifier = Modifier.padding(top = 8.dp))
                 }
                 a.busiest?.let { b ->
                     SafetySectionTitle(stringResource(R.string.safety_busiest_title), ink)
