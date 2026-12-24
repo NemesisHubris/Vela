@@ -146,7 +146,7 @@ are deleted when the app starts.
 ## The baked crime grid
 
 `crime-grid.yml` counts police feeds into map squares, so the phone can answer from its own storage. The files ship in the app
-(590 KB), and a newer bake is downloaded at launch once a release has one; none is published yet. A place inside a square is
+(626 KB), and a newer bake is downloaded at launch once a release has one; none is published yet. A place inside a square is
 answered at once, also offline. The live feed is asked where there is no square, and behind the answer for the busiest hours or when the
 bake is over 45 days old. The Safety map layer does not draw the squares yet. [SPEC 7.8](../../SPEC.md#78-crime-grid) has the file format and the rules.
 

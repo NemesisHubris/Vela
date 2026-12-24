@@ -9530,7 +9530,7 @@ published yet, so the app has the bundled files only.
   report or no source, and a missing kind one the source does not publish: neither is "quiet". Two
   sources in one square are added, also across files, and the one with more reports is named. `CrimeSquare.level`
   compares a square with the average square of its source through `SafetyScorer.levelFor` (5.10).
-- **Bundled files.** `assets/crimegrid/` holds the 9 files (590 KB) and `version.txt`. `CrimeGridStore`
+- **Bundled files.** `assets/crimegrid/` holds the 11 files (626 KB) and `version.txt`. `CrimeGridStore`
   copies them to `filesDir/crimegrid/` the first time they are read after an install or an update
   that has a newer bake, unless a download is newer; `bundled.txt` there holds the version copied. To
   refresh them, run the bake, copy `crime-*.bin` and write the manifest's version to `version.txt`.
