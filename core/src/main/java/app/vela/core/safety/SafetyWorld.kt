@@ -128,12 +128,12 @@ object SafetyWorld {
 
     fun cityAt(p: LatLng): WorldCity? = cityHitAt(p)?.row
 
-    /** The row holding [p] and, for a United States fallback row, the scale it was taken at (city agency, county sheriff or state); null for a bundled city row. */
+    /** The row holding [p] and, in the United States, the scale it was taken at (city, county sheriff or state). */
     internal class CityHit(val row: WorldCity, val usScope: UsScope?)
 
     internal fun cityHitAt(p: LatLng): CityHit? =
-        SafetyCities.match(cities, p)?.let { CityHit(it, null) }
-            ?: if (countryIsoAt(p) == "US") UsAgencies.at(p)?.let { CityHit(it.row, it.scope) } else null
+        if (countryIsoAt(p) == "US") UsAgencies.at(p)?.let { CityHit(it.row, it.scope) }
+        else SafetyCities.match(cities, p)?.let { CityHit(it, null) }
 
     // Coarse land boxes (south, west, north, east), most specific first; open sea is in no box.
     private val BOXES: List<Triple<String, DoubleArray, Unit>> = listOf(

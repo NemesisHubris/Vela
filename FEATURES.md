@@ -101,7 +101,8 @@ What Vela Maps does today, one line per feature. How each one works is in [SPEC.
   High crime, the same level the Safety map layer shows) backed
   by worldwide official open datasets (England/Wales/NI street-level, Scotland wards and councils, 31-country
   Eurostat regions + 11 European national municipal tables, 36 North American city neighborhood
-  tables, US FBI agency/county/state tables, Canada CMA/police/province tables, Australia, New
+  tables, US FBI agency/county/state tables by real city and county outline,
+  England and Wales districts, Canada CMA/police/province tables, Australia, New
   Zealand, Japan/Tokyo blocks, Osaka, Berlin and Dutch neighborhoods, Taiwan, South Korea, Singapore, Malaysia, India, Brazil/Rio/Sao Paulo
   precincts, Mexico, Colombia, Peru, Chile, Argentina/Buenos Aires barrios, Costa Rica, Uruguay,
   Africa subnational tables, and UNODC world fallback). Tapping the row opens the full category

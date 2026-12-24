@@ -42,10 +42,10 @@ class SafetyRow1130Test {
             SafetySources.default(SafetyFetcher(http, { now }, backoffBaseMs = 1_000)), store = MemorySafetyStore(),
             clock = { now }, today = today,
         )
-        assertNull(repo.assess(liberty))
+        assertEquals(UkDistricts.ID, repo.assess(liberty)!!.sourceId)
         up = true
         now += 20_000L
-        assertNull(repo.assess(liberty)) // inside the one-minute cooldown: no new lookup
+        assertEquals(UkDistricts.ID, repo.assess(liberty)!!.sourceId) // inside the one-minute cooldown: no new lookup
         now += 60_000L
         assertEquals(SafetyTier.POINT, repo.assess(liberty)!!.tier)
     }

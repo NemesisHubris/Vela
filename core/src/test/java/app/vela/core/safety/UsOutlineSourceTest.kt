@@ -9,7 +9,17 @@ import org.junit.Test
 
 /** The city boundary under a close view's US figure. */
 class UsOutlineSourceTest {
-    private val davis = SafetyUsLocal.at(LatLng(38.5449, -121.7405))!!
+    /** A city the bundle has no outline for. */
+    private val davis = SafetyUsLocal.at(LatLng(38.5449, -121.7405))!!.let { l ->
+        val o = l.item
+        UsLocal(l.scope, l.name, l.label, l.year, OverviewItem(o.name, o.lat, o.lng, o.radiusKm, emptyList(), o.label, o.byCategory, o.year, local = true), l.chipCategories)
+    }
+
+    @Test fun `a bundled outline needs no request`() = runBlocking {
+        val http = FakeHttp { null }
+        assertTrue(UsOutlineSource(SafetyFetcher(http)).rings(SafetyUsLocal.at(LatLng(38.5449, -121.7405))!!).isNotEmpty())
+        assertTrue(http.urls.isEmpty())
+    }
 
     @Test fun `the city is asked once by name inside its own area and its rings come back as lat lng pairs`() = runBlocking {
         val http = FakeHttp { ok("""[{"geojson":{"type":"MultiPolygon","coordinates":[[[[-121.7,38.5],[-121.6,38.5],[-121.6,38.6]]],[[[-121.8,38.5],[-121.7,38.5],[-121.7,38.6],[-121.8,38.6]]]]}}]""") }

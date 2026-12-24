@@ -79,6 +79,9 @@ object SafetyModel {
 class CityBaseline(val cityName: String, val scale: Map<SafetyCategory, Double>) {
     fun scaleFor(c: SafetyCategory): Double = scale[c] ?: 1.0
 
+    /** False for a kind the city's own totals never had in a year: its feed does not publish it, so a place shows no figure and never "0". */
+    fun records(c: SafetyCategory): Boolean = scale.isEmpty() || c in scale
+
     companion object {
         /** From a city's 12-month totals and residents. A category without a total keeps 1.0. */
         fun fromTotals(cityName: String, totals: Map<SafetyCategory, Int>, residents: Int): CityBaseline {
@@ -148,8 +151,9 @@ object SafetyScorer {
             }
         }
         val notices = ArrayList<SafetyNotice>()
+        val recorded = data.tracked.filterTo(LinkedHashSet()) { baseline.records(it) || (cur[it] ?: 0) > 0 }
         for (c in SafetyCategory.entries) {
-            if (c !in data.tracked) continue
+            if (c !in recorded) continue
             val n = cur[c] ?: 0
             val expected = SafetyModel.expected(c, baseline.scaleFor(c), exposure?.units, data.monthsCovered, req.radiusM)
             val (level, ratio) = levelFor(n, expected, c, data.monthsCovered)
@@ -165,7 +169,7 @@ object SafetyScorer {
         return SafetyAssessment(
             center = req.center, sourceId = data.sourceId, attribution = attribution, periodLabel = data.periodLabel,
             unitPhrase = "within ${req.radiusM} m", cityName = baseline.cityName, notices = notices,
-            counts = SafetyCategory.entries.filter { it in data.tracked }.associateWith { cur[it] ?: 0 }, busiest = busiestHours(hours),
+            counts = SafetyCategory.entries.filter { it in recorded }.associateWith { cur[it] ?: 0 }, busiest = busiestHours(hours),
             exposureAdjusted = exposure != null, truncated = data.truncated, computedAtMs = nowMs, tier = SafetyTier.POINT,
         )
     }
