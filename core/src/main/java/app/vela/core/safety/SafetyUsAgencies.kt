@@ -11,6 +11,8 @@ enum class UsScope(val word: String) { CITY("city"), COUNTY("county"), STATE("st
  * population), S = the state's city agencies summed, N = a county with no agency row (it only claims its area, so a point there
  * reads the state and never a neighbor county). The counts are violent crime, murder, robbery, aggravated assault, property
  * crime, burglary, larceny-theft and motor vehicle theft for one year.
+ * [figureText] is the end of the row as it stands in the file: population, year and the eight counts, split by tabs. A blank year
+ * is the table's own, [tableYear].
  */
 class UsAgency(
     val kind: Char, val state: String, val name: String, val lat: Double, val lng: Double, val radiusKm: Double,
