@@ -3,6 +3,7 @@ package app.vela.core.safety
 import app.vela.core.model.LatLng
 import app.vela.core.util.AtomicFiles
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -19,8 +20,11 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.io.File
+import java.io.IOException
+import java.security.MessageDigest
 import java.time.LocalDate
 import java.time.YearMonth
+import java.util.Locale
 import kotlin.math.floor
 
 /** Where assessments and city baselines are kept between launches. Entries older than the repository's TTL are ignored. */
@@ -29,51 +33,62 @@ interface SafetyStore {
     fun put(key: String, atMs: Long, json: String)
 }
 
-class MemorySafetyStore : SafetyStore {
-    private val map = HashMap<String, Pair<Long, String>>()
+/** Keeps the [maxEntries] most recently used entries. */
+class MemorySafetyStore(private val maxEntries: Int = 500) : SafetyStore {
+    private val map = object : LinkedHashMap<String, Pair<Long, String>>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<Long, String>>) = size > maxEntries
+    }
     @Synchronized override fun get(key: String) = map[key]
     @Synchronized override fun put(key: String, atMs: Long, json: String) { map[key] = atMs to json }
 }
 
-/** One JSON file holding every entry; written atomically, capped at [maxEntries] (oldest dropped). */
-class FileSafetyStore(private val file: File, private val maxEntries: Int = 200) : SafetyStore {
-    private var map: MutableMap<String, Pair<Long, String>>? = null
+/**
+ * One small file per key in [dir], named by a hash of the key, behind a [MemorySafetyStore]. A [put] shows in [get] at once and is written
+ * on [writer], one write at a time. Past [maxBytes] the oldest files go. The first [get] of a key reads its file, so call it off the main thread.
+ */
+class FileSafetyStore(
+    private val dir: File,
+    private val maxBytes: Long = 4L * 1024 * 1024,
+    writer: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1),
+) : SafetyStore {
+    private val memory = MemorySafetyStore()
+    private val writes = CoroutineScope(SupervisorJob() + writer)
 
-    @Synchronized private fun load(): MutableMap<String, Pair<Long, String>> {
-        map?.let { return it }
-        val m = LinkedHashMap<String, Pair<Long, String>>()
-        try {
-            if (file.exists()) {
-                (parseObject(file.readText()) ?: JsonObject(emptyMap())).forEach { (k, v) ->
-                    val o = v as? JsonObject ?: return@forEach
-                    val at = o["at"].dbl()?.toLong() ?: return@forEach
-                    val j = o.s("json") ?: return@forEach
-                    m[k] = at to j
-                }
-            }
-        } catch (e: Exception) {
-            m.clear()
-        }
-        map = m
-        return m
+    /** The first line of a file is the time, the rest is the JSON. */
+    override fun get(key: String): Pair<Long, String>? {
+        memory.get(key)?.let { return it }
+        val text = try { fileFor(key).readText() } catch (e: IOException) { return null }
+        val at = text.substringBefore('\n').toLongOrNull() ?: return null
+        val json = text.substringAfter('\n')
+        memory.put(key, at, json)
+        return at to json
     }
 
-    @Synchronized override fun get(key: String) = load()[key]
+    override fun put(key: String, atMs: Long, json: String) {
+        memory.put(key, atMs, json)
+        writes.launch {
+            try {
+                dir.mkdirs()
+                AtomicFiles.writeText(fileFor(key), "$atMs\n$json")
+                trim()
+            } catch (e: IOException) {
+                // A cache that cannot be written is only a cache miss next time.
+            }
+        }
+    }
 
-    @Synchronized override fun put(key: String, atMs: Long, json: String) {
-        val m = load()
-        m.remove(key)
-        m[key] = atMs to json
-        while (m.size > maxEntries) m.remove(m.keys.first())
-        val out = buildJsonObject {
-            m.forEach { (k, v) -> put(k, buildJsonObject { put("at", v.first); put("json", v.second) }) }
+    private fun trim() {
+        val files = dir.listFiles().orEmpty().sortedByDescending { it.lastModified() }
+        var bytes = 0L
+        for (f in files) {
+            bytes += f.length()
+            if (bytes > maxBytes) f.delete()
         }
-        try {
-            file.parentFile?.mkdirs()
-            AtomicFiles.writeText(file, out.toString())
-        } catch (e: Exception) {
-            // A cache that cannot be written is only a cache miss next time.
-        }
+    }
+
+    private fun fileFor(key: String): File {
+        val hash = MessageDigest.getInstance("SHA-256").digest(key.toByteArray())
+        return File(dir, hash.joinToString("") { "%02x".format(Locale.ROOT, it) })
     }
 }
 
@@ -148,7 +163,7 @@ class SafetyRepository(
         SafetyProfiles.matching(snap(p)).any { it.sourceId in sources } || (world != null && SafetyWorld.countryAt(snap(p)) != null)
 
     private fun key(profile: SafetyProfile, c: LatLng, end: LocalDate = today()): String {
-        val base = "a:${profile.sourceId}:${"%.4f".format(java.util.Locale.ROOT, c.lat)}:${"%.4f".format(java.util.Locale.ROOT, c.lng)}"
+        val base = "a:${profile.sourceId}:${"%.4f".format(Locale.ROOT, c.lat)}:${"%.4f".format(Locale.ROOT, c.lng)}"
         // UK answers cover a published month range that moves monthly; the window month keeps ranges apart.
         return if (profile.sourceId == "uk-police") "$base:${YearMonth.from(end)}" else base
     }
@@ -529,7 +544,7 @@ class SafetyRepository(
     suspend fun recentIncidents(p: LatLng, radiusM: Int = 1000): List<RecentIncident> {
         val src = cityAlert ?: return emptyList()
         // Keyed by the exact point (about 11 m): distances in the cached list are measured from it, so a neighbor must not reuse them.
-        val k = "r:${"%.4f".format(java.util.Locale.ROOT, p.lat)}:${"%.4f".format(java.util.Locale.ROOT, p.lng)}:$radiusM"
+        val k = "r:${"%.4f".format(Locale.ROOT, p.lat)}:${"%.4f".format(Locale.ROOT, p.lng)}:$radiusM"
         fun fresh(): List<RecentIncident>? = synchronized(this) {
             if (recent.size > MAX_BOOKKEEPING) recent.entries.removeAll { clock() - it.value.first !in 0 until recentTtlMs }
             recent[k]?.takeIf { clock() - it.first in 0 until recentTtlMs }?.second

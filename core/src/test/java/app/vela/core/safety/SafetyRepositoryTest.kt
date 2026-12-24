@@ -1,6 +1,7 @@
 package app.vela.core.safety
 
 import app.vela.core.model.LatLng
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
@@ -10,7 +11,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
+import java.nio.file.Files
 import java.time.LocalDate
 
 class SafetyRepositoryTest {
@@ -71,12 +72,12 @@ class SafetyRepositoryTest {
     }
 
     @Test fun `the answer survives a restart through the file store and expires after 30 days`() = runBlocking {
-        val file = File.createTempFile("safety", ".json")
+        val dir = Files.createTempDirectory("safety").toFile()
         try {
             val clock = Clock()
             val http = ukHttp(perMonth(2.4), gridLondon)
-            val first = repo(http, clock, FileSafetyStore(file)).assess(gridLondon)!!
-            val again = repo(http, clock, FileSafetyStore(file))
+            val first = repo(http, clock, FileSafetyStore(dir, writer = Dispatchers.Unconfined)).assess(gridLondon)!!
+            val again = repo(http, clock, FileSafetyStore(dir, writer = Dispatchers.Unconfined))
             val cached = again.cached(gridLondon)!!
             assertEquals(13, http.urls.size)
             assertEquals(first.notices.single().text, cached.notices.single().text)
@@ -87,7 +88,7 @@ class SafetyRepositoryTest {
             again.assess(gridLondon)
             assertEquals(26, http.urls.size)
         } finally {
-            file.delete()
+            dir.deleteRecursively()
         }
     }
 

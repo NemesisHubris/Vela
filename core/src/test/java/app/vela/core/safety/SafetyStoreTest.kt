@@ -1,0 +1,61 @@
+package app.vela.core.safety
+
+import kotlinx.coroutines.Dispatchers
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.nio.file.Files
+
+class SafetyStoreTest {
+    private val dir = Files.createTempDirectory("safety").toFile()
+
+    private fun store(maxBytes: Long = 1_000_000) = FileSafetyStore(dir, maxBytes, Dispatchers.Unconfined)
+
+    @After fun cleanUp() { dir.deleteRecursively() }
+
+    @Test fun `an entry is read back by a new store and the newest write wins`() {
+        store().apply { put("a", 1, "{}"); put("a", 2, "{\n\"x\":1}"); put("b", 3, "{}") }
+        assertEquals(2, dir.listFiles()!!.size)
+        assertEquals(2L to "{\n\"x\":1}", store().get("a"))
+        assertEquals(3L to "{}", store().get("b"))
+        assertNull(store().get("c"))
+    }
+
+    @Test fun `a file name never shows the place in the key`() {
+        store().put("a:sacramento:38.5800:-121.4900", 1, "{}")
+        assertTrue(dir.listFiles()!!.single().name.matches(Regex("[0-9a-f]{64}")))
+    }
+
+    @Test fun `the oldest files go once the folder is over its size`() {
+        val s = store(maxBytes = 250)
+        val old = System.currentTimeMillis() - 100_000
+        for (i in 0 until 3) {
+            val before = dir.listFiles().orEmpty().toSet()
+            s.put("k$i", i.toLong(), "x".repeat(100))
+            (dir.listFiles()!!.toSet() - before).single().setLastModified(old + i * 10_000)
+        }
+        val fresh = store()
+        assertNull(fresh.get("k0"))
+        assertEquals(1L, fresh.get("k1")!!.first)
+        assertEquals(2L, fresh.get("k2")!!.first)
+    }
+
+    @Test fun `a file that is not an entry is a miss`() {
+        store().put("a", 1, "{}")
+        dir.listFiles()!!.single().writeText("garbage")
+        assertNull(store().get("a"))
+    }
+
+    @Test fun `the memory store drops the least recently used entry`() {
+        val s = MemorySafetyStore(maxEntries = 2)
+        s.put("a", 1, "{}")
+        s.put("b", 2, "{}")
+        s.get("a")
+        s.put("c", 3, "{}")
+        assertNull(s.get("b"))
+        assertEquals(1L, s.get("a")!!.first)
+        assertEquals(3L, s.get("c")!!.first)
+    }
+}
