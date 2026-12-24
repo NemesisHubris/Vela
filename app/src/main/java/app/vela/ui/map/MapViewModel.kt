@@ -2983,6 +2983,7 @@ class MapViewModel @Inject constructor(
                 }
             }
             if (!off) {
+                app.vela.ui.place.SafetyNotes.offline.value = false // set per map view, so an open place would wait for the map to move
                 // Online applies IMMEDIATELY (and cancels a pending offline latch).
                 offlineLatchJob?.cancel()
                 val was = _state.value.offline
@@ -3016,6 +3017,7 @@ class MapViewModel @Inject constructor(
             var staleJob: kotlinx.coroutines.Job? = null
             _state.map { it.offline }.distinctUntilChanged().collect { off ->
                 navSession.offline = off
+                app.vela.ui.place.SafetyNotes.offline.value = off
                 staleJob?.cancel()
                 if (off) {
                     staleJob = launch {
