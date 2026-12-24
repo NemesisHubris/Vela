@@ -22,8 +22,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.layers.CircleLayer
@@ -104,8 +106,8 @@ internal class SafetyLayerDrawing private constructor(private val style: Style) 
 
         val streets = SafetyLayerLogic.showsStreets(s, chip)
         val gain = darkGain(dark)
-        put(SQUARE_SRC, listOf(s.reports, chip, dark)) {
-            SafetyLayerLogic.patches(s.reports?.squares.orEmpty(), SafetyLayerLogic.categoriesFor(chip))
+        put(SQUARE_SRC, listOf(s.reports.takeIf { streets }, chip, dark)) {
+            SafetyLayerLogic.patches(s.reports?.squares.takeIf { streets }.orEmpty(), SafetyLayerLogic.categoriesFor(chip))
                 .map { polygon(listOf(it.ring), SafetyLayerLogic.fill(it.step, dark), SafetyLayerLogic.streetOpacity(it.step)) }
         }
 
@@ -248,7 +250,10 @@ internal object SafetyLayerTap {
         val state = SafetyLayerFeed.state.value
         val name = SafetyLayerLogic.tapHit(state, tapped.lat, tapped.lng, SafetyLayerLogic.effectiveChip(SafetyLayer.chip.value, state.kinds)) ?: return false
         scope.launch {
-            val a = runCatching { SafetyNotes.assess(tapped) }.getOrNull() ?: return@launch
+            // A slow source goes on in the background and its answer is kept; the page opens with what the phone knows.
+            val live = scope.async { runCatching { SafetyNotes.assess(tapped) }.getOrNull() }
+            val a = withTimeoutOrNull(SafetyNotes.PATIENCE_MS) { live.await() }
+                ?: runCatching { SafetyNotes.assessOnPhone(tapped) }.getOrNull() ?: live.await() ?: return@launch
             SafetyOverlay.show(a, name.ifEmpty { app.vela.ui.AppLocale.appResources?.getString(R.string.safety_this_spot).orEmpty() }, tapped)
         }
         return true

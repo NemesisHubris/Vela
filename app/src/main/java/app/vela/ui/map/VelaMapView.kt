@@ -5237,6 +5237,10 @@ fun VelaMapView(
                     idleWork[0]?.invoke()
                 }
                 map.addOnCameraIdleListener { onCameraRest() }
+                // A turned phone or a resized window shows more map without moving the camera, so nothing reports idle.
+                mv.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+                    if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) mv.post { onCameraRest() }
+                }
                 dpadHolder.value?.onMoveEnd = { onCameraRest() }
                 idleWork[0] = {
                     idleWorkAt[0] = android.os.SystemClock.elapsedRealtime()

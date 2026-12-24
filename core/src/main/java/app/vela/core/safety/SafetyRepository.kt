@@ -205,7 +205,7 @@ class SafetyRepository(
         if (failures.size > MAX_BOOKKEEPING) failures.entries.removeAll { clock() - it.value !in 0 until failTtlMs }
         val at = failures[k] ?: return false
         // A street-level UK lookup is 12 plain requests: one bad link must not hide the place's own data for ten minutes.
-        val ttl = if (k.startsWith("a:uk-police:")) minOf(failTtlMs, UK_FAIL_TTL_MS) else failTtlMs
+        val ttl = if (k.startsWith("a2:uk-police:")) minOf(failTtlMs, UK_FAIL_TTL_MS) else failTtlMs
         return clock() - at in 0 until ttl
     }
 
@@ -220,7 +220,8 @@ class SafetyRepository(
         SafetyProfiles.matching(snap(p)).any { it.sourceId in sources } || (world != null && SafetyWorld.countryAt(snap(p)) != null)
 
     private fun key(profile: SafetyProfile, c: LatLng, end: LocalDate = today()): String {
-        val base = "a:${profile.sourceId}:${"%.4f".format(Locale.ROOT, c.lat)}:${"%.4f".format(Locale.ROOT, c.lng)}"
+        // The number goes up when a stored answer lacks something the page reads, so older ones are asked for again.
+        val base = "a2:${profile.sourceId}:${"%.4f".format(Locale.ROOT, c.lat)}:${"%.4f".format(Locale.ROOT, c.lng)}"
         // UK answers cover a published month range that moves monthly; the window month keeps ranges apart.
         return if (profile.sourceId == "uk-police") "$base:${YearMonth.from(end)}" else base
     }
@@ -613,7 +614,8 @@ class SafetyRepository(
             }
             is AreaData -> {
                 val e = try {
-                    exposure?.let { ex -> withTimeoutOrNull(EXPOSURE_TIMEOUT_MS) { ex.at(c.lat, c.lng, SafetyModel.AREA_RADIUS_M) } }
+                    // A table with its own comparison does not use the building count, so nobody waits for it.
+                    exposure?.takeIf { !data.compare }?.let { ex -> withTimeoutOrNull(EXPOSURE_TIMEOUT_MS) { ex.at(c.lat, c.lng, SafetyModel.AREA_RADIUS_M) } }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {

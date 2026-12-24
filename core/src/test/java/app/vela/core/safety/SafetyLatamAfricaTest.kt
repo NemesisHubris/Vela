@@ -89,6 +89,14 @@ class LatamAfricaTest {
         )
     }
 
+    @Test fun `a borough rated by its own row is not worded as a city when the live source answers for the whole city`() = runBlocking {
+        val repository = SafetyRepository(mapOf("mx-sesnsp" to MexicoSource(SafetyFetcher(mexicoHttp()), minRows = 40)), world = SafetyWorldSource())
+        val a = repository.assess(LatLng(19.385, -99.158)) ?: error("no answer")
+        assertEquals("mx-sesnsp", a.sourceId)
+        val m = SafetyPageModels.of(a) ?: error("no model")
+        assertTrue(m.heading, m.heading!!.startsWith("Borough: "))
+    }
+
     @Test fun `benito juarez rows parse to the expected counts`() = runBlocking {
         val data = MexicoSource(SafetyFetcher(mexicoHttp()), minRows = 40).load(req(19.385, -99.158)) as AreaData
         assertEquals("Mexico City", data.areaName)

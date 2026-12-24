@@ -159,6 +159,9 @@ object SafetyNotes {
     private fun prefs(c: Context) = c.getSharedPreferences("vela_settings", Context.MODE_PRIVATE)
     private const val KEY = "safety_notes"
 
+    /** How long a live answer is waited for before the one on the phone is shown. */
+    const val PATIENCE_MS = 1_200L
+
     /** No fetch while the toggle is off, the app is offline or in low data mode. */
     fun allowed(): Boolean = allowed(on.value, offline.value, LowDataMode.enabled)
 
@@ -178,8 +181,18 @@ object SafetyNotes {
      * What a safety row says about [loc], worked out off the caller's thread; null when there is nothing to say. [area] is set on the
      * sheet of an area: the row then describes the area as a whole, not the spot under its pin.
      */
-    suspend fun read(loc: LatLng, placeIso: String? = null, preferHood: Boolean = false, area: SheetArea? = null): SafetyReading? {
-        val here = assess(loc, placeIso, preferHood) ?: return null
+    suspend fun read(loc: LatLng, placeIso: String? = null, preferHood: Boolean = false, area: SheetArea? = null): SafetyReading? =
+        assess(loc, placeIso, preferHood)?.let { reading(it, loc, placeIso, area) }
+
+    /** [read] from what is on the phone, for while a slow source is waited for. */
+    suspend fun readOnPhone(loc: LatLng, placeIso: String? = null, preferHood: Boolean = false, area: SheetArea? = null): SafetyReading? =
+        assessOnPhone(loc, placeIso, preferHood)?.let { reading(it, loc, placeIso, area) }
+
+    /** The assessment from what is on the phone, with no request. */
+    suspend fun assessOnPhone(loc: LatLng, placeIso: String? = null, preferHood: Boolean = false): SafetyAssessment? =
+        withContext(Dispatchers.IO) { repository.local(loc, placeIso, preferHood) }
+
+    private suspend fun reading(here: SafetyAssessment, loc: LatLng, placeIso: String?, area: SheetArea?): SafetyReading? {
         return withContext(Dispatchers.Default) {
             val shown = if (area == null) here else SafetyArea.apply(here, area.kind, loc, area.name, placeIso)
             shown?.let { a -> SafetyUiLogic.view(a)?.let { SafetyReading(a, it) } }
@@ -466,7 +479,17 @@ internal fun rememberSafety(loc: LatLng?, placeIso: String? = null, preferHood: 
     val allowed = SafetyNotes.allowed()
     var reading by androidx.compose.runtime.remember(loc?.lat, loc?.lng, SafetyNotes.on.value, preferHood, area) { mutableStateOf<SafetyReading?>(null) }
     androidx.compose.runtime.LaunchedEffect(loc?.lat, loc?.lng, allowed, placeIso, preferHood, area) {
-        val read = if (loc == null || !SafetyNotes.on.value) null else SafetyNotes.read(loc, placeIso, preferHood, area)
+        if (loc == null || !SafetyNotes.on.value) {
+            reading = null
+            return@LaunchedEffect
+        }
+        // Some sources take many seconds: until they answer, the row says what the phone knows.
+        val meanwhile = launch {
+            kotlinx.coroutines.delay(SafetyNotes.PATIENCE_MS)
+            if (reading == null) reading = SafetyNotes.readOnPhone(loc, placeIso, preferHood, area)
+        }
+        val read = SafetyNotes.read(loc, placeIso, preferHood, area)
+        meanwhile.cancel()
         // A row that is up stays up when the network goes: only a live answer may take it away.
         if (read != null || allowed) reading = read
     }

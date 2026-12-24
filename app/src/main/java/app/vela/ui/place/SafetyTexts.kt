@@ -135,7 +135,8 @@ internal class SafetyTexts(
             "commune" to R.string.safety_area_commune, "municipality" to R.string.safety_area_municipality, "region" to R.string.safety_area_region,
             "country" to R.string.safety_area_country, "province" to R.string.safety_area_province, "police district" to R.string.safety_area_police,
             "district" to R.string.safety_area_district, "county" to R.string.safety_area_county, "state" to R.string.safety_area_state,
-            "metro area" to R.string.safety_area_metro,
+            "metro area" to R.string.safety_area_metro, "prefecture" to R.string.safety_area_prefecture,
+            "department" to R.string.safety_area_department, "canton" to R.string.safety_area_canton, "council area" to R.string.safety_area_council,
         )
 
         private val ENGLISH_MONTHS = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")

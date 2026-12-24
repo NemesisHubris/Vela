@@ -55,7 +55,7 @@ class WaPoliceSource(
             SafetyCategory.VEHICLE to rate { it.vehicle }, SafetyCategory.THEFT_PERSON to rate { it.theft },
         )
         val name = key.lowercase(Locale.ROOT).replace(Regex("(^|[ -])[a-z]")) { it.value.uppercase(Locale.ROOT) } + " District"
-        return SafetyResult.Data(AreaData(id, name, AreaUnit.REGION, counts, residents, reference, "the Western Australian rate", y.label, generalTheft = true, compare = true))
+        return SafetyResult.Data(AreaData(id, name, AreaUnit.REGION, counts, residents, reference, "the Western Australian rate", y.label, generalTheft = true, compare = true, levelLabel = "district level"))
     }
 
     private suspend fun districtAt(lat: Double, lng: Double): SafetyResult<String> {

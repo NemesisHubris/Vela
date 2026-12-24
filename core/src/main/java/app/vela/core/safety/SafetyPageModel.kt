@@ -113,6 +113,10 @@ object SafetyPageModels {
 
     private fun excluded(cat: SafetyCategory) = cat == SafetyCategory.BIKE_THEFT || cat == SafetyCategory.WEAPONS
 
+    /** Whether a borough's row rated the place: a live source may answer for all of Mexico City while the borough gives the level. */
+    private fun isBorough(a: SafetyAssessment, c: CrimeClassification): Boolean =
+        c.tier == SafetyTier.CITY && SafetyWorld.cityAt(a.center)?.let { it.borough && it.name == c.areaName } == true
+
     /** The model for a classified assessment; null while the assessment carries no label (the UI then uses its fallback). */
     fun of(a: SafetyAssessment, words: SafetyWords = SafetyWords.ENGLISH): SafetyPageModel? {
         val c = a.classification ?: return null
@@ -123,6 +127,14 @@ object SafetyPageModels {
         val useClass = !useCountry && c.categories.isNotEmpty() &&
             !(a.tier == SafetyTier.POINT && whole == null && c.tier != SafetyTier.NEIGHBOURHOOD && a.counts.isNotEmpty())
 
+        // An area with too few residents for a rate is rated by the city or country around it: that level is then named, not the area's.
+        val ratedByOther = whole == null && a.areaName != c.areaName
+        val tierLabel = when {
+            ratedByOther && isBorough(a, c) -> "borough level"
+            ratedByOther && a.areaSource != null -> c.tier.label
+            else -> a.tierLabel
+        }
+
         val scope: FigureScope = when {
             useCountry -> FigureScope.COUNTRY
             useClass && c.tier == SafetyTier.NEIGHBOURHOOD -> FigureScope.NEIGHBOURHOOD
@@ -132,16 +144,16 @@ object SafetyPageModels {
                 else -> FigureScope.CITY
             }
             useClass -> if (c.tier == SafetyTier.COUNTRY) FigureScope.COUNTRY else when {
-                a.tierLabel.startsWith("borough") -> FigureScope.BOROUGH
-                a.tierLabel.startsWith("province") -> FigureScope.PROVINCE
-                a.tierLabel.startsWith("police") -> FigureScope.POLICE
+                tierLabel.startsWith("borough") -> FigureScope.BOROUGH
+                tierLabel.startsWith("province") -> FigureScope.PROVINCE
+                tierLabel.startsWith("police") -> FigureScope.POLICE
                 // A unit inside a city (Sydney suburb, Buenos Aires barrio, Tokyo block, Scottish ward) is never worded as the whole city.
-                INSIDE_CITY.any { a.tierLabel.startsWith(it) } -> FigureScope.NEIGHBOURHOOD
+                INSIDE_CITY.any { tierLabel.startsWith(it) } -> FigureScope.NEIGHBOURHOOD
                 else -> FigureScope.CITY
             }
             else -> when (a.tier) {
                 SafetyTier.POINT -> FigureScope.POINT
-                SafetyTier.CITY -> if (a.tierLabel.startsWith("borough")) FigureScope.BOROUGH else FigureScope.CITY
+                SafetyTier.CITY -> if (tierLabel.startsWith("borough")) FigureScope.BOROUGH else FigureScope.CITY
                 SafetyTier.COUNTRY -> FigureScope.COUNTRY
                 SafetyTier.NEIGHBOURHOOD -> when {
                     "commune" in a.unitPhrase -> FigureScope.COMMUNE
@@ -153,7 +165,7 @@ object SafetyPageModels {
         }
 
         // A whole-area table names its own level ("district level" reads "District: Lilongwe"), never the city wording.
-        val levelNoun = if ((scope == FigureScope.CITY && !(useClass && whole != null)) || (scope == FigureScope.POLICE && !useCountry)) levelNounOf(a.tierLabel)?.let { plainLevelNoun(it) } else null
+        val levelNoun = if ((scope == FigureScope.CITY && !(useClass && whole != null)) || (scope == FigureScope.POLICE && !useCountry)) levelNounOf(tierLabel)?.let { plainLevelNoun(it) } else null
         val scopeWord = words.areaWord(levelNoun ?: scope.phrase)
 
         val rawArea = when {

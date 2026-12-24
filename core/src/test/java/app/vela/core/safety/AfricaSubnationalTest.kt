@@ -71,6 +71,12 @@ class AfricaSubnationalTest {
         assertEquals(row.violence, h.counts[SafetyCategory.VIOLENCE]); assertEquals("Oct 2025 to Jun 2026", h.period)
     }
 
+    @Test fun `a table of totals answers with a building count at hand`() {
+        val busy = Exposure(pois = 200, stops = 40, buildings = 300)
+        val d = load("ke-county", LatLng(-1.2864, 36.8172)) as AreaData
+        assertEquals("Nairobi City", SafetyScorer.scoreArea(d, LatLng(-1.2864, 36.8172), "", 0, busy).areaName)
+    }
+
     @Test fun `Nairobi and Kigali answer at county and province level`() {
         val n = answer(LatLng(-1.2864, 36.8172)) ?: error("no answer")
         assertEquals("ke-county", n.sourceId); assertEquals("Nairobi City", n.areaName); assertEquals("county level", n.tierLabel)

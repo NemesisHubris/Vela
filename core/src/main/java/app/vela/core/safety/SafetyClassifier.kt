@@ -181,6 +181,8 @@ object SafetyClassifier {
             if (r > 0 && p > 0) ratios[k.key] = r / p
         }
         val b = rowFactor(city, peer, table) ?: 1.0
+        // A city that is its whole country (Hong Kong) would be compared with itself.
+        val alone = peer != null && city.ratesPer100k == peer.ratesPer100k
         val figures = kinds.mapNotNull { k ->
             val cat = k.category ?: return@mapNotNull null
             val rate = city.ratesPer100k[cat] ?: return@mapNotNull null
@@ -192,11 +194,11 @@ object SafetyClassifier {
             val idx = a * b * ((ratios[k.key] ?: 1.0) / (weightedGeoMean(ratios) ?: 1.0)).pow(DAMP)
             CrimeCategoryFigure(
                 k.key, SafetyLabels.kindTitle(k.key, k.name), k.plural, k.severity, n, rate, labelFor(idx), k.severity != SeverityClass.EXCLUDED && k.key in ratios,
-                if (weightSum > 0) k.severity.weight * rate / weightSum else 0.0, idx, ratios[k.key], k.category?.let { peer?.ratesPer100k?.get(it) },
+                if (weightSum > 0) k.severity.weight * rate / weightSum else 0.0, idx, ratios[k.key].takeUnless { alone }, k.category?.let { peer?.ratesPer100k?.get(it) }.takeUnless { alone },
             )
         }
         val shown = if (city.borough) AdminNames.label(city.name, city.iso2) else city.name
-        return build(shown, shown, SafetyTier.CITY, city.year?.toString() ?: "", a * b, b, cats, Denominator.RESIDENTS, city.sourceName.ifBlank { SafetyWorld.sourceNameFor(city.iso2) }, peer?.let { nationalAverage(it.name) } ?: "")
+        return build(shown, shown, SafetyTier.CITY, city.year?.toString() ?: "", a * b, b, cats, Denominator.RESIDENTS, city.sourceName.ifBlank { SafetyWorld.sourceNameFor(city.iso2) }, peer?.takeUnless { alone }?.let { nationalAverage(it.name) } ?: "")
     }
 
     /** The kinds a city row is read with: [KINDS], with the person-theft kind swapped for [GENERAL_THEFT] on a row whose theft is general. */

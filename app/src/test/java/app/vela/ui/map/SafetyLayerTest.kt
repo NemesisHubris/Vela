@@ -103,6 +103,34 @@ class SafetyLayerTest {
         assertEquals(SafetyLayerLogic.Caption.AREAS, SafetyLayerLogic.caption(both, SafetyChip.CAR_BREAK_INS))
     }
 
+    @Test fun `a few street reports or a part of them never turn off the levels of the areas`() {
+        val box = listOf(38.55, -121.52, 38.60, -121.47)
+        val hoods = SafetyHoods.shapesIn(38.55, -121.52, 38.60, -121.47)
+        val all = (7710 until 7720).flatMap { row -> (-24304 until -24294).map { col -> square(row, col, 9) } }
+        fun state(squares: List<ReportSquare>, partial: Boolean = false, areas: List<app.vela.core.safety.HoodShape> = hoods) =
+            SafetyMapState(answered = true, areas = areas, reports = SafetyReports(squares, 0, partial), box = box)
+        assertTrue(SafetyLayerLogic.showsStreets(state(all), SafetyChip.ALL))
+        for (thin in listOf(state(all.take(3)), state(all, partial = true))) {
+            assertFalse(SafetyLayerLogic.showsStreets(thin, SafetyChip.ALL))
+            assertEquals(SafetyLayerLogic.Caption.AREAS, SafetyLayerLogic.caption(thin, SafetyChip.ALL))
+            assertFalse(SafetyLayerLogic.LegendEntry.MORE in SafetyLayerLogic.legendEntries(thin, SafetyChip.ALL))
+            val spot = all.first { s -> hoods.any { it.holds(s.bounds.south + 0.002, s.bounds.west + 0.002) } }.bounds
+            assertTrue("a tap opens the area", SafetyLayerLogic.tapHit(thin, spot.south + 0.002, spot.west + 0.002, SafetyChip.ALL)!!.isNotEmpty())
+        }
+        assertTrue("with nothing shaded a few reports are better than none", SafetyLayerLogic.showsStreets(state(all.take(3), partial = true, areas = emptyList()), SafetyChip.ALL))
+    }
+
+    @Test fun `areas around a center in none of them still speak for the view, a few at its edge do not`() {
+        val hoods = SafetyHoods.shapesIn(38.53, -121.56, 38.62, -121.44)
+        val view = LayerView(38.55, -121.52, 38.60, -121.47, 13.0)
+        val around = hoods.filterNot { it.holds(view.centerLat, view.centerLng) }
+        assertTrue(SafetyLayerLogic.standFor(view, hoods))
+        assertTrue(SafetyLayerLogic.standFor(view, around))
+        val davis = LayerView(38.52, -121.77, 38.57, -121.72, 13.0)
+        assertFalse(SafetyLayerLogic.standFor(davis, hoods))
+        assertFalse(SafetyLayerLogic.standFor(view, emptyList()))
+    }
+
     @Test fun `no figure is never drawn as low`() {
         assertNull(SafetyLayerLogic.labelUnder(CrimeLabel.NONE, emptyMap(), SafetyChip.ALL))
         assertEquals(SafetyPalette.NO_DATA, SafetyLayerLogic.fill(CrimeLabel.NONE, dark = false))
@@ -129,7 +157,7 @@ class SafetyLayerTest {
     @Test fun `each second line of the legend fits one line`() {
         val strings = java.io.File("src/main/res/values/strings.xml").readText()
         val longest = "Dec 2025 to Nov 2026"
-        val lines = Regex("<string name=\"(safety_(?:map|figure|reports)_[a-z_]+)\">([^<]*)<").findAll(strings).filter { it.groupValues[1] !in setOf("safety_map_none", "safety_figure_title") }.toList()
+        val lines = Regex("<string name=\"(safety_(?:map|figure|reports)_[a-z_]+)\">([^<]*)<").findAll(strings).filter { it.groupValues[1] !in setOf("safety_map_none", "safety_figure_title", "safety_figure_area") }.toList()
         assertTrue(lines.size > 15)
         for (l in lines) assertTrue(l.value, l.groupValues[2].replace("%1\$s", if (l.groupValues[1] == "safety_reports_since") "Nov 30, 2026" else longest).length <= 50)
     }

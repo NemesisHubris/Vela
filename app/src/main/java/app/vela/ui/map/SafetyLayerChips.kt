@@ -144,11 +144,12 @@ private fun LevelLines(state: SafetyMapState, chip: SafetyChip, darkMap: Boolean
             )
         }
         if (SafetyLayerLogic.reportLine(state, chip)) return ReportLine(state)
+        if (figure.scope == FigureScope.AREA) return Dim(stringResource(R.string.safety_figure_area, figure.unit, figure.period))
         val scope = when (figure.scope) {
             FigureScope.CITY -> R.string.safety_figure_city
             FigureScope.COUNTY -> R.string.safety_figure_county
             FigureScope.STATE -> R.string.safety_figure_state
-            FigureScope.COUNTRY -> R.string.safety_figure_country
+            FigureScope.COUNTRY, FigureScope.AREA -> R.string.safety_figure_country
         }
         Dim(stringResource(scope, figure.period))
         return

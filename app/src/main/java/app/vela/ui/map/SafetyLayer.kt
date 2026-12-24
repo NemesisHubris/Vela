@@ -11,6 +11,7 @@ import app.vela.core.safety.ReportStep
 import app.vela.core.safety.OverviewItem
 import app.vela.core.safety.OverviewTier
 import app.vela.core.safety.SafetyCategory
+import app.vela.core.safety.SafetyCities
 import app.vela.core.safety.SafetyOverview
 import app.vela.core.safety.SafetyRepository
 import app.vela.core.safety.UsLocal
@@ -66,7 +67,8 @@ enum class ReportState {
     OFFLINE, LOW_DATA, NOTES_OFF,
 }
 
-enum class FigureScope { CITY, COUNTY, STATE, COUNTRY }
+/** [AREA] is any other kind of area, named by [AreaFigure.unit]. */
+enum class FigureScope { CITY, COUNTY, STATE, COUNTRY, AREA }
 
 /**
  * The one figure that stands for a close view whose center lies in no outlined area. [rings] is its boundary once known; until
@@ -77,9 +79,11 @@ class AreaFigure(
     val byCategory: Map<SafetyCategory, CrimeLabel>, val rings: List<DoubleArray> = emptyList(),
     /** What the boundary lookup needs, for a US figure. */
     val us: UsLocal? = null,
+    /** The word for a [FigureScope.AREA] ("region"), in the app's language. */
+    val unit: String = "",
 ) {
     fun sameAs(other: AreaFigure?): Boolean = other != null && name == other.name && scope == other.scope && period == other.period
-    fun outlined(rings: List<DoubleArray>) = AreaFigure(name, label, scope, period, byCategory, rings, us)
+    fun outlined(rings: List<DoubleArray>) = AreaFigure(name, label, scope, period, byCategory, rings, us, unit)
 }
 
 /** The zoomed-out figures: countries, or cities and municipalities with the [backdrop] of country figures under them. */
@@ -94,12 +98,17 @@ data class SafetyMapState(
     val figure: AreaFigure? = null,
     val reports: SafetyReports? = null,
     val reportState: ReportState = ReportState.NONE,
+    /** The box (south, west, north, east) a close view asked for; null in the overview. */
+    val box: List<Double>? = null,
 ) {
+    /** True when the street reports take the place of the area levels, see [SafetyLayerLogic.replacesAreas]. */
+    val streets: Boolean by lazy { overview == null && reports != null && SafetyLayerLogic.replacesAreas(reports, box, areas, figure) }
+
     /** The kinds the data on screen publishes: a chip with none of them is shown disabled. */
     val kinds: Set<SafetyCategory> by lazy {
         SafetyOverview.categoriesIn(overview?.items.orEmpty() + overview?.backdrop.orEmpty()) +
             areas.flatMapTo(HashSet()) { it.byCategory.keys } + figure?.byCategory?.keys.orEmpty() +
-            reports?.squares.orEmpty().flatMapTo(HashSet()) { it.counts.keys }
+            reports?.squares.orEmpty().takeIf { streets }.orEmpty().flatMapTo(HashSet()) { it.counts.keys }
     }
 }
 
@@ -173,9 +182,61 @@ object SafetyLayerLogic {
     fun labelUnder(label: CrimeLabel, byCategory: Map<SafetyCategory, CrimeLabel>, chip: SafetyChip): CrimeLabel? =
         (if (chip == SafetyChip.ALL) label else categoriesFor(chip).mapNotNull { byCategory[it] }.maxByOrNull { it.ordinal }).takeIf { it != CrimeLabel.NONE }
 
+    /** The share of the shaded land in view that street reports must reach before they take the place of its levels. */
+    const val STREETS_SHARE = 0.5
+
+    /** The box is looked at in this many points each way. */
+    private const val SAMPLES = 20
+
+    /**
+     * Whether [reports] say enough to turn off the levels of [areas] and of an outlined [figure] in [box]. A partial set never does, and
+     * a whole one only when its squares reach half of the shaded land: a few squares on a blank city would read as "no crime" everywhere
+     * else. Where nothing is shaded any report is better than none.
+     */
+    fun replacesAreas(reports: SafetyReports, box: List<Double>?, areas: List<HoodShape>, figure: AreaFigure?): Boolean {
+        val shaded = areas.filter { it.label != CrimeLabel.NONE }
+        val rings = figure?.rings.orEmpty()
+        if (shaded.isEmpty() && rings.isEmpty()) return true
+        if (reports.partial) return false
+        val (south, west, north, east) = box ?: return true
+        fun cell(lat: Double, lng: Double) = floor(lat * ReportSquares.PER_DEGREE).toInt() to floor(lng * ReportSquares.PER_DEGREE).toInt()
+        val reached = reports.squares.mapTo(HashSet()) { cell((it.bounds.south + it.bounds.north) / 2, (it.bounds.west + it.bounds.east) / 2) }
+        var land = 0
+        var hit = 0
+        for (y in 0 until SAMPLES) for (x in 0 until SAMPLES) {
+            val lat = south + (y + 0.5) / SAMPLES * (north - south)
+            val lng = west + (x + 0.5) / SAMPLES * (east - west)
+            if (shaded.none { it.holds(lat, lng) } && rings.none { SafetyCities.inRing(it, lat, lng) }) continue
+            land++
+            if (cell(lat, lng) in reached) hit++
+        }
+        return hit >= land * STREETS_SHARE
+    }
+
+    /** The points of the view, each way, that [standFor] looks at, and how many of them the areas must hold. */
+    private const val VIEW_POINTS = 7
+    private const val VIEW_POINTS_HELD = 12
+
+    /**
+     * Whether [areas] speak for [view]: one holds its center, or they hold about a quarter of it. A map of Austin centered on the river is still a map of
+     * its neighborhoods, and the figure of the whole city must not lie over them.
+     */
+    fun standFor(view: LayerView, areas: List<HoodShape>): Boolean {
+        if (areas.any { it.holds(view.centerLat, view.centerLng) }) return true
+        if (areas.isEmpty() || view.west > view.east) return false
+        val steps = (0 until VIEW_POINTS).map { (it + 0.5) / VIEW_POINTS }
+        return steps.sumOf { y ->
+            steps.count { x ->
+                val lat = view.south + y * (view.north - view.south)
+                val lng = view.west + x * (view.east - view.west)
+                areas.any { it.holds(lat, lng) }
+            }
+        } >= VIEW_POINTS_HELD
+    }
+
     /** True while [chip] shows street reports: then they are the only fill, and the areas under them keep a thin outline. */
     fun showsStreets(state: SafetyMapState, chip: SafetyChip): Boolean =
-        state.overview == null && state.reports?.squares.orEmpty().any { it.step(categoriesFor(chip)) != null }
+        state.streets && state.reports?.squares.orEmpty().any { it.step(categoriesFor(chip)) != null }
 
     // ---------------------------------------------------------------- map squares
 
@@ -329,7 +390,7 @@ object SafetyLayerLogic {
     fun tapHit(state: SafetyMapState, lat: Double, lng: Double, chip: SafetyChip): String? {
         if (state.overview != null) return null
         val kinds = categoriesFor(chip)
-        val street = state.reports?.squares.orEmpty().any { r ->
+        val street = state.streets && state.reports?.squares.orEmpty().any { r ->
             lat in r.bounds.south..r.bounds.north && lng in r.bounds.west..r.bounds.east && r.step(kinds) != null
         }
         if (street) return ""
