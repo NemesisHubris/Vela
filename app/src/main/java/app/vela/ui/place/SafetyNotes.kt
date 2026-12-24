@@ -94,7 +94,9 @@ object SafetyNotes {
     suspend fun assess(loc: LatLng, placeIso: String? = null, preferHood: Boolean = false): SafetyAssessment? {
         if (!on.value) return null
         val live = allowed()
-        return withContext(Dispatchers.IO) { if (live) repository.assess(loc, placeIso, preferHood) else repository.local(loc, placeIso, preferHood) }
+        return withContext(Dispatchers.IO) {
+            if (live) repository.assess(loc, placeIso, preferHood) else repository.local(loc, placeIso, preferHood)
+        }
     }
 
     /**

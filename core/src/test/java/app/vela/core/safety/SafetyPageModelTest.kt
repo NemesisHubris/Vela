@@ -29,7 +29,7 @@ class SafetyPageModelTest {
 
     private val ukCountry get() = SafetyClassifier.country("GB", "United Kingdom", 2021)!!
 
-    @Test fun `F2 England and Wales street source answers and its counts reach the page model`() = runBlocking {
+    @Test fun `England and Wales street source answers and its counts reach the page model`() = runBlocking {
         val body = fixture()
         val http = FakeHttp { url ->
             if (url.contains("crime-last-updated")) ok("""{"date":"2026-09-01"}""") else ok(body)
@@ -51,7 +51,7 @@ class SafetyPageModelTest {
         assertFalse(m.area == "United Kingdom")
     }
 
-    @Test fun `F1 a country page lists the homicide rate, the year and how the level was derived`() {
+    @Test fun `a country page lists the homicide rate, the year and how the level was derived`() {
         val row = SafetyWorld.countries()["AE"]!!
         val a = assessment(SafetyTier.COUNTRY, SafetyClassifier.country("AE", row.name, row.year), attribution = SafetyWorld.ATTRIBUTION, area = row.name)
         val m = SafetyPageModels.of(a)!!
@@ -66,7 +66,7 @@ class SafetyPageModelTest {
         assertTrue(m.caption!!, m.caption!!.startsWith("These figures cover all of ${m.area}, not this spot."))
     }
 
-    @Test fun `F5 country source names the real source, Eurostat only where it covers`() {
+    @Test fun `country source names the real source, Eurostat only where it covers`() {
         assertEquals("UNODC homicide statistics", SafetyWorld.sourceNameFor("AE"))
         assertEquals("UNODC homicide statistics", SafetyWorld.sourceNameFor("EG"))
         assertEquals("UNODC homicide statistics", SafetyWorld.sourceNameFor("US"))
@@ -77,7 +77,7 @@ class SafetyPageModelTest {
         assertEquals("2023", m.sourcePeriod)
     }
 
-    @Test fun `F5 Switzerland's page also lists the offence rates the table carries, outside the level`() {
+    @Test fun `Switzerland's page also lists the offence rates the table carries, outside the level`() {
         val ch = SafetyWorld.countries()["CH"]!!
         val m = SafetyPageModels.of(assessment(SafetyTier.COUNTRY, SafetyClassifier.country("CH", ch.name, ch.year), attribution = SafetyWorld.ATTRIBUTION, area = ch.name))!!
         assertTrue(m.figures.first().included)
@@ -85,7 +85,7 @@ class SafetyPageModelTest {
         assertTrue(m.figures.drop(1).all { !it.included && it.level == null })
     }
 
-    @Test fun `F6 a whole-city figure on a point assessment is captioned for the city, with its own period`() {
+    @Test fun `a whole-city figure on a point assessment is captioned for the city, with its own period`() {
         val city = WorldCity("Testville", "FR", 48.85, 2.35, 10.0, 2024, mapOf(SafetyCategory.THEFT_PERSON to 900.0, SafetyCategory.VEHICLE to 400.0),
             mapOf(SafetyCategory.THEFT_PERSON to 20000, SafetyCategory.VEHICLE to 9000), 2_200_000L, sourceName = "Ministere de l'Interieur, SSMSI")
         val cls = SafetyClassifier.city(city, SafetyWorld.peers["FR"])
@@ -102,7 +102,7 @@ class SafetyPageModelTest {
         assertTrue(m.figures.first().line!!.contains("per 100,000 people in 2024"))
     }
 
-    @Test fun `F3 kinds that stand out do not change the level of the place`() {
+    @Test fun `kinds that stand out do not change the level of the place`() {
         val a = assessment(
             cls = ukCountry, counts = mapOf(SafetyCategory.VEHICLE to 40, SafetyCategory.VIOLENCE to 12, SafetyCategory.ROBBERY to 9),
             notices = listOf(notice(SafetyCategory.VEHICLE, SafetyLevel.HIGHER, 40), notice(SafetyCategory.VIOLENCE, SafetyLevel.HIGH, 12), notice(SafetyCategory.ROBBERY, SafetyLevel.VERY_HIGH, 9)),
@@ -122,7 +122,7 @@ class SafetyPageModelTest {
         assertEquals("few reports of any kind", m.kinds)
     }
 
-    @Test fun `F3 invariant the headline and every counted row carry the classifier's level`() {
+    @Test fun `invariant the headline and every counted row carry the classifier's level`() {
         for (label in listOf(CrimeLabel.LOW, CrimeLabel.MODERATE, CrimeLabel.HIGH)) {
             val base = SafetyClassifier.country("AE", "United Arab Emirates", 2022)!!
             val cls = CrimeClassification(base.areaName, null, SafetyTier.NEIGHBOURHOOD, "2025", label, listOf(
@@ -215,7 +215,7 @@ class SafetyPageModelTest {
         }
     }
 
-    @Test fun `F5 area names map raw administrative strings to display names`() {
+    @Test fun `area names map raw administrative strings to display names`() {
         assertEquals("Egypt", AdminNames.display("Egypt, Arab Rep."))
         assertEquals("Iran", AdminNames.display("Iran, Islamic Rep."))
         assertEquals("Chicago police beat 6B", AdminNames.display("Beat 6B", "Chicago"))

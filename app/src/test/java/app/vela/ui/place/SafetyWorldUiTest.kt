@@ -20,10 +20,10 @@ class SafetyWorldUiTest {
     )
 
     @Test fun `every tier with a notice gets a label by the same thresholds and none without data`() {
-        assertEquals(ShownLevel.HIGH, SafetyUiLogic.shownLevel(assessment(SafetyTier.COUNTRY, 4.0)))
-        assertEquals(ShownLevel.MODERATE, SafetyUiLogic.shownLevel(assessment(SafetyTier.CITY, 2.0)))
-        assertEquals(ShownLevel.HIGH, SafetyUiLogic.shownLevel(assessment(SafetyTier.POINT, 2.5)))
-        assertNull(SafetyUiLogic.shownLevel(assessment(SafetyTier.COUNTRY, null)))
+        assertEquals(ShownLevel.HIGH, SafetyUiLogic.view(assessment(SafetyTier.COUNTRY, 4.0))?.level)
+        assertEquals(ShownLevel.MODERATE, SafetyUiLogic.view(assessment(SafetyTier.CITY, 2.0))?.level)
+        assertEquals(ShownLevel.HIGH, SafetyUiLogic.view(assessment(SafetyTier.POINT, 2.5))?.level)
+        assertNull(SafetyUiLogic.view(assessment(SafetyTier.COUNTRY, null))?.level)
     }
 
     @Test fun `period phrase and area follow the tier`() {

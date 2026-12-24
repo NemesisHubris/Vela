@@ -19,8 +19,10 @@ internal class SafetyPageModelBuilder(
     private val words: SafetyWords,
 ) {
     private val wholeScope = assessment.wholeScope
-    private val countryRow: WorldCountry? =
-        if (classification.tier == SafetyTier.COUNTRY) SafetyWorld.countries().values.firstOrNull { it.name == classification.areaName } else null
+    private val countryRow: WorldCountry? = when (classification.tier) {
+        SafetyTier.COUNTRY -> SafetyWorld.countries().values.firstOrNull { it.name == classification.areaName }
+        else -> null
+    }
     private val basis = chooseBasis()
     private val tierLabel = ratingTierLabel()
     private val scope = when (basis) {
@@ -165,7 +167,8 @@ internal class SafetyPageModelBuilder(
         FigureBasis.CLASSIFIER -> classification.sourceName.ifBlank { assessment.attribution }
         FigureBasis.OWN_COUNTS -> {
             // The bundled world table joins several sources: name the one behind this city.
-            val city = if (assessment.attribution == SafetyWorld.ATTRIBUTION) SafetyWorld.cities.firstOrNull { it.name == assessment.areaName } else null
+            val fromWorldTable = assessment.attribution == SafetyWorld.ATTRIBUTION
+            val city = if (fromWorldTable) SafetyWorld.cities.firstOrNull { it.name == assessment.areaName } else null
             city?.let { SafetyWorld.sourceNameFor(it.iso2) } ?: assessment.attribution
         }
     }
