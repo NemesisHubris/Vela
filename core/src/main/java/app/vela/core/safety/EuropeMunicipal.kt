@@ -1,7 +1,5 @@
 package app.vela.core.safety
 
-import java.util.concurrent.ConcurrentHashMap
-
 /**
  * One European country answered at municipality (or district) level from its statistics office's own table, bundled as an [AreaTable]
  *. [id] is the source id and the profile id; [iso] keeps a neighbor's place out of the profile's boxes;
@@ -123,16 +121,14 @@ object EuropeMunicipal {
         }
     }
 
-    private val indexes = ConcurrentHashMap<AreaTable, Index>()
-
     /** The unit holding the point, else the nearest within the 600 m edge rule. */
     val LOCATOR = AreaLocator { _, table, lat, lng ->
-        val ix = indexes.getOrPut(table) { Index(table) }
+        val ix = table.smallestFirst
         (ix.keyAt(lat, lng) ?: ix.keyNear(lat, lng))?.let { AreaKey(it) }
     }
 
     fun profiles(): List<SafetyProfile> = countries.map {
-        SafetyProfile(it.id, it.country, it.residents, AreaTables.load(it.resource).outlineBoxes(0.02), it.id, fixedBaseline = true, iso = it.iso)
+        SafetyProfile(it.id, it.country, it.residents, AreaIndex.boxes(it.resource, 0.02), it.id, fixedBaseline = true, iso = it.iso)
     }
 
     /**
@@ -147,8 +143,9 @@ object EuropeMunicipal {
         override suspend fun load(req: SafetyRequest): SafetyData? {
             for ((c, src) in others) {
                 if (c.id == self) continue
-                val table = AreaTables.load(c.resource)
-                if (indexes.getOrPut(table) { Index(table) }.keyAt(req.center.lat, req.center.lng) != null) return src.load(req)
+                // The index rules a neighbor out without parsing its table.
+                if (!AreaIndex.boxes(c.resource).hold(req.center)) continue
+                if (AreaTables.load(c.resource).smallestFirst.keyAt(req.center.lat, req.center.lng) != null) return src.load(req)
             }
             return eurostat.load(req)
         }

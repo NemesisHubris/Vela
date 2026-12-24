@@ -74,7 +74,7 @@ object AfricaSubnational {
     val LOCATOR = AreaLocator { _, table, lat, lng -> (table.keyAt(lat, lng) ?: AreaEdge.keyNear(table, lat, lng))?.let { AreaKey(it) } }
 
     fun profiles(): List<SafetyProfile> = countries.map {
-        SafetyProfile(it.id, it.country, it.residents, AreaTables.load(it.resource).outlineBoxes(0.02), it.id, fixedBaseline = true, iso = it.iso)
+        SafetyProfile(it.id, it.country, it.residents, AreaIndex.boxes(it.resource, 0.02), it.id, fixedBaseline = true, iso = it.iso)
     }
 
     fun sources(fetcher: SafetyFetcher): List<SafetySource> = countries.map {

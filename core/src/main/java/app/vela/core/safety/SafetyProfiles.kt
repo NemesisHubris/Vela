@@ -23,7 +23,7 @@ class SafetyProfile(
      */
     val iso: String? = null,
 ) {
-    fun contains(p: LatLng): Boolean = boxes.any { p.lat in it.south..it.north && p.lng in it.west..it.east }
+    fun contains(p: LatLng): Boolean = boxes.hold(p)
 }
 
 /** Where each source answers, most specific first: [at] is the first profile that holds the point, [matching] every one in order. */

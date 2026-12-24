@@ -61,6 +61,11 @@ disclaimer. A route card shows the same warning for its destination. **Settings 
   LEHD workplace counts) and an outline of at most 150 points. A city's file is read the first time a place falls inside its
   box. For example, Chicago (77 community areas), Seattle (94
   neighborhoods) and Toronto (158 neighborhoods) are typical.
+- **One table at a time.** The bundled area tables are found through a small index of their outline boxes
+  (`area_index.bin`, 14,628 boxes, 236 KB). A place reads the index once, then only a table with a box over it, away from
+  the main thread. The last 4 tables stay in memory. Reading every table to route the first place took 300 to 500 ms and
+  277 MB of allocations on a desktop JVM; with the index a place in Davis, which no bundled outline covers, takes under 30 ms
+  and 5 MB, most of it the JVM loading classes. Reading the index itself is about 1 ms and 0.3 MB.
 - **Fallback tiers.** Where no finer source answers, a bundled table of published rates answers for the city, and below that
   for the country, against the national rate or the world median. It is refreshed from the network at most once a month.
 - **Which country.** The outlines behind the lookup are one baked file (`outlines.bin`). A first world view of the map layer takes

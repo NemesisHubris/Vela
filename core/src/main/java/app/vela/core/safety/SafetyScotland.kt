@@ -21,7 +21,7 @@ object ScotlandAreas {
 
     /** One box per council outline, before the England, Wales and Northern Ireland profile whose boxes also hold the border counties. */
     fun profile(): SafetyProfile =
-        SafetyProfile(ID, "Scotland", 5_500_000, AreaTables.load(RESOURCE).outlineBoxes(0.02), ID, fixedBaseline = true, iso = "GB")
+        SafetyProfile(ID, "Scotland", 5_500_000, AreaIndex.boxes(RESOURCE, 0.02), ID, fixedBaseline = true, iso = "GB")
 }
 
 /** The edge rule for outline tables: the area within [SafetyHoods.EDGE_M] of a point that no outline holds, walked in eight directions in 100 m steps. */
