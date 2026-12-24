@@ -70,7 +70,8 @@ disclaimer. A route card shows the same warning for its destination. **Settings 
   277 MB of allocations on a desktop JVM; with the index a place in Davis, which no bundled outline covers, takes under 30 ms
   and 5 MB, most of it the JVM loading classes. Reading the index itself is about 1 ms and 0.3 MB.
 - **Fallback tiers.** Where no finer source answers, a bundled table of published rates answers for the city, and below that
-  for the country, against the national rate or the world median. It is refreshed from the network at most once a month.
+  for the country, against the national rate or the world median. It is refreshed from the network at most
+  once a month; the file and its time are kept with the safety answers, and a failed try is repeated after 30 minutes.
 - **Which country.** The outlines behind the lookup are one baked file (`outlines.bin`). A first world view of the map layer takes
   102 ms and 16 MB of allocations with it on a desktop JVM, against 154 ms and 59 MB when the same outlines were parsed from JSON.
 - No Google request is ever made.

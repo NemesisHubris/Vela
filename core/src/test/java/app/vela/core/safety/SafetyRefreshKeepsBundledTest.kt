@@ -48,4 +48,31 @@ class SafetyRefreshKeepsBundledTest {
         s.refreshIfStale()
         assertNotNull(s.assess(taiwan, now, "TW"))
     }
+
+    @Test fun `a new launch takes the stored table and asks again after a month`() = runBlocking {
+        var asked = 0
+        var time = now
+        val store = MemorySafetyStore()
+        fun launch() = SafetyWorldSource(SafetyFetcher(FakeHttp { asked++; SafetyReply(200, feed()) }), clock = { time })
+        launch().refreshIfStale(store)
+        val second = launch()
+        second.refreshIfStale(store)
+        assertEquals(1, asked)
+        assertEquals("Fake 0", second.assess(LatLng(42.5, 1.52), now, "AD")?.cityName)
+        time += SafetyWorldSource.MONTH_MS
+        second.refreshIfStale(store)
+        assertEquals(2, asked)
+    }
+
+    @Test fun `a failed refresh is tried again after half an hour`() = runBlocking {
+        var asked = 0
+        var time = now
+        val s = SafetyWorldSource(SafetyFetcher(FakeHttp { asked++; if (asked == 1) null else SafetyReply(200, feed()) }), clock = { time })
+        s.refreshIfStale()
+        s.refreshIfStale()
+        assertEquals(1, asked)
+        time += SafetyWorldSource.RETRY_MS
+        s.refreshIfStale()
+        assertEquals("Fake 0", s.assess(LatLng(42.5, 1.52), now, "AD")?.cityName)
+    }
 }

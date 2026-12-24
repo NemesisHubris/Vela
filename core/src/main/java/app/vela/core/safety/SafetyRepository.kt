@@ -376,7 +376,7 @@ class SafetyRepository(
         val k = worldKey(c, placeIso) ?: return null
         return lockFor(k).withLock {
             worldCached(c, p, placeIso)?.let { return@withLock it }
-            try { w.refreshIfStale() } catch (e: CancellationException) { throw e } catch (e: Exception) { }
+            try { w.refreshIfStale(store) } catch (e: CancellationException) { throw e } catch (e: Exception) { }
             val base = try { w.assess(c, clock(), placeIso) } catch (e: CancellationException) { throw e } catch (e: Exception) { null } ?: return@withLock null
             store.put(k, clock(), SafetyCodec.encode(base))
             base
