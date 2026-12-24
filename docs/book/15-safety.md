@@ -18,7 +18,7 @@ disclaimer. A route card shows the same warning for its destination. **Settings 
   (`SafetyProfiles`), several in North America, Europe, Asia-Pacific and Latin America.
 - **Europe by region .** Eurostat's police-recorded offences table (`crim_gen_reg`, keyless) answers 31 countries
   by NUTS region: Germany by district (400), Spain, Italy and Portugal by province, Poland, Romania, Sweden, Austria and the
-  rest by county or province, years 2021 to 2024. The outlines are bundled (66 KB gzipped, no request to find the region) and
+  rest by county or province, years 2021 to 2024. The outlines are bundled (no request to find the region) and
   one small request refreshes the figures. Violence is homicide plus assault, Robbery is robbery, Vehicle is theft of a
   motorized land vehicle; Theft and Pickpocketing stay disabled because the table has only general theft. Each region is read
   against its own country's rate, never against another country's, because countries count offences differently.
@@ -26,7 +26,7 @@ disclaimer. A route card shows the same warning for its destination. **Settings 
 - **Eight more countries by area .** Official tables by prefecture, state, municipality or metropolitan area now answer
   Victoria (79 local government areas), Japan (47 prefectures), Taiwan (368 townships), Canada (40 census metropolitan areas), Sweden
   (290 municipalities), Brazil (5,319 municipalities), India (36 states and territories) and Mexico (32 states), about 1.9 billion
-  residents in all. Each table is bundled (190 KB gzipped together); a place finds its area by a bundled outline or one keyless lookup
+  residents in all. Each table is bundled; a place finds its area by a bundled outline or one keyless lookup
   that is cached, so panning costs nothing. Every kind a table lacks stays off: Japan feeds Violence only, Taiwan feeds Robbery, Vehicle
   and snatch thefts, Brazil feeds Violence and Vehicle. Figures are one year (India is 2022, the newest NCRB release) and are read
   against the same table's own state or national rate. Where a city source exists (Rio, Sao Paulo, the six Mexican cities, Toronto,
@@ -36,16 +36,16 @@ disclaimer. A route card shows the same warning for its destination. **Settings 
   (`WaPoliceSource`). The parsed year stays in memory for a week and the answer on the phone for 30 days. Only the residents of the
   15 districts are in the code, from the Australian Bureau of Statistics (CC BY 4.0).
 - **Scotland by council area .** Police Scotland's open workbook of recorded crime by ward, summed to the 32 council areas for April 2024 to March 2025
-  (violence, robbery and vehicle theft), against the Scottish rate, with the ONS mid-2024 residents and the council outlines bundled (139 KB gzipped). Glasgow, Edinburgh and Aberdeen read their
+  (violence, robbery and vehicle theft), against the Scottish rate, with the ONS mid-2024 residents and the council outlines bundled. Glasgow, Edinburgh and Aberdeen read their
   council; a point within 600 m of an outline edge reads the nearest council. The page words it as "council area level".
 - **New Zealand by territorial authority .** NZ Police's victimisations of the 12 months to October 2026 (assault, robbery, vehicle theft, theft from a person), taken from the
-  policedata.nz dashboard's own crosstab download, against the national rate, with Stats NZ residents and outlines bundled (116 KB gzipped); Auckland, Wellington City, Christchurch City and the
+  policedata.nz dashboard's own crosstab download, against the national rate, with Stats NZ residents and outlines bundled; Auckland, Wellington City, Christchurch City and the
   rural districts read their authority, with the 600 m edge rule. The dashboard omits victimisations with an unknown area, so the figures are counts of located victimisations. The page words it as
   "territorial authority level".
 - **Europe by municipality or district .** Eleven countries now read their statistics office's own table instead of the wide Eurostat region: Finland (308 municipalities, 2025), Norway (340 of 357,
   the yearly average of 2024 and 2025; the 17 smallest are suppressed by Statistics Norway), Denmark (99 municipalities, 2025), Germany (400 districts, 2025), Poland (380 districts, 2025) and Portugal
-  (308 municipalities, 2025), 65 to 156 KB gzipped each; the second round added Ireland (564 Garda station areas, 2025, from the CSO and the Garda sub-district outlines), Czechia (6,254 municipalities, 2025, from the
-  police crime map, 477 KB gzipped), Belgium (565 communes, 2025, from the Federal Police per-commune reports), Lithuania (60 municipalities, 2025, from the Ministry of the Interior's open data) and Slovenia
+  (308 municipalities, 2025); the second round added Ireland (564 Garda station areas, 2025, from the CSO and the Garda sub-district outlines), Czechia (6,254 municipalities, 2025, from the
+  police crime map), Belgium (565 communes, 2025, from the Federal Police per-commune reports), Lithuania (60 municipalities, 2025, from the Ministry of the Interior's open data) and Slovenia
   (58 administrative units, 2024, from the police open data; a district level). A place reads the smallest outline that holds it, so a city inside a surrounding district reads as the city, and a point within 600 m of an edge
   reads the nearest unit. Each table keeps only the kinds whose unit rows add up to within 1 percent of the national total, so Germany shows general theft and Portugal no pickpocketing. The kinds differ by
   country and each is read against its own national rate: Norway's violence group includes threats and robbery, Poland counts only fights, beatings and homicide. The page words it as "municipality level"
@@ -66,6 +66,8 @@ disclaimer. A route card shows the same warning for its destination. **Settings 
   the main thread. The last 4 tables stay in memory. Reading every table to route the first place took 300 to 500 ms and
   277 MB of allocations on a desktop JVM; with the index a place in Davis, which no bundled outline covers, takes under 30 ms
   and 5 MB, most of it the JVM loading classes. Reading the index itself is about 1 ms and 0.3 MB.
+- **Small outlines.** The area tables keep their outlines as encoded polylines, about half the size of lists of numbers once
+  packed. Every point reads back exactly as published in the table.
 - **Fallback tiers.** Where no finer source answers, a bundled table of published rates answers for the city, and below that
   for the country, against the national rate or the world median. It is refreshed from the network at most once a month.
 - **Which country.** The outlines behind the lookup are one baked file (`outlines.bin`). A first world view of the map layer takes

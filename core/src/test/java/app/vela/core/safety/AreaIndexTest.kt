@@ -82,3 +82,19 @@ class AreaIndexTest {
         for (t in tables) assertSame(tables[0], t)
     }
 }
+
+/** Outline rings of the bundled tables, plain or encoded ([AreaRings]). */
+class AreaRingsTest {
+    private fun rings(json: String) = AreaTables.parse(json).rings
+
+    @Test fun `an encoded ring reads the same doubles as the plain one`() {
+        val plain = rings("""{"u":{},"geo":{"A":[[38.5449,-121.7405,38.55,-121.7,38.6001,-121.72]]}}""")
+        val line = app.vela.core.data.google.PolylineCodec.encode(listOf(LatLng(38.5449, -121.7405), LatLng(38.55, -121.7), LatLng(38.6001, -121.72)), 4)
+        val encoded = rings("""{"u":{},"geo_digits":4,"geo":{"A":[${kotlinx.serialization.json.JsonPrimitive(line)}]}}""")
+        assertArrayEquals(plain.getValue("A").single(), encoded.getValue("A").single(), 0.0)
+    }
+
+    @Test fun `a ring of two points is dropped`() {
+        assertTrue(rings("""{"u":{},"geo":{"A":[[38.5,-121.7,38.6,-121.7]]}}""").isEmpty())
+    }
+}

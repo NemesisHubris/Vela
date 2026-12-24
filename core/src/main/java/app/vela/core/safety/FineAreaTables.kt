@@ -24,7 +24,7 @@ class FineUnit(val key: String, val name: String, val residents: Int, val counts
 /**
  * A bundled table finer than a city:
  * `{"period":"...","ref_res":N,"ref":{key:n},"u":{CODE:[name,residents,{key:n},official-name]},"geo":{CODE:[[lat,lng,...],...]}}`
- * (the name is Latin letters, the optional fourth field is the source's own name, kept for checking and never shown).
+ * (an outline ring may also be an encoded polyline ([AreaRings]); the name is Latin letters, the optional fourth field is the source's own name, kept for checking and never shown).
  * [ref] is the wider region's counts over [refResidents] (the reference rate); the Rio file names it `state` and has no `ref_res`.
  */
 class FineTable(val period: String, val refResidents: Long, val ref: Map<String, Int>, val units: List<FineUnit>) {
@@ -73,14 +73,12 @@ object FineTables {
         val root = parseObject(body) ?: return EMPTY
         fun counts(e: kotlinx.serialization.json.JsonElement?): Map<String, Int> =
             (e as? JsonObject)?.mapNotNull { (k, v) -> v.dbl()?.toInt()?.let { k to it } }?.toMap().orEmpty()
-        val geo = root["geo"] as? JsonObject ?: return EMPTY
+        val outlines = AreaRings(root)
         val units = ArrayList<FineUnit>()
         (root["u"] as? JsonObject)?.forEach { (k, v) ->
             val a = v as? JsonArray ?: return@forEach
             if (a.size < 3) return@forEach
-            val rings = ((geo[k] as? JsonArray) ?: return@forEach).mapNotNull { r ->
-                (r as? JsonArray)?.mapNotNull { it.dbl() }?.takeIf { it.size >= 6 && it.size % 2 == 0 }?.toDoubleArray()
-            }
+            val rings = outlines.of(k)
             if (rings.isEmpty()) return@forEach
             units += FineUnit(k, a[0].str() ?: return@forEach, a[1].dbl()?.toInt() ?: 0, counts(a[2]), rings)
         }
