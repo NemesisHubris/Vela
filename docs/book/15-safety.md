@@ -66,6 +66,12 @@ disclaimer. A route card shows the same warning for its destination. **Settings 
   the main thread. The last 4 tables stay in memory. Reading every table to route the first place took 300 to 500 ms and
   277 MB of allocations on a desktop JVM; with the index a place in Davis, which no bundled outline covers, takes under 30 ms
   and 5 MB, most of it the JVM loading classes. Reading the index itself is about 1 ms and 0.3 MB.
+- **The Netherlands by neighborhood.** A place reads its own neighborhood (7,384 units, median 2,045 residents) for
+  December 2025 to November 2026: violence, robbery, vehicle crime, pickpocketing and bike theft against the national
+  rate. Neighborhoods under 1,500 residents are read together with the other small ones of their district. The units
+  hold over 98% of the national count of every kind; the rest has no neighborhood in the source. The figures are
+  police table 47022NED, the outlines and residents Statistics Netherlands 2026, all CC BY 4.0. A place in no unit
+  asks the municipality table as before.
 - **Small outlines.** The area tables keep their outlines as encoded polylines, about half the size of lists of numbers once
   packed. Every point reads back exactly as published in the table.
 - **Fallback tiers.** Where no finer source answers, a bundled table of published rates answers for the city, and below that

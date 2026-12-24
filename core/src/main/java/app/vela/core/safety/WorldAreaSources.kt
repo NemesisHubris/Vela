@@ -181,6 +181,7 @@ object WorldAreaSources {
         FineFirstSource(SaoPauloSource(fetcher), FineLevels2.SAO_PAULO_ATTRIBUTION, FineLevels2::saoPaulo),
         FineFirstSource(NswBocsSource(fetcher), FineLevels2.SYDNEY_ATTRIBUTION, FineLevels2::sydney),
         FineFirstSource(buenosAiresComuna(fetcher), FineLevels2.BUENOS_AIRES_ATTRIBUTION, FineLevels2::buenosAires),
+        FineKinds.NETHERLANDS.before(NetherlandsSource(fetcher)),
     )
 
     /** Buenos Aires by comuna: the level a point outside every barrio outline still answers at. */

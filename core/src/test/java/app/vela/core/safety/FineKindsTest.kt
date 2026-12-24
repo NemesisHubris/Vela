@@ -1,0 +1,71 @@
+package app.vela.core.safety
+
+import app.vela.core.model.LatLng
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+
+/** The bundled neighborhood tables read through [FineKinds]. Expected figures are the source's own, looked up by unit code. */
+class FineKindsTest {
+    private fun assess(lat: Double, lng: Double) = runBlocking {
+        SafetyRepository(
+            SafetySources.default(SafetyFetcher(FakeHttp { null })), world = SafetyWorldSource(null), today = { LocalDate.of(2026, 12, 2) },
+        ).assess(LatLng(lat, lng))
+    }
+
+    /** A place, its unit's code, residents, and counts in the order violence, robbery, vehicle, person, bike (null = not counted). */
+    private class Place(val lat: Double, val lng: Double, val code: String, val residents: Int, vararg val counts: Int?)
+
+    private val order = listOf(
+        SafetyCategory.VIOLENCE, SafetyCategory.ROBBERY, SafetyCategory.VEHICLE, SafetyCategory.THEFT_PERSON, SafetyCategory.BIKE_THEFT,
+    )
+
+    private fun check(table: FineKinds, places: List<Place>) {
+        for (p in places) {
+            val row = FineTables.load(table.resource).unitAt(p.lat, p.lng)!!
+            assertEquals(p.code, row.key)
+            assertEquals(p.code, p.residents, row.residents)
+            val a = assess(p.lat, p.lng)!!
+            assertEquals(table.id, a.sourceId)
+            assertEquals(row.name, a.areaName)
+            assertEquals(table.levelLabel, a.tierLabel)
+            assertNotNull(p.code, a.classification)
+            val d = table.at(p.lat, p.lng)!!
+            assertEquals(p.code, p.counts.toList(), order.map { d.counts[it] })
+        }
+    }
+
+    /** The units cover the area whole: each kind's sum is within [share] of the published total, never above it. */
+    private fun checkSums(table: FineKinds, units: Int, share: Double) {
+        val t = FineTables.load(table.resource)
+        assertEquals(units, t.units.size)
+        for ((kind, total) in t.ref) {
+            val sum = t.units.sumOf { it.counts[kind] ?: 0 }
+            assertTrue("$kind: $sum of $total", sum <= total && sum >= total * share)
+        }
+        val residents = t.units.sumOf { it.residents.toLong() }
+        assertTrue("residents $residents of ${t.refResidents}", residents in (t.refResidents * 0.99).toLong()..(t.refResidents * 1.01).toLong())
+        assertTrue(t.units.all { u -> u.name.all { it.code < 592 } })
+    }
+
+    @Test fun `places in the Netherlands read their own neighborhood`() = check(
+        FineKinds.NETHERLANDS,
+        listOf(
+            Place(52.37375, 4.88125, "BU0363AB07", 2975, 18, 0, 15, 11, 40),
+            Place(51.91875, 4.48875, "BU05990110", 18865, 269, 26, 300, 70, 412),
+            Place(53.21875, 6.56625, "BU00140000", 4680, 119, 15, 8, 11, 329),
+            Place(50.85125, 5.69125, "BU09350000", 2335, 95, 6, 16, 100, 174),
+        ),
+    )
+
+    @Test fun `the Dutch neighborhoods add up to the national total`() = checkSums(FineKinds.NETHERLANDS, 7384, 0.98)
+
+    @Test fun `a point in Belgium or far out at sea is in no Dutch neighborhood`() {
+        assertNull(FineKinds.NETHERLANDS.at(51.05, 3.73))
+        assertNull(FineKinds.NETHERLANDS.at(53.0, 3.9))
+    }
+}
