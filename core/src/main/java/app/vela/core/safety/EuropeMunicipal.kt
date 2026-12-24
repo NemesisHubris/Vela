@@ -80,7 +80,7 @@ object EuropeMunicipal {
         ),
         EuMunicipalCountry(
             "si-police", "SI", "Slovenia", "si_upravne_enote.json",
-            "Slovenian Police, criminal offenses reported by administrative unit, 2024; Statistical Office of Slovenia population",
+            "Slovenian Police, criminal offenses reported by administrative unit, 2025 (CC BY 4.0); Statistical Office of Slovenia population",
             AreaUnit.MUNICIPALITY, "district level", 2_130_000,
         ),
     )
