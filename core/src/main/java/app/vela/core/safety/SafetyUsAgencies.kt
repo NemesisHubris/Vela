@@ -185,7 +185,8 @@ object SafetyUsLocal {
     /** The local figure for the view center [p], or null outside the United States or with no agency near. */
     fun at(p: LatLng): UsLocal? {
         if (SafetyWorld.countryIsoAt(p) != "US") return null
-        val place = UsAgencies.at(p) ?: return null
+        // The order the place sheet uses: a bundled city row first, then the agency table.
+        val place = SafetyCities.match(SafetyWorld.cities, p)?.takeIf { it.iso2 == "US" }?.let { UsPlace(UsScope.CITY, it.name, it) } ?: UsAgencies.at(p) ?: return null
         val row = place.row
         val cls = SafetyClassifier.city(row, SafetyWorld.peers["US"]) ?: return null
         val by = cls.labelsByCategory()

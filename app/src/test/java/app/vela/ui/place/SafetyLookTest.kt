@@ -7,13 +7,9 @@ import app.vela.core.safety.SafetyLevel
 import app.vela.core.safety.SafetyNotice
 import app.vela.core.safety.SafetyTier
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The safety surfaces' look decisions: parking-note tone, label colors, place line (fixtures: Sacramento). */
+/** The safety surfaces' look decisions: label colors, place line (fixtures: Sacramento). */
 class SafetyLookTest {
     private fun notice(cat: SafetyCategory, level: SafetyLevel, count: Int) =
         SafetyNotice(cat, level, count, 10.0, 3.6, 0, null, "within 300 m", cat.headline, "text")
@@ -28,23 +24,6 @@ class SafetyLookTest {
         notices = notices, counts = counts, busiest = null, exposureAdjusted = false,
         truncated = false, computedAtMs = 0L, tier = tier ?: SafetyTier.POINT,
     )
-
-    @Test fun `levels map to red orange yellow and neutral`() {
-        assertEquals(SafetyUiLogic.Tone.RED, SafetyUiLogic.tone(SafetyLevel.VERY_HIGH))
-        assertEquals(SafetyUiLogic.Tone.ORANGE, SafetyUiLogic.tone(SafetyLevel.HIGH))
-        assertEquals(SafetyUiLogic.Tone.YELLOW, SafetyUiLogic.tone(SafetyLevel.HIGHER))
-        assertEquals(SafetyUiLogic.Tone.NEUTRAL, SafetyUiLogic.tone(SafetyLevel.NONE))
-    }
-
-    @Test fun `neutral has no color and the others differ in both themes`() {
-        assertNull(SafetyUiLogic.toneArgb(SafetyUiLogic.Tone.NEUTRAL, true))
-        for (dark in listOf(true, false)) {
-            val c = listOf(SafetyUiLogic.Tone.RED, SafetyUiLogic.Tone.ORANGE, SafetyUiLogic.Tone.YELLOW).map { SafetyUiLogic.toneArgb(it, dark) }
-            assertEquals(3, c.toSet().size)
-            assertTrue(c.all { it != null })
-        }
-        assertNotEquals(SafetyUiLogic.toneArgb(SafetyUiLogic.Tone.RED, true), SafetyUiLogic.toneArgb(SafetyUiLogic.Tone.RED, false))
-    }
 
     @Test fun `label colors are the sheet's own status tones per theme`() {
         assertEquals(0xFF81C995.toInt(), SafetyUiLogic.levelArgb(ShownLevel.LOW, true))

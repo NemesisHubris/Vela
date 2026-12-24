@@ -261,7 +261,7 @@ object SafetyClassifier {
             CrimeCategoryFigure(
                 k.key, SafetyLabels.kindTitle(k.key, k.name), k.plural, k.severity, n,
                 if (useRes) n * 100_000.0 / u.residents else null,
-                labelFor(idx), k.key in ratios,
+                if (n == 0) CrimeLabel.LOW else labelFor(idx), k.key in ratios, // the smoothing alone must not rate a kind nobody reported
                 if (weightSum > 0 && k.key in ratios) k.severity.weight * n / weightSum else 0.0, idx, ratios[k.key],
             )
         }

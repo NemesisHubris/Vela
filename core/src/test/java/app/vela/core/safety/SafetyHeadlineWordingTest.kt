@@ -2,12 +2,11 @@ package app.vela.core.safety
 
 import app.vela.core.model.LatLng
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** A relative comparison is worded as relative; the level word is only ever the absolute (classifier) level. */
+/** The level is the classifier's; what stands out for the city is said in words, never as a second level. */
 class SafetyHeadlineWordingTest {
     private fun assessment(area: String, counts: Map<SafetyCategory, Int>, notices: List<SafetyNotice>) = SafetyAssessment(
         LatLng(1.28, 103.85), "x", "src", "", "near this spot", area, notices, counts, null, false, false, 0L, SafetyTier.POINT, area, null, emptyMap(),
@@ -19,23 +18,23 @@ class SafetyHeadlineWordingTest {
     private val high = listOf(notice(SafetyCategory.VEHICLE, SafetyLevel.HIGHER, 40), notice(SafetyCategory.ROBBERY, SafetyLevel.VERY_HIGH, 9))
     private val counts = mapOf(SafetyCategory.VEHICLE to 40, SafetyCategory.ROBBERY to 9)
 
-    @Test fun `a safe country's high-reading area is Higher than most of the city, never High crime`() {
+    @Test fun `a spot that stands out keeps the level of the place, and its rows say what stands out`() {
         val m = SafetyPageModels.of(assessment("Singapore", counts, high))!!
         assertEquals(CrimeLabel.LOW, m.level)
-        assertEquals("Higher than most of Singapore", m.relativeTitle)
-        assertFalse(m.relativeTitle!!.contains("crime", ignoreCase = true))
+        assertTrue(m.figures.all { it.level == null })
+        assertEquals("9 reports in the past 12 months, much more than usual for Singapore", m.figures.first { it.category == SafetyCategory.ROBBERY }.line)
+        assertEquals("40 reports in the past 12 months, more than usual for Singapore", m.figures.first { it.category == SafetyCategory.VEHICLE }.line)
     }
 
-    @Test fun `a reference named with its own article reads Higher than the reference`() {
+    @Test fun `a reference that is not a city is not named`() {
         val m = SafetyPageModels.of(assessment("the Norwegian national rate", counts, high))!!
-        assertEquals("Higher than the Norwegian national rate", m.relativeTitle)
+        assertTrue(m.figures.all { it.line!!.endsWith("more than usual") })
     }
 
-    @Test fun `no row above the absolute level means no comparison title`() {
+    @Test fun `a quiet spot keeps its level and says there are few reports`() {
         val m = SafetyPageModels.of(assessment("Singapore", mapOf(SafetyCategory.VEHICLE to 4), emptyList()))!!
-        assertEquals(null, m.relativeTitle)
-        assertFalse(m.leveled)
+        assertEquals(null, m.figures.single().line)
         assertNotEquals(CrimeLabel.HIGH, m.level)
-        assertTrue(m.kinds!!.isNotBlank())
+        assertEquals("few reports of any kind", m.kinds)
     }
 }

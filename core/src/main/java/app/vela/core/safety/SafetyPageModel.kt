@@ -37,8 +37,8 @@ class PageFigure(
 
 /**
  * Everything the safety row and the safety page say about one assessment, computed once from the same classified result so
- * the row and the page cannot disagree. [level] is the headline: the highest level among the rows counted in the level (never NONE; [leveled] is false when no row has one); [elevated] are the counted rows at High, the ones
- * the page's parking note reads (vehicle crime at High).
+ * the row and the page cannot disagree. [level] is the classifier's level for the place, the one the Safety map layer shades it with;
+ * [elevated] are the counted rows that stand out, which the page's parking note reads.
  * [heading] ("Region: Ile-de-France") is null for a place's own circle or neighborhood; [caption] states what a whole-area figure covers
  * and is null for the circle and the neighborhood (the UI's own captions). [sourceName] and [sourcePeriod] name where the
  * figures shown came from, not where the level came from; [periodText] is the phrase after a count ("in 2024", "from Nov 2025 to Oct 2026").
@@ -59,22 +59,13 @@ class SafetyPageModel(
     val basis: String?,
     /** "<Area> · <period>", set when any row carries a comparison. */
     val footnote: String? = null,
-    /** False when no counted row carries a level: the sheet row then shows no level word at all. */
-    val leveled: Boolean = true,
-    /** Set when the rows read higher than the absolute level: the sheet row's neutral title ("Higher than the US average"), never a level word. */
-    val relativeTitle: String? = null,
     /** The smaller second line under [heading] for a circle: the city the circle lies in. */
     val subheading: String? = null,
-    /** The top row's ratio behind [relativeTitle]; null when the title has no ratio (a circle's "Higher than most of <city>"). */
-    val relativeRatio: Double? = null,
     /** True when the only figure is the all-offenses total (a table without kinds): the row's second line says so and no kind is named. */
     val totalsOnly: Boolean = false,
     /** The noun the heading and caption use for the level: [FigureScope.word] unless the table's own tier label names a finer one ("District"). */
     val scopeWord: String = scope.word,
-) {
-    /** The look of the comparison title: its ratio's band, or HIGHER for a ratio-less "Higher than..." title; null when there is no relative title. */
-    val relativeBand: RelativeBand? get() = if (relativeTitle == null) null else relativeRatio?.let { RelativeBand.of(it) } ?: RelativeBand.HIGHER
-}
+)
 
 object SafetyPageModels {
     /** The words before " level" in a tier label ("district level" gives "district"); null for a label without that suffix or one the city wording already says. */
@@ -92,12 +83,13 @@ object SafetyPageModels {
     /** The notice minimum for a kind that has no [SafetyCategory] of its own. */
     private const val TINY_COUNT = 15
 
-    /** A counted figure with no level reads as "few reports" only below this count. */
+    /** A ratio under this reads "Below" its reference. */
+    private const val BELOW_AVERAGE = 0.85
+
+    /** A counted figure that is not below its reference reads as "few reports" only under this count. */
     private const val FEW_REPORTS = 20
 
     private val MONTH_RANGE = Regex("^[A-Z][a-z]{2,8} \\d{4} to ")
-
-    private fun rank(l: CrimeLabel?): Int = when (l) { CrimeLabel.LOW -> 1; CrimeLabel.MODERATE -> 2; CrimeLabel.HIGH -> 3; else -> 0 }
 
     /** The phrase after a count: a bare year is "in 2024", a month range "from Nov 2025 to Oct 2026", no label on a local tier a rolling "in the past 12 months". */
     fun periodText(label: String, scope: FigureScope): String {
@@ -172,7 +164,7 @@ object SafetyPageModels {
             useCountry -> countryFigures(countryRow, c)
             useClass -> c.categories.map { f ->
                 val cat = SafetyCategory.entries.firstOrNull { it.key == f.key }
-                PageFigure(f.key, cat, SafetyLabels.kindTitle(f.key, f.name), nounForKey(f.key, f.plural), f.count, f.ratePer100k, f.label.takeIf { it != CrimeLabel.NONE }, f.included, ratio = f.ratio, refValue = f.refValue)
+                PageFigure(f.key, cat, SafetyLabels.kindTitle(f.key, f.name), nounForKey(f.key, f.plural), f.count, f.ratePer100k, f.label.takeIf { f.included && it != CrimeLabel.NONE && !tiny(f.count, cat) }, f.included, ratio = f.ratio, refValue = f.refValue)
             }
             else -> assessFigures(a)
         }.filter { it.count != null || it.ratePer100k != null }
@@ -190,7 +182,11 @@ object SafetyPageModels {
             else -> a.attribution
         }
         val period = periodText(sourcePeriod, scope)
-        val lined = if (scope == FigureScope.POINT || scope == FigureScope.NEIGHBOURHOOD) figures else figures.map { withRateLine(it, period) }
+        val lined = when {
+            scope != FigureScope.POINT && scope != FigureScope.NEIGHBOURHOOD -> figures.map { withRateLine(it, period) }
+            useClass -> figures
+            else -> figures.map { withUsual(it, a, period) }
+        }
         val refName = when {
             useCountry -> "the world median"
             useClass -> c.refName
@@ -200,26 +196,11 @@ object SafetyPageModels {
         // A whole-area ratio over a district few people live in is a daytime-population artifact (offices, visitors), not a rate: counts only, no multiplier.
         val residentsBasis = impliedResidents(lined)
         val topRatio = lined.mapNotNull { it.ratio }.maxOrNull()
-        val capped = scope == FigureScope.NEIGHBOURHOOD && topRatio != null && topRatio >= UNIT_RATIO_CAP
-        val shaped = if (ratioMeaningful(scope, residentsBasis, topRatio, refName)) lined.map { withComparison(it, refName, period) }
-        else lined.map { f -> if (f.level == null && f.ratio == null) f else PageFigure(f.key, f.category, f.name, f.noun, f.count, f.ratePer100k, null, f.included, f.line) }
-
-        // One rule: a row's level comes from its own ratio when it has a comparison (else the classifier's level); the headline is the highest
-        // level among the rows counted in the level, never lower. A page with no level on any row has no headline level at all.
-        val rowLevels = shaped.filter { it.included }.mapNotNull { it.level }
-        val leveled = rowLevels.isNotEmpty()
-        val rowMax = rowLevels.maxByOrNull { rank(it) } ?: c.label
-        // The headline word is the absolute level (the classifier's: country factor included); only a country page, whose one row IS that
-        // level, takes its row. A district whose rows read higher than its absolute level is high only relative to its own area: its
-        // sheet title is a neutral comparison ("Higher than the US average"), never a red "High crime".
-        val headline = if (useCountry || !leveled) rowMax else c.label
-        val relative = leveled && !useCountry && rank(rowMax) > rank(c.label)
-        // The title is the highest row's own comparison ("Twice the US average"), true by construction; a circle's rows have none, so it reads "Higher than most of <city>".
-        val topRow = shaped.filter { it.included && it.level != null }.maxWithOrNull(compareBy<PageFigure>({ rank(it.level) }, { it.ratio ?: 0.0 }))
-        val relativeTitle = if (relative) topRow?.comparison ?: (if (a.cityName.startsWith("the ")) "Higher than ${a.cityName}" else "Higher than most of ${a.cityName.ifBlank { area }}") else null
-        val elevated = shaped.filter { it.included && it.level == CrimeLabel.HIGH }
+        val comparable = ratioMeaningful(scope, residentsBasis, topRatio, refName)
+        val shaped = if (comparable) lined.map { withComparison(it, refName, period) } else lined
+        val elevated = shaped.filter { f -> f.included && (f.level == CrimeLabel.HIGH || (!useClass && a.notices.any { it.category == f.category && it.level >= SafetyLevel.HIGH })) }
         val totalsOnly = useClass && shaped.isNotEmpty() && shaped.all { it.category == SafetyCategory.ALL_OFFENSES }
-        val kinds = if (totalsOnly) "all crime" else if (leveled) kindsFor(if (relative) rowMax else headline, shaped, if (useClass) c else null) else neutralKinds(shaped, period)
+        val kinds = if (totalsOnly) "all crime" else kindsFor(c.label, shaped, if (useClass) c else null)
         val whole2 = scope != FigureScope.POINT && scope != FigureScope.NEIGHBOURHOOD
         val tier = when (scope) {
             FigureScope.POINT -> SafetyTier.POINT
@@ -230,13 +211,13 @@ object SafetyPageModels {
             FigureScope.COMMUNE, FigureScope.MUNICIPALITY -> SafetyTier.NEIGHBOURHOOD
         }
         return SafetyPageModel(
-            level = headline, area = area, tier = tier, scope = scope,
+            level = c.label, area = area, tier = tier, scope = scope,
             heading = if (whole2) "$scopeWord: $area" else if (scope == FigureScope.POINT) "Around this spot" else null,
             subheading = if (scope == FigureScope.POINT) area.takeIf { it.isNotBlank() } else null,
-            figures = shaped, elevated = elevated, kinds = kinds, periodText = period, leveled = leveled, relativeTitle = relativeTitle, relativeRatio = if (relativeTitle != null) topRow?.takeIf { it.comparison != null }?.ratio else null,
+            figures = shaped, elevated = elevated, kinds = kinds, periodText = period,
             sourceName = SourceNames.display(sourceName), sourcePeriod = sourcePeriod,
             caption = if (whole2) "These figures cover the whole $scopePhrase of $area, not this spot. " + (if (totalsOnly) "They are the crimes the police recorded, all kinds together; the source does not split them by kind." else "A crime that is not listed is not published for $area.") else null,
-            basis = basisFor(scope, area, c, countryRow, refName.takeIf { shaped.any { f -> f.comparison != null } }) ?: FEW_RESIDENTS_NOTE.takeIf { capped },
+            basis = basisFor(scope, area, c, countryRow, refName.takeIf { shaped.any { f -> f.comparison != null } }) ?: FEW_RESIDENTS_NOTE.takeIf { !comparable },
             totalsOnly = totalsOnly, scopeWord = scopeWord,
             footnote = if (shaped.any { it.comparison != null }) listOf(area, sourcePeriod).filter { it.isNotBlank() }.joinToString(" · ") else null,
         )
@@ -257,7 +238,7 @@ object SafetyPageModels {
     /** A unit inside a city (neighborhood, suburb, barrio, block) at this ratio or more is a daytime-population artifact (offices and visitors over few residents), never a multiplier: counts only. */
     const val UNIT_RATIO_CAP = 10.0
 
-    /** The page's one sentence for a unit whose multiplier was dropped under [UNIT_RATIO_CAP]. */
+    /** The page's one sentence for an area whose comparisons were dropped by [ratioMeaningful]. */
     const val FEW_RESIDENTS_NOTE = "Few people live here compared with the people who work or visit, so reports are counted without a comparison."
 
     /**
@@ -290,43 +271,33 @@ object SafetyPageModels {
         ratio < 0.29 -> "A quarter of $ref"
         ratio < 0.42 -> "A third of $ref"
         ratio < 0.6 -> "Half $ref"
-        ratio < 0.85 -> "Below $ref"
+        ratio < BELOW_AVERAGE -> "Below $ref"
         ratio < 1.2 -> "About $ref"
         ratio < 1.7 -> "Above $ref"
         ratio < 2.5 -> "Twice $ref"
         else -> "${Math.round(ratio)} times $ref"
     }
 
-    /** The one set of band edges: under 0.85 of the reference is Low, 0.85 up to 1.7 Moderate, 1.7 and above High. A row with a comparison shows this level. */
-    fun levelForRatio(ratio: Double): CrimeLabel = when {
-        ratio < 0.85 -> CrimeLabel.LOW
-        ratio < 1.7 -> CrimeLabel.MODERATE
-        else -> CrimeLabel.HIGH
-    }
-
-    /** True when the level word and the comparison pull apart (a High on a figure below its reference, a Low on one at twice it or more). */
-    fun contradicts(level: CrimeLabel?, ratio: Double?): Boolean =
-        ratio != null && ((level == CrimeLabel.HIGH && ratio < 0.85) || (level == CrimeLabel.LOW && ratio >= 1.7))
+    /** Fewer reports than the kind's own notice minimum carry neither a level nor a comparison. */
+    private fun tiny(count: Int?, cat: SafetyCategory?): Boolean = count != null && count < (cat?.minCount ?: TINY_COUNT)
 
     /** The comparison and the opened-row numbers for a figure that has a ratio and a reference name; the figure unchanged otherwise. */
     private fun withComparison(f: PageFigure, ref: String, period: String): PageFigure {
         val r = f.ratio ?: return f
         if (ref.isBlank()) return f
-        // A ratio built on fewer events than the category's own notice minimum is not a level (a tiny count in a district with few residents).
-        val n = f.count
-        if (n != null && n < (f.category?.minCount ?: TINY_COUNT)) return PageFigure(f.key, f.category, f.name, f.noun, f.count, f.ratePer100k, null, f.included, f.line)
+        if (tiny(f.count, f.category)) return PageFigure(f.key, f.category, f.name, f.noun, f.count, f.ratePer100k, f.level, f.included, f.line)
         val parts = ArrayList<String>()
         f.ratePer100k?.let { parts += "${rateText(it)} per 100,000" + (if (period.isNotBlank()) " $period" else "") }
-        f.count?.let { parts += (if (it == 1) "1 report" else "${String.format(java.util.Locale.US, "%,d", it)} reports") + (if (f.ratePer100k == null && period.isNotBlank()) " $period" else "") }
+        f.count?.let { parts += reportsText(it) + (if (f.ratePer100k == null && period.isNotBlank()) " $period" else "") }
         f.refValue?.let { parts += "${ref.removePrefix("the ").replaceFirstChar { c -> c.uppercase() }} ${rateText(it)}" }
-        return PageFigure(f.key, f.category, f.name, f.noun, f.count, f.ratePer100k, levelForRatio(r), f.included, f.line, f.ratio, f.refValue, comparisonText(r, ref), parts.joinToString(" · "))
+        return PageFigure(f.key, f.category, f.name, f.noun, f.count, f.ratePer100k, f.level, f.included, f.line, f.ratio, f.refValue, comparisonText(r, ref), parts.joinToString(" · "))
     }
 
     /** A whole-area figure with a rate reads "0.7 per 100,000 people in 2022" (with the count when the source has it). */
     private fun withRateLine(f: PageFigure, period: String): PageFigure {
         val r = f.ratePer100k ?: return f
         val line = "${rateText(r)} per 100,000 people" + (if (period.isNotBlank()) " $period" else "") +
-            (f.count?.let { " · ${if (it == 1) "1 report" else String.format(java.util.Locale.US, "%,d", it) + " reports"}" } ?: "")
+            (f.count?.let { " · ${reportsText(it)}" } ?: "")
         return PageFigure(f.key, f.category, f.name, f.noun, f.count, f.ratePer100k, f.level, f.included, line, f.ratio, f.refValue)
     }
 
@@ -342,19 +313,26 @@ object SafetyPageModels {
         return out
     }
 
-    /** A point or area source's own counts; a category's level comes from its notice (Higher than usual is moderate, High or above is high), none without one. */
+    /** A point or area source's own counts, the kinds that stand out first. They have no level: the source compares them with its own city, not on the common scale. */
     internal fun assessFigures(a: SafetyAssessment): List<PageFigure> {
-        val cats = SafetyCategory.entries.filter { a.counts[it] != null || a.ratesPer100k[it] != null }
-        return cats.map { cat ->
-            val lvl = when (a.notices.firstOrNull { it.category == cat }?.level) {
-                SafetyLevel.HIGHER -> CrimeLabel.MODERATE
-                SafetyLevel.HIGH, SafetyLevel.VERY_HIGH -> CrimeLabel.HIGH
-                else -> null
-            }
+        val ratios = a.notices.associate { it.category to it.ratio }
+        return SafetyCategory.entries.filter { a.counts[it] != null || a.ratesPer100k[it] != null }.map { cat ->
             val general = a.generalTheft && cat == SafetyCategory.THEFT_PERSON
-            PageFigure(cat.key, cat, if (general) "Theft" else cat.headline, if (general) "theft" else kindNoun(cat), a.counts[cat], a.ratesPer100k[cat], lvl, !excluded(cat), ratio = a.notices.firstOrNull { it.category == cat }?.ratio)
-        }.sortedWith(compareByDescending<PageFigure> { rank(it.level) }.thenByDescending { it.count ?: 0 })
+            PageFigure(cat.key, cat, if (general) "Theft" else cat.headline, if (general) "theft" else kindNoun(cat), a.counts[cat], a.ratesPer100k[cat], null, !excluded(cat), ratio = ratios[cat])
+        }.sortedWith(compareByDescending<PageFigure> { it.ratio ?: 0.0 }.thenByDescending { it.count ?: 0 })
     }
+
+    /** The counts line of a kind with a notice also says that it stands out: "214 reports in the past 12 months, more than usual for Toronto". */
+    private fun withUsual(f: PageFigure, a: SafetyAssessment, period: String): PageFigure {
+        val notice = a.notices.firstOrNull { it.category == f.category } ?: return f
+        val count = f.count ?: return f
+        val where = if (a.cityName.isBlank() || a.cityName.startsWith("the ")) "" else " for ${a.cityName}"
+        val much = if (notice.level >= SafetyLevel.HIGH) "much " else ""
+        val line = listOf(reportsText(count), period).filter { it.isNotBlank() }.joinToString(" ") + ", ${much}more than usual$where"
+        return PageFigure(f.key, f.category, f.name, f.noun, f.count, f.ratePer100k, null, f.included, line, f.ratio)
+    }
+
+    private fun reportsText(n: Int): String = if (n == 1) "1 report" else String.format(java.util.Locale.US, "%,d reports", n)
 
     private fun kindNoun(c: SafetyCategory): String = c.noun
 
@@ -364,29 +342,16 @@ object SafetyPageModels {
      */
     private fun kindsFor(level: CrimeLabel, figures: List<PageFigure>, c: CrimeClassification?): String? {
         if (level == CrimeLabel.LOW) {
-            val quiet = figures.filter { it.included && ((it.count ?: 0) > 0 || (it.ratePer100k ?: 0.0) > 0.0) }
-                .all { it.level == CrimeLabel.LOW || (it.level == null && (it.count ?: 0) < FEW_REPORTS) }
+            // A level of Low is on the common scale: a big city can have it with thousands of reports, which are not few.
+            val quiet = figures.filter { it.included }.all { (it.ratio ?: 1.0) < BELOW_AVERAGE || (it.count ?: 0) < FEW_REPORTS && it.ratePer100k == null }
             return if (quiet) "few reports of any kind" else null
         }
-        // "Mostly ..." names only counted rows rated at the headline level: a row the page rates lower is never named.
-        val atLevel = figures.filter { it.included && it.level == level }
-        val keys = atLevel.map { it.key }.toSet()
-        val fromClass = c?.mainKinds?.filter { it.included && it.key in keys }?.take(2)?.map { nounForKey(it.key, it.plural) }.orEmpty()
-        val nouns = fromClass.ifEmpty {
-            atLevel.sortedByDescending { it.count?.toDouble() ?: it.ratePer100k ?: 0.0 }
-                .filter { (it.count ?: 0) > 0 || (it.ratePer100k ?: 0.0) > 0.0 }.take(2).map { it.noun }
-        }
+        // A kind the page rates Low is never named as what makes the area stand out.
+        val raised = figures.filter { it.included && it.level != CrimeLabel.LOW && ((it.count ?: 0) > 0 || (it.ratePer100k ?: 0.0) > 0.0) }
+        val keys = raised.map { it.key }.toSet()
+        val nouns = c?.mainKinds.orEmpty().filter { it.included && it.key in keys }.map { nounForKey(it.key, it.plural) }
+            .ifEmpty { raised.sortedByDescending { it.count?.toDouble() ?: it.ratePer100k ?: 0.0 }.map { it.noun } }.take(2)
         return if (nouns.isEmpty()) null else "mostly " + nouns.joinToString(" and ")
-    }
-
-    /** A page with no level on any row: one counted kind reads "violent crime 3,546 reports in 2025", several read "mostly a and b". */
-    private fun neutralKinds(figures: List<PageFigure>, period: String): String? {
-        val counted = figures.filter { it.included && (it.count ?: 0) > 0 }.sortedByDescending { it.count }
-        if (counted.isEmpty()) return null
-        val f = counted.first()
-        if (counted.all { (it.count ?: 0) < TINY_COUNT }) return "few reports of any kind"
-        if (counted.size == 1) return "${f.name.lowercase()} ${String.format(java.util.Locale.US, "%,d", f.count)} reports" + (if (period.isNotBlank()) " $period" else "")
-        return "mostly " + counted.take(2).joinToString(" and ") { it.noun }
     }
 
     /** Plain-language explanation of how ratings compare to the reference average (shown in the About dialog). */
@@ -394,16 +359,15 @@ object SafetyPageModels {
         if (scope == FigureScope.COUNTRY) {
             val h = row?.homicidePer100k ?: return null
             val median = SafetyClassifier.worldHomicide()
-            val lvl = levelForRatio(h / median)
-            val word = when (lvl) {
-                CrimeLabel.LOW -> "below"
-                CrimeLabel.MODERATE -> "near"
+            val word = when {
+                h < BELOW_AVERAGE * median -> "below"
+                h < 1.7 * median -> "near"
                 else -> "well above"
             }
             return "The homicide rate in $area (${SafetyScorer.ratioText(h)} per 100,000) is $word the global median of ${SafetyScorer.ratioText(median)}."
         }
         if (refName != null) {
-            return "Ratings compare reported rates per resident against $refName. Low is below average, Moderate is around or slightly above average, and High is well above average."
+            return "Every place is rated on one scale from Low to High, the same one the map uses. The line under each rating compares $area with $refName, so a kind of crime can be rated Low and still be above that average."
         }
         return null
     }

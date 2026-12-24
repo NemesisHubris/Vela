@@ -1,7 +1,5 @@
 package app.vela.ui.place
 
-import app.vela.core.safety.RelativeBand
-import app.vela.core.safety.SafetyPageModels
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -16,32 +14,11 @@ class SafetyTapeTest {
 
     private fun contrast(a: Int, b: Int): Double { val x = lum(a); val y = lum(b); return (maxOf(x, y) + 0.05) / (minOf(x, y) + 0.05) }
 
-    @Test fun `a comparison row shows the tape only for much higher`() {
+    @Test fun `only a High row has the tape`() {
         for (level in ShownLevel.entries) {
-            for (band in RelativeBand.entries) {
-                assertEquals("neutral $level $band", band == RelativeBand.MUCH_HIGHER, SafetyTape.shows(level, neutral = true, band = band))
-            }
-            assertFalse("neutral $level with no band", SafetyTape.shows(level, neutral = true, band = null))
+            assertEquals("$level", level == ShownLevel.HIGH, SafetyTape.shows(level, neutral = false))
+            assertFalse("$level on a row with no level", SafetyTape.shows(level, neutral = true))
         }
-    }
-
-    @Test fun `an absolute row shows the tape only for High`() {
-        for (band in RelativeBand.entries + listOf(null)) {
-            assertFalse(SafetyTape.shows(ShownLevel.LOW, neutral = false, band = band))
-            assertFalse(SafetyTape.shows(ShownLevel.MODERATE, neutral = false, band = band))
-            assertTrue(SafetyTape.shows(ShownLevel.HIGH, neutral = false, band = band))
-        }
-    }
-
-    @Test fun `the tape starts at 2_5 times the reference where the words read N times`() {
-        assertEquals(2.5, RelativeBand.HIGHER_BELOW, 0.0)
-        assertEquals(RelativeBand.HIGHER, RelativeBand.of(2.4999))
-        assertEquals(RelativeBand.MUCH_HIGHER, RelativeBand.of(2.5))
-        assertFalse(SafetyTape.shows(ShownLevel.HIGH, neutral = true, band = RelativeBand.of(2.4999)))
-        assertTrue(SafetyTape.shows(ShownLevel.HIGH, neutral = true, band = RelativeBand.of(2.5)))
-        assertTrue(SafetyPageModels.comparisonText(2.4999, "x").startsWith("Twice"))
-        assertTrue(SafetyPageModels.comparisonText(2.5, "x").endsWith("times x"))
-        assertFalse(SafetyTape.shows(ShownLevel.HIGH, neutral = true, band = RelativeBand.of(1.7)))
     }
 
     @Test fun `the title holds 4_5 to 1 on every backdrop of the tape in both themes`() {
@@ -49,18 +26,15 @@ class SafetyTapeTest {
             val backdrops = SafetyTape.worstCaseBackdrops(dark)
             assertTrue(backdrops.isNotEmpty())
             for (bg in backdrops) {
-                assertTrue("much higher title, dark=$dark, bg=${Integer.toHexString(bg)}", contrast(SafetyTape.titleArgb(neutral = true, dark = dark), bg) >= 4.5)
-                assertTrue("high title, dark=$dark, bg=${Integer.toHexString(bg)}", contrast(SafetyTape.titleArgb(neutral = false, dark = dark), bg) >= 4.5)
+                assertTrue("high title, dark=$dark, bg=${Integer.toHexString(bg)}", contrast(SafetyTape.titleArgb(dark = dark), bg) >= 4.5)
             }
         }
     }
 
-    @Test fun `the tape row titles are the plain row colors or a deeper step of them`() {
+    @Test fun `the tape row title is the plain row color or a deeper step of it`() {
         // Dark keeps the plain row's colors; light is darker than the plain row's so it still reads on the yellow band.
-        assertEquals(SafetyUiLogic.bandTintArgb(RelativeBand.MUCH_HIGHER, true), SafetyTape.titleArgb(neutral = true, dark = true))
-        assertEquals(SafetyUiLogic.levelTintArgb(ShownLevel.HIGH, true), SafetyTape.titleArgb(neutral = false, dark = true))
-        assertTrue(lum(SafetyTape.titleArgb(neutral = true, dark = false)) < lum(SafetyUiLogic.bandTintArgb(RelativeBand.MUCH_HIGHER, false)!!))
-        assertTrue(lum(SafetyTape.titleArgb(neutral = false, dark = false)) < lum(SafetyUiLogic.levelTintArgb(ShownLevel.HIGH, false)))
+        assertEquals(SafetyUiLogic.levelTintArgb(ShownLevel.HIGH, true), SafetyTape.titleArgb(dark = true))
+        assertTrue(lum(SafetyTape.titleArgb(dark = false)) < lum(SafetyUiLogic.levelTintArgb(ShownLevel.HIGH, false)))
     }
 
     @Test fun `the band alpha is 18 to 25 percent in light and quieter in dark`() {

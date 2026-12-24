@@ -12,7 +12,6 @@ import app.vela.core.safety.SafetyWorld
 import app.vela.core.safety.SafetyWorldSource
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -55,11 +54,12 @@ class TaiwanSafetyRowTest {
         assertEquals("UNODC homicide statistics", SafetyWorld.sourceNameFor("AE"))
     }
 
-    @Test fun theRowShowsTheFiguresUnderTheNeutralTitle() {
+    @Test fun theRowShowsTheFiguresUnderTheLevelOfThePlace() {
         val v = SafetyUiLogic.view(assess())
         assertNotNull(v)
-        assertNotNull("a row is drawn", v!!.level)
-        assertFalse("no level is claimed", v.leveled)
+        assertEquals(ShownLevel.LOW, v!!.level)
+        assertTrue(v.leveled)
+        assertTrue("a township's own counts have no level", v.figures.all { it.level == null })
         assertEquals("Xinyi District, Taipei City", v.area)
         assertTrue(v.figures.isNotEmpty())
         assertTrue(SafetyUiLogic.secondLine(v).startsWith("Xinyi District, Taipei City"))

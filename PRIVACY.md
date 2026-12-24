@@ -197,6 +197,9 @@ Stored locally and never transmitted:
   the same spot is not looked up twice. They are in the app's cache: Android's Clear cache
   deletes them, and so do Settings > Privacy > "Clear history" and Settings > Offline maps >
   "Clear map cache"
+- Safety notes for places you looked at, for up to 30 days (4 MB at most), so a place is not asked
+  about again after a restart. Each file holds the police figures and the center of the place's
+  275 m grid cell. They are in the app's cache: Android's Clear cache deletes them
 
 Uninstalling the app removes all of it.
 
