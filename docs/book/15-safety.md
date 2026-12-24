@@ -2,12 +2,15 @@
 
 ## What you see
 
-A place where police-recorded crime is clearly above what its city usually sees gets a row on its sheet, in red (high or
-very high) or amber (higher than usual): a headline such as "Pickpocketing is very high here" and a line with the raw count,
-where it was counted and the period. Tapping it, or the neutral "Safety in this area" entry that every covered place has, opens
-the safety page: a summary, one row per category with its level and the ratio, "Not tracked here" for a category the source
-does not publish, the busiest hours when the source records a time of day, the period and the data's name, and a plain
-disclaimer. A route card shows the same warning for its destination. **Settings > Places > Safety notes** turns it all off.
+A place with police-recorded crime figures gets a row on its sheet: Low, Moderate or High crime, then the area and the kinds
+that make up most of it ("Tenderloin, San Francisco · mostly violent crime and robberies"). It is the level the Safety map
+layer shows for the same place. A High row has a yellow barrier tape behind it. Tapping the row opens the safety page: the
+level, one row per kind of crime with its own level and a comparison with the city's or country's average, the busiest hours when
+the source records a time of day, the period and the data's name, and a plain disclaimer. A route card shows the same row for its
+destination. **Settings > Places > Safety notes** turns it all off.
+
+Answers are kept on the phone for 30 days (UK street level 14), also after a restart, in the app's cache folder: 4 MB at most, the
+oldest go first, and Android's Clear cache deletes them.
 
 ## Where the data comes from
 
@@ -83,8 +86,7 @@ disclaimer. A route card shows the same warning for its destination. **Settings 
   Each category needs a minimum count first (15 pickpocketing, 15 vehicle, 8 robbery, 30 violence, 10 bike, 5 weapons), scaled
   down when fewer than 12 months have data. "Expected" is the city's typical circle adjusted for how busy the place is
   (buildings, shops, transit stops from one Overpass reading, waited for 8 s at most).
-- **Tiers and the row.** A coarse tier (city or country) only raises the sheet's row at high or very high, so one country-wide
-  rate does not flag every address in it. Coarse wording names the area, never "here".
+- **Tiers and wording.** City and country wording names the area, never "here".
 - **England and Wales detail.** Each force has its own baseline relative to London's; with no force named there is no answer
   rather than London's rates. A year with no offense of any kind means the API does not serve that area and is no answer.
   Failed months are retried twice; more than two failed months is no answer. A force that sent nothing for a month still leaves a few
@@ -181,8 +183,8 @@ at zoom 12. It now draws the city, county or state the view center is in, tinted
 is shown: "Davis: Low · city data, 2025". The figures come from the FBI's "Offenses Known to Law Enforcement" tables for
 2025, bundled as `us_agencies.tsv` (8,687 city agencies, 2,540 county sheriffs, 50 state rows; 300 KB gzipped). The figure is tinted over a circle at once and over the
 city's or county's own boundary when Nominatim has it (`UsOutlineSource`, asked once per place). A point resolves to the city whose circle holds it, else the county's sheriff, else the
-state. The label is the one the place sheet shows for the same place, because both read the same row through the same
-classifier. Chips: Violence and Theft work (theft is larceny-theft); Car break-ins stays off, because the table has motor
+state. The label is the one the place sheet shows for the same place, because both take a bundled city row first, then the agency row, through
+the same classifier. Chips: Violence and Theft work (theft is larceny-theft); Car break-ins stays off, because the table has motor
 vehicle theft and no theft-from-vehicle count. Limits: a county sheriff's figure covers the unincorporated area and the cities
 that contract with it, and its resident count is an estimate; a state figure is the sum of its city agencies; Florida and
 North Dakota use 2024 where the 2025 tables are thin; 283 of the 8,970 city agencies did not match a Census place by name and
@@ -202,25 +204,24 @@ area's own figures (`SafetyAssessment.wholeScope`, set by `SafetyArea.apply`).
 - Point and neighborhood: per-category counts and the period, as before.
 - City, region and borough: per-category rate per 100,000 (and the count where the source has it), headed "City: Paris" or
   "Region: Ile-de-France", with the year, a caption "These figures cover the whole city of X, not this spot", and one sentence
-  saying the level compares the area's rates with the national rates for the same crimes. A table that names its own level in its tier label ("district level", "county level", "state level", "council area level", "territorial authority level") is headed and captioned with that noun, "District: Lilongwe" and "the whole district of Lilongwe", never "City".
+  saying that the level is on the scale the map uses and naming the average each row is compared with. A table that names its own level in its tier label ("district level", "county level", "state level", "council area level", "territorial authority level") is headed and captioned with that noun, "District: Lilongwe" and "the whole district of Lilongwe", never "City".
 - Country: the homicide rate per 100,000 with its year (the level's own basis), then the offence rates the table carries, shown
   outside the level because they are not comparable across countries; one sentence says how the level was derived ("The homicide rate in X, 0.7 per 100,000, is below the world median of 5.9, so the level reads Low"). Never an empty page.
-- One level: the headline is the classification's label. A category is elevated when its own level is above the headline and it
-  has at least 5 reports; a low row names it ("vehicle crime elevated") instead of "few reports of any kind", and the page's
-  parking note shows only when vehicle crime is in that list.
+- One level: the headline is the classification's label, and a row under it shows the level the map's chip shows for that kind. The
+  page's parking note shows when vehicle crime is High, or in a circle when it is at least 3 times what the city usually sees.
 - Source and period belong to the figures shown: `sourceName` and `sourcePeriod` (UNODC homicide statistics for a country row
   with no offence counts; "UNODC and Eurostat" only for a country Eurostat covers; "UNODC and national police statistics"
   otherwise; a city row's or table's own agency name). The period phrase is "in 2024" for a year, "from Nov 2025 to Oct 2026" for
   a month range, and "in the past 12 months" only when the source gives no label on a point or neighborhood tier.
 - Names: `AdminNames.display` maps World Bank style names ("Egypt, Arab Rep." to "Egypt") and police beat codes ("Beat 6B" to
   "<city> police beat 6B").
-- Comparison lines (`SafetyPageModels.comparisonText`): a city, region or neighborhood row's second line compares its rate with the reference the level already uses ("About the US average", "Half the US average", "3 times the US average"; the city average for a neighborhood, the world median for a country's homicide rate). Ratio bands: under 0.15 far below, to 0.29 a quarter, 0.42 a third, 0.6 half, 0.85 below, 1.2 about, 1.7 above, 2.5 twice, then N times. A kind with no reference keeps its count line. A point (300 m circle) figure never shows a comparison: a whole city's average is another area basis and its reference arrives late, so a circle shows counts only. Tapping a row opens its exact numbers ("1,789 per 100,000 in 2025 · 1,202 reports · US average 1,147"), one row at a time; the footnote reads "<Area> · <period> · tap a row for the numbers". Rates are never capped ("over 50" is gone).
-- Headline rule: when the figures come from the assessment (a circle), the headline is never below the highest included category level the page lists. A low row says "few reports of any kind" only when the page lists few (a counted figure with no level and 20 or more reports removes the phrase).
+- Comparison lines (`SafetyPageModels.comparisonText`): a city, region or neighborhood row's second line compares its rate with the reference the level already uses ("About the US average", "Half the US average", "3 times the US average"; the city average for a neighborhood, the world median for a country's homicide rate). Ratio bands: under 0.15 far below, to 0.29 a quarter, 0.42 a third, 0.6 half, 0.85 below, 1.2 about, 1.7 above, 2.5 twice, then N times. A kind with no reference keeps its count line. A point (300 m circle) figure never shows a comparison: a whole city's average is another area basis and its reference arrives late, so a circle shows counts, and says "more than usual for Toronto" for a kind that stands out. Tapping a row opens its exact numbers ("1,789 per 100,000 in 2025 · 1,202 reports · US average 1,147"), one row at a time; the footnote reads "<Area> · <period> · tap a row for the numbers". Rates are never capped ("over 50" is gone).
+- Low places: a low row says "few reports of any kind" only when every counted kind is below its reference or, with no reference, has under 20 reports. Copenhagen is Low on the common scale with 4,329 vehicle crimes, so it says what the figure covers instead.
 - Source names (`SourceNames.display`): a raw dataset or layer id (an underscore token, a parenthesized id) never reaches the screen; "crim_gen_reg" reads "regional crime statistics". A test scans every bundled source's name.
-- Level rule: a row with a comparison shows the level of its own ratio (`levelForRatio`: under 0.85 Low, 0.85 up to 1.7 Moderate, 1.7 and above High); a row with no reference keeps the classifier's level. The headline is the highest level among the rows counted in the level, never lower; rows under "Not counted in the level" do not raise it. A page with no level on any counted row has no headline level: the sheet row reads "Crime reports" in neutral ink and its second line names the kinds ("Zurich · violent crime 3,546 reports in 2025").
+- The level and the comparison are two statements. The level is on the scale every place shares, so it can be read against another city; the comparison says how the area differs from its own city or country, so "Low" can stand beside "Twice the Danish national average". The About text says so. A kind that is not counted has no level.
 - A circle's page is headed "Around this spot" with the city as a smaller second line. A park or a neighborhood sheet asks the city's neighborhood table first (`SafetyArea.prefersHood`, `SafetyRepository.assess(..., preferHood = true)`); a park outside every table unit falls back to the point source.
-- Footnote and names: a page whose rows carry comparisons says "Levels compare each rate with <reference>: below 0.85 times is Low, up to 1.7 times is Moderate, above that is High."; a country page keeps its world-median sentence. A parenthesized internal note such as "(personal use)" is stripped from a source name. A point source that runs to the start of a month labels its span with the last full month ("Jul 2026 to Nov 2026").
-- Absolute headline (a district never reads "High crime" only because it is high for its own area): the headline word is the classifier's absolute level (country factor included), except on a country page whose one row is that level. When a district's rows read higher than that level, the sheet title is a neutral comparison, the highest row's own sentence ("Twice the US average", or "Higher than most of <city>" for a circle), with no level word and never the red of "High crime": its shield and words take one of four looks by the ratio, cut where the wording changes (`RelativeBand`: under 0.85 green, 0.85 to under 1.2 the plain gray, 1.2 to under 2.5 amber, 2.5 and up a deeper orange of at least 4.5 to 1 on the card), so a row reads higher or lower at a glance (a unit inside a city, such as a neighborhood, suburb, barrio or block, whose top ratio is 10 or more shows counts only and the neutral look, `UNIT_RATIO_CAP`: its reports over few residents are a daytime-population artifact, and the page says so); the page rows keep their comparison words. A ratio built on fewer events than the kind's notice minimum (`SafetyCategory.minCount`, 15 for a kind without one) is not a level: the row shows its count, and a page whose rows are all counts-only reads "Crime reports" with "few reports of any kind" when every count is under 15. The code has no visitor-adjusted population (only the US jobs table behind a neighborhood's daytime basis), so a business district's per-resident rate is read only against its absolute level.
+- Names: a country page keeps its world-median sentence. A parenthesized internal note such as "(personal use)" is stripped from a source name. A point source that runs to the start of a month labels its span with the last full month ("Jul 2026 to Nov 2026").
+- Where a comparison would mislead it is left out and the page says that few people live there: a unit inside a city (neighborhood, suburb, barrio, block) whose top ratio is 10 or more (`UNIT_RATIO_CAP`; 19 of 4,551 neighborhoods), and a whole district of under 150,000 residents at 2.5 times a national average or more (`MIN_RATIO_RESIDENTS`). Reports by office workers and visitors over few residents are not a rate. The level stays, because the map shades the area with it. A kind with fewer reports than its notice minimum (`SafetyCategory.minCount`, 15 for a kind without one) shows its count and no level or comparison.
 - England and Wales: a London-area point answers from the street-level source (12 of 12 months, newest published month 2026-09
   when checked 2026-12-01; the next month returns an empty list). The 2021 country page seen on a build was the page reading the
   country classification's year and empty category list instead of the point counts.

@@ -113,4 +113,13 @@ class SafetyAreaScopeTest {
         assertEquals(SafetyTier.CITY, city.tier)
         assertNotEquals(SafetyClassifier.at(nyc, "US")!!.areaName, city.areaName)
     }
+
+    @Test fun `a city sheet, the zoomed-out map and the close view give a city one level`() {
+        for (row in SafetyWorld.cities.filter { !it.borough }) {
+            val center = LatLng(row.lat, row.lng)
+            val map = SafetyClassifier.city(row, SafetyWorld.peers[row.iso2]) ?: continue
+            assertEquals(row.name, map.label, SafetyArea.cityLevel(center, row.name, row.iso2)!!.label)
+            SafetyUsLocal.at(center)?.let { assertEquals("${row.name} close view", map.label, it.label) }
+        }
+    }
 }

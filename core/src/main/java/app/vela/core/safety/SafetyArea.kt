@@ -81,18 +81,25 @@ object SafetyArea {
             val b = e.box
             if (p.lat < b[0] || p.lat > b[2] || p.lng < b[1] || p.lng > b[3]) continue
             val hc = SafetyHoods.city(e.id) ?: continue
-            if (AdminNames.sameName(hc.name, name)) return SafetyClassifier.unit(hc, whole(hc))?.let { asCity(it) }
+            if (AdminNames.sameName(hc.name, name)) return SafetyClassifier.unit(hc, whole(hc))?.let { asCity(hc, it) }
             if (wholeTableOnly) continue
             hc.units.firstOrNull { AdminNames.sameName(it.name, name) }?.let { u -> SafetyClassifier.unit(hc, u)?.let { return it } }
         }
         return null
     }
 
-    /** A table summed into one unit is a city value, not a neighborhood's. */
-    private fun asCity(c: CrimeClassification) = CrimeClassification(
-        c.areaName, c.cityName, SafetyTier.CITY, c.monthsLabel, c.label, c.categories, c.mainKinds, c.kindsLine, c.standout,
-        c.denominator, c.index, c.ratioToNational, c.ratioToWorld, c.sourceName,
-    )
+    /**
+     * A table summed into one unit is a city value, not a neighborhood's. Its level is the city's own, without the neighborhood factor (a city is
+     * not compared with itself), so it is the level the zoomed-out map gives the city.
+     */
+    private fun asCity(hc: HoodCity, c: CrimeClassification): CrimeClassification? {
+        val cityFactor = SafetyClassifier.hoodCityFactor(hc)
+        val index = (SafetyClassifier.countryFactor(hc.iso2) ?: return null) * cityFactor
+        return CrimeClassification(
+            c.areaName, c.cityName, SafetyTier.CITY, c.monthsLabel, SafetyClassifier.labelFor(index), c.categories, c.mainKinds, c.kindsLine, c.standout,
+            c.denominator, index, cityFactor, index, c.sourceName,
+        )
+    }
 
     /** Every unit of the table as one: counts, residents, land and jobs summed, so its rates are the city's own. */
     private fun whole(hc: HoodCity): HoodUnit {

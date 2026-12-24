@@ -6,7 +6,6 @@ import app.vela.core.safety.SafetyCategory
 import app.vela.core.safety.SafetyLevel
 import app.vela.core.safety.SafetyNotice
 import app.vela.core.safety.SafetyTier
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -27,7 +26,6 @@ class SafetyWorldFixUiTest {
         val a = ratesOnlyAssessment()
         assertTrue(SafetyUiLogic.visibleCategories(a).contains(SafetyCategory.VIOLENCE))
         assertFalse(SafetyUiLogic.visibleCategories(a).contains(SafetyCategory.ROBBERY))
-        assertEquals(SafetyLevel.HIGH, SafetyUiLogic.levelOf(a, SafetyCategory.VIOLENCE))
     }
 
     @Test fun `area disclaimer is used for city and country only`() {

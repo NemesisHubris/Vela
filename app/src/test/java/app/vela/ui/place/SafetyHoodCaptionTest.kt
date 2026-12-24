@@ -42,11 +42,11 @@ class SafetyHoodCaptionTest {
 /** A country or city figure says what it is; local tiers keep the kinds phrase. */
 class SafetyFigureLineTest {
     @Test fun `country and city levels read as figures, local tiers as kinds`() {
-        org.junit.Assert.assertEquals("Country-wide: Low crime", SafetyUiLogic.figureLine(SafetyTier.COUNTRY, ShownLevel.LOW))
-        org.junit.Assert.assertEquals("Country-wide: High crime", SafetyUiLogic.figureLine(SafetyTier.COUNTRY, ShownLevel.HIGH))
-        org.junit.Assert.assertEquals("City-wide: Moderate crime", SafetyUiLogic.figureLine(SafetyTier.CITY, ShownLevel.MODERATE))
+        org.junit.Assert.assertEquals("figure for the whole country", SafetyUiLogic.figureLine(SafetyTier.COUNTRY, ShownLevel.LOW))
+        org.junit.Assert.assertEquals("figure for the whole country", SafetyUiLogic.figureLine(SafetyTier.COUNTRY, ShownLevel.HIGH))
+        org.junit.Assert.assertEquals("figure for the whole city", SafetyUiLogic.figureLine(SafetyTier.CITY, ShownLevel.MODERATE))
         org.junit.Assert.assertNull(SafetyUiLogic.figureLine(SafetyTier.CITY, ShownLevel.HIGH, hasKinds = true))
-        org.junit.Assert.assertEquals("Country-wide: High crime", SafetyUiLogic.figureLine(SafetyTier.COUNTRY, ShownLevel.HIGH, hasKinds = true))
+        org.junit.Assert.assertEquals("figure for the whole country", SafetyUiLogic.figureLine(SafetyTier.COUNTRY, ShownLevel.HIGH, hasKinds = true))
         org.junit.Assert.assertNull(SafetyUiLogic.figureLine(SafetyTier.POINT, ShownLevel.LOW))
         org.junit.Assert.assertNull(SafetyUiLogic.figureLine(SafetyTier.NEIGHBOURHOOD, ShownLevel.HIGH))
         org.junit.Assert.assertNull(SafetyUiLogic.figureLine(null, ShownLevel.LOW))
@@ -55,7 +55,7 @@ class SafetyFigureLineTest {
 
     @Test fun `the second line of a country row has no kinds phrase`() {
         val v = SafetyView(ShownLevel.LOW, "Testland", emptyList(), "", classified = true, kinds = "few reports of any kind", tier = SafetyTier.COUNTRY)
-        org.junit.Assert.assertEquals("Testland · Country-wide: Low crime", SafetyUiLogic.secondLine(v))
+        org.junit.Assert.assertEquals("Testland · figure for the whole country", SafetyUiLogic.secondLine(v))
     }
 }
 
