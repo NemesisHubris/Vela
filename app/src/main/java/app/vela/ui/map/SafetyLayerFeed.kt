@@ -5,6 +5,7 @@ import app.vela.core.model.LatLng
 import app.vela.core.safety.AdminNames
 import app.vela.core.safety.HoodShape
 import app.vela.core.safety.OverviewTier
+import app.vela.core.safety.ReportSquares
 import app.vela.core.safety.SafetyCategory
 import app.vela.core.safety.SafetyClassifier
 import app.vela.core.safety.SafetyHoods
@@ -31,6 +32,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** Report counts that came with the app. [current] is true when a request could add nothing to them. */
+class BakedReports(val reports: SafetyReports?, val current: Boolean)
+
 /** Where [SafetyFeed] gets its figures. Only [boundary] and [reports] may use the network. */
 interface SafetyFigures {
     fun overview(view: LayerView): SafetyOverviewShown
@@ -46,6 +50,9 @@ interface SafetyFigures {
 
     /** True when somebody publishes single reports at the center of the view. */
     fun hasReports(view: LayerView): Boolean
+
+    /** The reports of [box] that are already on the phone. */
+    suspend fun baked(box: List<Double>): BakedReports
     suspend fun reports(box: List<Double>): SafetyResult<SafetyReports>
 
     /** The next [reports] for [box] asks again although the last one failed a moment ago. */
@@ -85,6 +92,9 @@ class SafetyFeed(
     /** The box of the view on screen while it wants street reports. */
     private var wanted: List<Double>? = null
     private var shownView: LayerView? = null
+
+    /** What the phone already has for the view on screen: drawn while its street reports load, and when they do not. */
+    private var onPhone: SafetyReports? = null
     private var boundaryJob: Job? = null
 
     init {
@@ -112,17 +122,19 @@ class SafetyFeed(
     private fun hide() {
         stopRequest()
         wanted = null
+        onPhone = null
         shownView = null
         shown.value = SafetyMapState()
     }
 
-    private fun show(view: LayerView) {
+    private suspend fun show(view: LayerView) {
         // The figures of another place go at once: its name must not stand over this one while the new figures are looked up.
         if (shownView?.let { SafetyLayerLogic.boxesMeet(boxOf(it), boxOf(view)) } == false) shown.value = SafetyMapState()
         shownView = view
         if (view.zoom < SafetyLayerLogic.MIN_ZOOM) {
             stopRequest()
             wanted = null
+            onPhone = null
             val areas = if (view.zoom >= SafetyLayerLogic.AREA_ZOOM) figures.areas(view) else emptyList()
             shown.value = SafetyMapState(answered = true, overview = figures.overview(view), areas = areas)
         } else {
@@ -131,7 +143,7 @@ class SafetyFeed(
         note(shown.value)
     }
 
-    private fun showClose(view: LayerView) {
+    private suspend fun showClose(view: LayerView) {
         val areas = figures.areas(view)
         val outlined = areas.any { it.holds(view.centerLat, view.centerLng) }
         val figure = if (outlined) null else figures.figure(view)
@@ -142,13 +154,16 @@ class SafetyFeed(
         )
         val box = boxOf(view)
         val useful = (!outlined || view.zoom >= SafetyLayerLogic.REPORTS_ZOOM) && figures.hasReports(view)
-        wanted = box.takeIf { useful && view.held == null }
+        val baked = if (useful) figures.baked(box) else null
+        onPhone = baked?.reports
+        wanted = box.takeIf { useful && baked?.current != true && view.held == null }
         when {
             wanted != null -> askReports(box)
             else -> {
                 stopRequest()
-                val old = keptFor(box).takeIf { useful }
-                if (old != null) publish(old) else shown.update { it.copy(reports = null, reportState = view.held.takeIf { useful } ?: ReportState.NONE) }
+                val old = keptFor(box).takeIf { useful && baked?.current != true }
+                val state = if (onPhone != null) ReportState.SHOWN else view.held.takeIf { useful } ?: ReportState.NONE
+                if (old != null) publish(old) else shown.update { it.copy(reports = onPhone, reportState = state) }
             }
         }
         if (view.held == null) askBoundary()
@@ -168,7 +183,7 @@ class SafetyFeed(
         val out = request
         // Panning inside one box neither starts its load over nor cuts the wait after a failure short.
         if (out != null && out.box == box) return
-        shown.update { s -> s.copy(reports = s.reports?.takeIf { reachesInto(it, box) }, reportState = ReportState.LOADING) }
+        shown.update { s -> s.copy(reports = s.reports?.takeIf { reachesInto(it, box) } ?: onPhone, reportState = ReportState.LOADING) }
         val since = out?.sentAt
         // A request for a view that touches this one is left to land, or a map that keeps moving would never get an answer.
         if (out != null && since != null && now() - since < ViewFetch.WIRE_DEADLINE_MS && SafetyLayerLogic.boxesMeet(out.box, box)) return
@@ -204,9 +219,9 @@ class SafetyFeed(
     }
 
     private fun publish(k: Kept) {
-        val r = k.reports
+        val r = k.reports ?: onPhone
         shown.update {
-            it.copy(reports = r, reportState = if (r == null || (r.points.isEmpty() && !r.partial)) ReportState.EMPTY else ReportState.SHOWN)
+            it.copy(reports = r, reportState = if (r == null || (r.squares.isEmpty() && !r.partial)) ReportState.EMPTY else ReportState.SHOWN)
         }
     }
 
@@ -226,7 +241,7 @@ class SafetyFeed(
 
     private fun note(s: SafetyMapState, text: String = "layer ${if (s.overview != null) "overview" else "close view"}") {
         val ov = s.overview?.let { " tier=${it.tier.name.lowercase()} items=${it.items.size} backdrop=${it.backdrop.size}" }.orEmpty()
-        val points = s.reports?.let { " points=${it.points.size} partial=${it.partial}" }.orEmpty()
+        val points = s.reports?.let { " ${if (it.baked != null) "baked" else "squares"}=${it.squares.size} partial=${it.partial}" }.orEmpty()
         runCatching { android.util.Log.i("VelaSafety", "$text$ov areas=${s.areas.size} figure=${s.figure?.scope?.name?.lowercase()} reports=${s.reportState.name.lowercase()}$points") }
     }
 
@@ -331,6 +346,19 @@ private object AppSafetyFigures : SafetyFigures {
 
     override fun hasReports(view: LayerView) = SafetyNotes.repository.listsReportsAt(LatLng(view.centerLat, view.centerLng))
 
+    private var squares: Pair<List<Double>, BakedReports>? = null
+
+    override suspend fun baked(box: List<Double>): BakedReports {
+        squares?.takeIf { it.first == box }?.let { return it.second }
+        val (south, west, north, east) = box
+        val view = attempt { SafetyNotes.repository.baked(south, west, north, east) } ?: return BakedReports(null, false)
+        // The legend credits the source with the most squares in view first.
+        val sources = view.squares.groupingBy { it.source }.eachCount().entries.sortedByDescending { it.value }.map { it.key }
+        val credit = sources.firstOrNull()?.let { main -> BakedCredit(main.periodLabel, sources.map { it.name.substringBefore(",") }.distinct().joinToString(" / ")) }
+        val reports = credit?.let { SafetyReports(view.squares.map { square -> square.forMap() }, 0, partial = false, baked = it) }
+        return BakedReports(reports, view.current).also { squares = box to it }
+    }
+
     override suspend fun reports(box: List<Double>): SafetyResult<SafetyReports> {
         val (south, west, north, east) = box
         return when (val answer = attempt { SafetyNotes.repository.layerData(south, west, north, east) }) {
@@ -340,8 +368,7 @@ private object AppSafetyFigures : SafetyFigures {
                 is SafetyRepository.LayerData.Area -> SafetyResult.Empty
                 is SafetyRepository.LayerData.Points -> SafetyResult.Data(
                     SafetyReports(
-                        data.records.map { SafetyPoint(it.lat, it.lng, it.category, SafetyLayerLogic.weight(it.epochDay, data.windowEndDay)) },
-                        data.fromDay, data.partial,
+                        ReportSquares.of(data.records), data.fromDay, data.partial,
                     ),
                 )
             }

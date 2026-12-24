@@ -2,7 +2,6 @@ package app.vela.ui.map
 
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -32,10 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -43,6 +39,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.vela.R
 import app.vela.core.safety.CrimeLabel
+import app.vela.core.safety.ReportStep
 import app.vela.ui.dpadHighlight
 import app.vela.ui.icons.SymOutlined
 import app.vela.ui.theme.isAppInDarkTheme
@@ -124,23 +121,24 @@ private fun SafetyLegend(state: SafetyMapState, chip: SafetyChip, dark: Boolean)
         color = chrome(dark),
         contentColor = MaterialTheme.colorScheme.onSurface,
         shadowElevation = if (dark) 0.dp else 2.dp,
-        modifier = Modifier.padding(top = 6.dp).widthIn(max = 340.dp),
+        modifier = Modifier.padding(top = 6.dp).widthIn(max = 318.dp),
     ) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp).animateContentSize(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            LevelLines(state, chip)
+            LevelLines(state, chip, app.vela.ui.theme.isMapDark())
             ReportLine(state)
         }
     }
 }
 
+/** Two lines: the colors on the map, then what they are compared with and the period. */
 @Composable
-private fun LevelLines(state: SafetyMapState, chip: SafetyChip) {
+private fun LevelLines(state: SafetyMapState, chip: SafetyChip, darkMap: Boolean) {
     val figure = state.figure
-    val caption = SafetyLayerLogic.caption(state)
+    val caption = SafetyLayerLogic.caption(state, chip)
     if (caption == SafetyLayerLogic.Caption.FIGURE && figure != null) {
         val level = SafetyLayerLogic.labelUnder(figure.label, figure.byCategory, chip) ?: figure.label
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Swatch(level)
+            Swatch(SafetyLayerLogic.fill(level, darkMap))
             Text(
                 stringResource(R.string.safety_figure_title, figure.name, stringResource(word(level))),
                 style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -155,27 +153,24 @@ private fun LevelLines(state: SafetyMapState, chip: SafetyChip) {
         Dim(stringResource(scope, figure.period))
         return
     }
-    val entries = SafetyLayerLogic.legendEntries(state)
+    val entries = SafetyLayerLogic.legendEntries(state, chip)
     if (entries.isNotEmpty()) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             entries.forEach { entry ->
+                val (hex, text) = key(entry, darkMap)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    val level = when (entry) {
-                        SafetyLayerLogic.LegendEntry.LOW -> CrimeLabel.LOW
-                        SafetyLayerLogic.LegendEntry.MODERATE -> CrimeLabel.MODERATE
-                        SafetyLayerLogic.LegendEntry.HIGH -> CrimeLabel.HIGH
-                        SafetyLayerLogic.LegendEntry.FALLBACK -> null
-                    }
-                    if (level == null) DashedSwatch(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)) else Swatch(level)
-                    Text(stringResource(level?.let(::word) ?: R.string.safety_ov_backdrop), style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                    Swatch(hex)
+                    Text(stringResource(text), style = MaterialTheme.typography.labelMedium, maxLines = 1)
                 }
             }
+            if (caption == SafetyLayerLogic.Caption.STREETS && state.reports?.partial == true) Dim(stringResource(R.string.safety_reports_partial))
         }
     }
     val period = remember(state.areas) { state.areas.mapTo(HashSet()) { it.period }.singleOrNull()?.takeIf { it.isNotBlank() } }
     Dim(
         when (caption) {
             SafetyLayerLogic.Caption.LOADING -> stringResource(R.string.safety_map_loading)
+            SafetyLayerLogic.Caption.STREETS -> streetsLine(state.reports)
             SafetyLayerLogic.Caption.COUNTRIES -> stringResource(R.string.safety_map_countries)
             SafetyLayerLogic.Caption.CITIES -> stringResource(R.string.safety_map_cities)
             SafetyLayerLogic.Caption.NO_DATA -> stringResource(R.string.safety_map_none)
@@ -184,31 +179,42 @@ private fun LevelLines(state: SafetyMapState, chip: SafetyChip) {
     )
 }
 
+/** What a square of street reports is compared with, and over which months. */
+@Composable
+private fun streetsLine(reports: SafetyReports?): String {
+    val baked = reports?.baked
+    return when {
+        baked != null -> stringResource(R.string.safety_reports_against, baked.source, baked.period)
+        reports?.partial == true -> stringResource(R.string.safety_reports_since, shortDate(reports.fromDay))
+        else -> stringResource(R.string.safety_reports_year)
+    }
+}
+
+/** The color and the word of a legend entry. */
+private fun key(entry: SafetyLayerLogic.LegendEntry, dark: Boolean): Pair<String, Int> = when (entry) {
+    SafetyLayerLogic.LegendEntry.LOW -> SafetyLayerLogic.fill(CrimeLabel.LOW, dark) to word(CrimeLabel.LOW)
+    SafetyLayerLogic.LegendEntry.MODERATE -> SafetyLayerLogic.fill(CrimeLabel.MODERATE, dark) to word(CrimeLabel.MODERATE)
+    SafetyLayerLogic.LegendEntry.HIGH -> SafetyLayerLogic.fill(CrimeLabel.HIGH, dark) to word(CrimeLabel.HIGH)
+    SafetyLayerLogic.LegendEntry.FEWER -> SafetyLayerLogic.fill(ReportStep.FEWER, dark) to R.string.safety_reports_fewer
+    SafetyLayerLogic.LegendEntry.TYPICAL -> SafetyLayerLogic.fill(ReportStep.TYPICAL, dark) to R.string.safety_reports_typical
+    SafetyLayerLogic.LegendEntry.MORE -> SafetyLayerLogic.fill(ReportStep.MORE, dark) to R.string.safety_reports_more
+    SafetyLayerLogic.LegendEntry.NO_DATA -> SafetyPalette.NO_DATA to R.string.safety_map_gap
+    SafetyLayerLogic.LegendEntry.ZOOM_IN -> SafetyPalette.NO_DATA to R.string.safety_map_zoom_in
+}
+
 @Composable
 private fun ReportLine(state: SafetyMapState) {
-    val reports = state.reports
+    val saved = state.reports?.baked != null
     when (state.reportState) {
-        ReportState.NONE -> Unit
+        ReportState.NONE, ReportState.SHOWN -> Unit
         ReportState.LOADING -> Row(verticalAlignment = Alignment.CenterVertically) {
             CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 1.5.dp, color = dimInk())
             Spacer(Modifier.width(8.dp))
-            Dim(stringResource(R.string.safety_reports_loading))
-        }
-        ReportState.SHOWN -> {
-            Dim(
-                if (reports?.partial == true) stringResource(R.string.safety_reports_partial, shortDate(reports.fromDay))
-                else stringResource(R.string.safety_reports_year),
-            )
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.safety_reports_fewer), style = MaterialTheme.typography.labelSmall)
-                val ramp = remember { Brush.horizontalGradient(listOf(SafetyPalette.LOW, SafetyPalette.MODERATE, SafetyPalette.HIGH).map(::color)) }
-                Box(Modifier.size(width = 72.dp, height = 6.dp).background(ramp, CircleShape))
-                Text(stringResource(R.string.safety_reports_more), style = MaterialTheme.typography.labelSmall)
-            }
+            Dim(stringResource(if (saved) R.string.safety_reports_loading_newer else R.string.safety_reports_loading))
         }
         ReportState.EMPTY -> Dim(stringResource(R.string.safety_reports_none))
         ReportState.FAILED -> Row(verticalAlignment = Alignment.CenterVertically) {
-            Dim(stringResource(R.string.safety_reports_failed))
+            Dim(stringResource(if (saved) R.string.safety_reports_failed_newer else R.string.safety_reports_failed))
             Text(
                 stringResource(R.string.safety_reports_retry),
                 style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
@@ -237,20 +243,9 @@ private fun word(level: CrimeLabel): Int = when (level) {
     else -> R.string.safety_ov_low
 }
 
-private fun color(hex: String) = Color(android.graphics.Color.parseColor(hex))
-
 @Composable
-private fun Swatch(level: CrimeLabel) {
-    Box(Modifier.size(10.dp).background(color(SafetyLayerLogic.fill(level)), CircleShape).border(0.75.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f), CircleShape))
-    Spacer(Modifier.width(6.dp))
-}
-
-/** The legend's "Country data" swatch: a faint disc with a dashed border, the way the map draws land that has only country figures. */
-@Composable
-private fun DashedSwatch(ink: Color) {
-    Canvas(Modifier.size(10.dp)) {
-        drawCircle(ink.copy(alpha = 0.18f))
-        drawCircle(ink, style = Stroke(width = 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(5f, 4f))))
-    }
+private fun Swatch(hex: String) {
+    val edge = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f)
+    Box(Modifier.size(10.dp).background(Color(android.graphics.Color.parseColor(hex)), CircleShape).border(0.75.dp, edge, CircleShape))
     Spacer(Modifier.width(6.dp))
 }

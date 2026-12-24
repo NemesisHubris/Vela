@@ -3,6 +3,8 @@ package app.vela.ui.map
 import app.vela.core.safety.CrimeLabel
 import app.vela.core.safety.HoodShape
 import app.vela.core.safety.OverviewTier
+import app.vela.core.model.LatLngBounds
+import app.vela.core.safety.ReportSquare
 import app.vela.core.safety.SafetyCategory
 import app.vela.core.safety.SafetyResult
 import kotlinx.coroutines.CompletableDeferred
@@ -36,12 +38,16 @@ class SafetyLayerFeedTest {
         override fun figure(view: LayerView) = AreaFigure("City at ${view.south}", CrimeLabel.LOW, FigureScope.CITY, "2025", emptyMap())
         override suspend fun boundary(figure: AreaFigure): AreaFigure? = null
         override fun hasReports(view: LayerView) = true
+        var onPhone = BakedReports(null, false)
+        override suspend fun baked(box: List<Double>) = onPhone
         override suspend fun reports(box: List<Double>): SafetyResult<SafetyReports> { asked += box; return answer(box).await() }
         override fun retry(box: List<Double>) { retries++; answers.remove(box) }
     }
 
+    private val square = ReportSquare(LatLngBounds(38.58, -121.49, 38.585, -121.485), mapOf(SafetyCategory.VIOLENCE to 30), mapOf(SafetyCategory.VIOLENCE to 10.0))
+
     private fun reports(count: Int) =
-        SafetyResult.Data(SafetyReports(List(count) { SafetyPoint(38.58, -121.49, SafetyCategory.VIOLENCE, 1.0) }, 20_000, false))
+        SafetyResult.Data(SafetyReports(List(count) { square }, 20_000, false))
 
     private fun test(retryAfterMs: List<Long> = listOf(1, 1), clock: () -> Long = { 0 }, body: suspend (SafetyFeed, Fake) -> Unit) = runBlocking {
         val job = Job()
@@ -62,7 +68,7 @@ class SafetyLayerFeedTest {
         assertNotNull(first.figure)
         assertNull(first.reports)
         fake.answer(boxOf(sacramento)).complete(reports(3))
-        assertEquals(3, feed.until(ReportState.SHOWN).reports!!.points.size)
+        assertEquals(3, feed.until(ReportState.SHOWN).reports!!.squares.size)
     }
 
     @Test fun `a load that fails is tried again by itself, then waits for the user`() = test { feed, fake ->
@@ -90,7 +96,7 @@ class SafetyLayerFeedTest {
         fake.answer(boxOf(sacramento)).complete(reports(2)); settle()
         assertEquals(listOf(boxOf(sacramento), boxOf(nearby)), fake.asked)
         fake.answer(boxOf(nearby)).complete(reports(5))
-        assertEquals(5, feed.until(ReportState.SHOWN).reports!!.points.size)
+        assertEquals(5, feed.until(ReportState.SHOWN).reports!!.squares.size)
     }
 
     @Test fun `another city drops the old request, reports and figure at once`() = test { feed, fake ->
@@ -110,9 +116,9 @@ class SafetyLayerFeedTest {
         test(clock = { now }) { feed, fake ->
             fake.answer(boxOf(sacramento)).complete(reports(2))
             fake.answer(boxOf(london)).complete(reports(4))
-            feed.onView(sacramento); feed.state.first { it.reports?.points?.size == 2 }
-            feed.onView(london); feed.state.first { it.reports?.points?.size == 4 }
-            feed.onView(sacramento); feed.state.first { it.reports?.points?.size == 2 }
+            feed.onView(sacramento); feed.state.first { it.reports?.squares?.size == 2 }
+            feed.onView(london); feed.state.first { it.reports?.squares?.size == 4 }
+            feed.onView(sacramento); feed.state.first { it.reports?.squares?.size == 2 }
             assertEquals(2, fake.asked.size)
             now = SafetyFeed.KEEP_MS + 1
             feed.onView(london); settle()
@@ -126,6 +132,29 @@ class SafetyLayerFeedTest {
             assertNotNull(feed.until(held).figure)
         }
         assertTrue(fake.asked.isEmpty())
+    }
+
+    private val baked = SafetyReports(listOf(square), 0, false, BakedCredit("Dec 2025 to Nov 2026", "Sacramento"))
+
+    @Test fun `current counts on the phone are drawn at once, also offline, and nobody is asked`() = test { feed, fake ->
+        fake.onPhone = BakedReports(baked, current = true)
+        feed.onView(sacramento)
+        assertEquals(baked, feed.until(ReportState.SHOWN).reports)
+        feed.onView(nearby.copy(held = ReportState.OFFLINE)); settle()
+        assertEquals(ReportState.SHOWN, feed.state.value.reportState)
+        assertTrue(fake.asked.isEmpty())
+    }
+
+    @Test fun `old counts stay drawn while newer reports load and when they do not`() = test { feed, fake ->
+        fake.onPhone = BakedReports(baked, current = false)
+        fake.answer(boxOf(sacramento)).complete(SafetyResult.Empty)
+        feed.onView(sacramento)
+        assertEquals(baked, feed.until(ReportState.LOADING).reports)
+        assertEquals("an empty answer does not wipe them", baked, feed.until(ReportState.SHOWN).reports)
+        feed.onView(london)
+        assertEquals(baked, feed.until(ReportState.LOADING).reports)
+        fake.answer(boxOf(london)).complete(reports(5))
+        assertEquals(5, feed.until(ReportState.SHOWN).reports!!.squares.size)
     }
 
     @Test fun `a view with no reports says so and the layer switched off shows nothing`() = test { feed, fake ->

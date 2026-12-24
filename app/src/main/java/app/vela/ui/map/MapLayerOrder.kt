@@ -76,7 +76,7 @@ object MapLayerOrder {
      *  names and dots of the zoomed-out view, placed by [drawingLabels]. */
     val SAFETY_SHADING = listOf(
         "vela-safety-ov-back-fill", "vela-safety-ov-back-line", "vela-safety-ov-fill", "vela-safety-ov-line",
-        "vela-safety-ov-circ-fill", "vela-safety-ov-circ-line", "vela-safety-fill", "vela-safety-line", "vela-safety-heat",
+        "vela-safety-ov-circ-fill", "vela-safety-ov-circ-line", "vela-safety-fill", "vela-safety-line", "vela-safety-squares",
     )
     val SAFETY_DOTS = listOf("vela-safety-ov-dot")
 

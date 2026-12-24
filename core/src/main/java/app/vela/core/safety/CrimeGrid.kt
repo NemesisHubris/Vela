@@ -46,6 +46,9 @@ class CrimeSquare(
     /** The reports of [category] in the average square of [source] that has any report. */
     internal fun expected(category: SafetyCategory): Double = typical[category] ?: 0.0
 
+    /** This square as the map draws it. */
+    fun forMap() = ReportSquare(bounds, counts, typical)
+
     /** This square with the reports another file has for it. */
     internal operator fun plus(other: CrimeSquare): CrimeSquare {
         val main = if (counts.values.sum() >= other.counts.values.sum()) this else other

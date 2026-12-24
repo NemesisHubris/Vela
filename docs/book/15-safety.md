@@ -116,7 +116,8 @@ oldest go first, and "Clear history" and Android's Clear cache delete them.
 `crime-grid.yml` counts police feeds into map squares, so the phone can answer from its own storage. The files ship in the app
 (590 KB), and a newer bake is downloaded at launch once a release has one; none is published yet. A place inside a square is
 answered at once, also offline. The live feed is asked only where there is no square, or behind the answer when the bake is over 45
-days old. The Safety map layer does not draw the squares yet. [SPEC 7.8](../../SPEC.md#78-crime-grid) has the file format and the rules.
+days old. The Safety map layer draws the squares in three flat
+steps with rounded corners. [SPEC 7.8](../../SPEC.md#78-crime-grid) has the file format and the rules.
 
 A square is 1/200 of a degree on each side, about 550 m north to south. The files hold counts per square and kind of crime for
 the newest 12 full months, never a single report or its position. A square that is missing means no report or no source, so it
@@ -188,10 +189,13 @@ work). Those are figures for a whole city or county: they belong on a sheet and 
   the center and the corners. Of the 275 m cells of Sacramento that have a neighborhood reading, 83% lie in an outline and are
   right. The other 17% (parks, water, the city's edge) stay clear, while the place sheet there reads the nearest neighborhood.
   The Eurostat regions have no bundled outlines, so a place that has only those shows its figure in the legend.
-- **Street reports over it.** From zoom 13 (from 11 where no area is outlined) single reports are drawn as a heat map, for sources
-  that list them. The strength is fitted to what is loaded: with one fixed strength all of Chicago was a solid red sheet and a
-  small town was blank. The legend says what period the reports cover, that they are loading, that there are none, or that they
-  did not load, with a button to try again. A failed load never clears the area shading.
+- **Street reports instead of it.** From zoom 13 (from 11 where no area is outlined) street reports are shown, for sources that
+  list them. They are counted per map square and drawn as fewer, typical or more than the average square. A heat map
+  over the area shading would give one orange two meanings, a level here and a number of reports there, and a strength fitted to
+  the screen changes a street's color with the view. So the areas keep only a gray outline there.
+  The words are not Low, Moderate and High because the comparison is another one: a level is on the world scale, a square is
+  compared with its own city. The legend says what the comparison is and which months it covers, that reports are loading, that
+  there are none, or that they did not load, with a button to try again. A failed load never clears the area shading.
 
 ## The label: low, moderate or high
 

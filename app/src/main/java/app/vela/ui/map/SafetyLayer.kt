@@ -2,8 +2,12 @@ package app.vela.ui.map
 
 import android.content.Context
 import androidx.compose.runtime.mutableStateOf
+import app.vela.core.model.LatLngBounds
 import app.vela.core.safety.CrimeLabel
 import app.vela.core.safety.HoodShape
+import app.vela.core.safety.ReportSquare
+import app.vela.core.safety.ReportSquares
+import app.vela.core.safety.ReportStep
 import app.vela.core.safety.OverviewItem
 import app.vela.core.safety.OverviewTier
 import app.vela.core.safety.SafetyCategory
@@ -11,14 +15,13 @@ import app.vela.core.safety.SafetyOverview
 import app.vela.core.safety.SafetyRepository
 import app.vela.core.safety.UsLocal
 import kotlin.math.PI
-import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.floor
-import kotlin.math.ln
 import kotlin.math.log2
 import kotlin.math.pow
-import kotlin.math.tan
+import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /** The Safety map layer switch (Layers sheet tile): persisted, OFF by default, like [app.vela.ui.Traffic]. */
 object SafetyLayer {
@@ -48,11 +51,14 @@ object SafetyLayer {
 
 enum class SafetyChip { ALL, VIOLENCE, THEFT, CAR_BREAK_INS }
 
-/** One crime report for the heatmap: [w] is the recency weight. */
-class SafetyPoint(val lat: Double, val lng: Double, val cat: SafetyCategory, val w: Double)
+/**
+ * The street reports of one map box, counted per map square, from [fromDay] on. [partial] is true when the source could not give
+ * all of them. [baked] is set for counts that came with the app.
+ */
+class SafetyReports(val squares: List<ReportSquare>, val fromDay: Long, val partial: Boolean, val baked: BakedCredit? = null)
 
-/** The street reports of one map box from [fromDay] on. [partial] is true when the source could not give all of them. */
-class SafetyReports(val points: List<SafetyPoint>, val fromDay: Long, val partial: Boolean)
+/** What the legend says of counts that came with the app: the months they cover and who recorded them. */
+data class BakedCredit(val period: String, val source: String)
 
 /** Where the street reports of the view stand. Every state but [NONE] has a line in the legend. */
 enum class ReportState {
@@ -96,7 +102,7 @@ data class SafetyMapState(
     val kinds: Set<SafetyCategory> by lazy {
         SafetyOverview.categoriesIn(overview?.items.orEmpty() + overview?.backdrop.orEmpty()) +
             areas.flatMapTo(HashSet()) { it.byCategory.keys } + figure?.byCategory?.keys.orEmpty() +
-            reports?.points.orEmpty().mapTo(HashSet()) { it.cat }
+            reports?.squares.orEmpty().flatMapTo(HashSet()) { it.counts.keys }
     }
 }
 
@@ -116,7 +122,7 @@ object SafetyLayerLogic {
     /** From this zoom the overview draws outlined areas in place of the circles of their cities. */
     const val AREA_ZOOM = 9.0
 
-    /** From this zoom street reports are drawn over outlined areas; below it they blur into one patch and the outlines say more. */
+    /** From this zoom street reports are drawn over outlined areas; below it the outlines say more. */
     const val REPORTS_ZOOM = 13.0
 
     /** The view rounded outward to 0.05 degrees, so a small pan asks for the same box (the incident feed's shape). */
@@ -152,12 +158,6 @@ object SafetyLayerLogic {
         SafetyChip.CAR_BREAK_INS -> setOf(SafetyCategory.VEHICLE)
     }
 
-    /** Recency weight within the source period: 1.0 at the period end, 0.35 a year earlier, clamped. */
-    fun weight(epochDay: Long, windowEndDay: Long): Double {
-        val age = (windowEndDay - epochDay).coerceIn(0, 365)
-        return 1.0 - 0.65 * age / 365.0
-    }
-
     /** Why street reports may not be asked for; null when they may. The bundled figures need no permission. */
     fun held(notesOn: Boolean, offline: Boolean, lowData: Boolean): ReportState? = when {
         !notesOn -> ReportState.NOTES_OFF
@@ -172,51 +172,88 @@ object SafetyLayerLogic {
     /** The chip that draws: a chosen chip whose kinds the screen's data lacks falls back to All (the chip itself shows disabled). */
     fun effectiveChip(chip: SafetyChip, present: Set<SafetyCategory>): SafetyChip = if (chipEnabled(chip, present)) chip else SafetyChip.ALL
 
-    /** The level an area shows under [chip]: its own for All, else the highest among the chip's kinds; null = it publishes none of them. */
+    /** The level an area shows under [chip]: its own for All, else the highest among the chip's kinds; null = no figure, which is never the same as low. */
     fun labelUnder(label: CrimeLabel, byCategory: Map<SafetyCategory, CrimeLabel>, chip: SafetyChip): CrimeLabel? =
-        if (chip == SafetyChip.ALL) label else categoriesFor(chip).mapNotNull { byCategory[it] }.maxByOrNull { it.ordinal }
+        (if (chip == SafetyChip.ALL) label else categoriesFor(chip).mapNotNull { byCategory[it] }.maxByOrNull { it.ordinal }).takeIf { it != CrimeLabel.NONE }
 
-    // ---------------------------------------------------------------- heatmap strength
+    /** True while [chip] shows street reports: then they are the only fill, and the areas under them keep a thin outline. */
+    fun showsStreets(state: SafetyMapState, chip: SafetyChip): Boolean =
+        state.overview == null && state.reports?.squares.orEmpty().any { it.step(categoriesFor(chip)) != null }
 
-    /** The heatmap's zoom stops: the reach of one report in dp at each. */
-    val HEAT_RADIUS = listOf(11.0 to 18.0, 13.0 to 26.0, 15.0 to 40.0, 17.0 to 64.0)
+    // ---------------------------------------------------------------- map squares
 
-    /** The share of the busy spots that may reach the top color. */
-    private const val HEAT_TOP_SHARE = 0.05
+    /** How much of a map square's side a rounded corner takes. */
+    private const val CORNER = 0.4
+    private const val CORNER_POINTS = 4
 
-    /**
-     * A spot needs this many recent reports within one radius to reach the top color at each stop, so a handful in a quiet town stays
-     * pale. Fewer close in, where a lone report must still show.
-     */
-    private val HEAT_MIN_BUSY = mapOf(11.0 to 12.0, 13.0 to 10.0, 15.0 to 8.0, 17.0 to 6.0)
-
-    /** What one report per squared radius adds to MapLibre's heatmap density: the integral of its kernel, 0.3989 x 2 pi / 9. */
-    private const val HEAT_KERNEL = 0.2785
+    /** One patch of the street shading: [ring] is flat lat, lng pairs. */
+    class Patch(val step: ReportStep, val ring: DoubleArray)
 
     /**
-     * The heatmap strength at each stop of [HEAT_RADIUS], fitted to [points]: only the busiest spots of what is on screen reach the
-     * top color. With one fixed strength a big city is a solid sheet and a small one is blank.
+     * The squares of [reports] under [kinds]. Squares of one step run together, and the corners of such a shape are rounded, so it
+     * reads as a soft area and not as a checkerboard. What a corner gives up goes to the step around it, so no gap shows between two.
      */
-    fun heatStrength(points: List<SafetyPoint>): List<Pair<Double, Double>> = HEAT_RADIUS.map { (zoom, radius) ->
-        val cells = 512 * 2.0.pow(zoom) / radius
-        val sums = HashMap<Long, Double>()
-        for (p in points) {
-            val x = floor((p.lng + 180) / 360 * cells).toLong()
-            val lat = Math.toRadians(p.lat.coerceIn(-85.0, 85.0))
-            val y = floor((1 - ln(tan(lat) + 1 / cos(lat)) / PI) / 2 * cells).toLong()
-            sums.merge(x shl 32 or y, p.w, Double::plus)
+    fun patches(reports: List<ReportSquare>, kinds: Set<SafetyCategory>): List<Patch> {
+        fun at(b: LatLngBounds) = (b.south * ReportSquares.PER_DEGREE).roundToInt() to (b.west * ReportSquares.PER_DEGREE).roundToInt()
+        val steps = HashMap<Pair<Int, Int>, ReportStep>()
+        for (r in reports) r.step(kinds)?.let { steps[at(r.bounds)] = it }
+        val out = ArrayList<Patch>()
+        for (r in reports) {
+            val (row, col) = at(r.bounds)
+            val step = steps[row to col] ?: continue
+            val ring = ArrayList<Double>()
+            for ((turn, corner) in CORNERS.withIndex()) {
+                val (up, right) = corner
+                val point = listOf(if (up > 0) r.bounds.north else r.bounds.south, if (right > 0) r.bounds.east else r.bounds.west)
+                val beside = steps[row + up to col]
+                // Where three steps meet, or the edge of the data crosses two, a straight corner fits all of them.
+                if (beside == step || beside != steps[row to col + right]) {
+                    ring += point
+                    continue
+                }
+                val arc = arc(r.bounds, point, up, right, turn)
+                ring += arc
+                if (beside != null) out += Patch(beside, (point + arc).toDoubleArray())
+            }
+            out += Patch(step, ring.toDoubleArray())
         }
-        val busy = sums.values.sortedDescending().getOrElse((sums.size * HEAT_TOP_SHARE).toInt()) { 0.0 }
-        zoom to 1 / (HEAT_KERNEL * busy.coerceAtLeast(HEAT_MIN_BUSY.getValue(zoom)))
+        return out
+    }
+
+    /** The corners of a square counterclockwise from the southwest: up (1 or -1) and right (1 or -1). */
+    private val CORNERS = listOf(-1 to -1, -1 to 1, 1 to 1, 1 to -1)
+
+    /** The rounding of the corner at [point], the [turn]th of [CORNERS], as flat lat, lng pairs. */
+    private fun arc(b: LatLngBounds, point: List<Double>, up: Int, right: Int, turn: Int): List<Double> {
+        val high = (b.north - b.south) * CORNER
+        val wide = (b.east - b.west) * CORNER
+        return (0..CORNER_POINTS).flatMap { k ->
+            val angle = PI + (turn + k.toDouble() / CORNER_POINTS) * PI / 2
+            listOf(point[0] - up * high + high * sin(angle), point[1] - right * wide + wide * cos(angle))
+        }
     }
 
     // ---------------------------------------------------------------- tints
 
     /** The one ramp of the layer, at every zoom (see [SafetyPalette]). */
-    fun fill(label: CrimeLabel): String = when (label) {
-        CrimeLabel.HIGH -> SafetyPalette.HIGH
+    fun fill(label: CrimeLabel, dark: Boolean): String = when (label) {
+        CrimeLabel.HIGH -> SafetyPalette.high(dark)
         CrimeLabel.MODERATE -> SafetyPalette.MODERATE
-        else -> SafetyPalette.LOW
+        CrimeLabel.LOW -> SafetyPalette.LOW
+        CrimeLabel.NONE -> SafetyPalette.NO_DATA
+    }
+
+    /** The same ramp for street reports, which are never on the map together with the levels. */
+    fun fill(step: ReportStep, dark: Boolean): String = when (step) {
+        ReportStep.MORE -> SafetyPalette.high(dark)
+        ReportStep.TYPICAL -> SafetyPalette.MODERATE
+        ReportStep.FEWER -> SafetyPalette.LOW
+    }
+
+    fun streetOpacity(step: ReportStep): Double = when (step) {
+        ReportStep.MORE -> 0.36
+        ReportStep.TYPICAL -> 0.28
+        ReportStep.FEWER -> 0.24
     }
 
     /** Light fills with a same-hue border: labels and roads keep their contrast. */
@@ -233,43 +270,45 @@ object SafetyLayerLogic {
         else -> 0.18
     }
 
-    /** Area fills step back by this much under street reports, so two shadings never add up to a dark patch. */
-    const val AREA_UNDER_REPORTS = 0.4
-
     /** Below this zoom a large rural municipality fill is halved: the fill is a per-capita rate, so a thin-peopled area must not shout as loudly as a dense city. */
     const val MUNI_FADE_ZOOM = 7.0
     const val MUNI_FADE_FACTOR = 0.5
 
-    /** The fill under the figures, tinted by the best coarser figure (the country's) where the view has nothing finer: faint, with a dashed border. */
-    const val BACKDROP_OPACITY = 0.16
+    /** The flat gray of a place that has no figure of its own on a map that shows its neighbors'. */
+    const val NO_DATA_OPACITY = 0.16
+
+    /** True when the overview has figures finer than the countries: then a country's own color would be a second meaning, and its land is gray. */
+    fun finerThanCountries(state: SafetyMapState): Boolean =
+        state.overview?.let { it.tier == OverviewTier.CITY && (it.items.isNotEmpty() || state.areas.isNotEmpty()) } == true
 
     // ---------------------------------------------------------------- legend
 
-    /** What the legend names. FALLBACK ("Country data") appears only with a regional view that has country figures under finer ones. */
-    enum class LegendEntry { LOW, MODERATE, HIGH, FALLBACK }
+    /** What the legend names: the levels of areas, or the steps of street reports, and gray only while a gap is on the map. In the overview a gap may have a figure close in. */
+    enum class LegendEntry { LOW, MODERATE, HIGH, FEWER, TYPICAL, MORE, NO_DATA, ZOOM_IN }
 
-    /** The swatches: none while nothing on the map wears a level. */
-    fun legendEntries(state: SafetyMapState): List<LegendEntry> {
+    /** The swatches: none while nothing on the map wears a color. */
+    fun legendEntries(state: SafetyMapState, chip: SafetyChip): List<LegendEntry> {
         val ov = state.overview
         val levels = listOf(LegendEntry.LOW, LegendEntry.MODERATE, LegendEntry.HIGH)
+        val gap = if (ov != null) finerThanCountries(state) && ov.backdrop.isNotEmpty() else state.areas.any { labelUnder(it.label, it.byCategory, chip) == null }
         return when {
-            ov != null && ov.items.isEmpty() && ov.backdrop.isEmpty() -> emptyList()
-            ov != null && ov.tier == OverviewTier.CITY && ov.items.isNotEmpty() && ov.backdrop.isNotEmpty() -> levels + LegendEntry.FALLBACK
-            ov != null || state.areas.isNotEmpty() -> levels
-            else -> emptyList()
+            showsStreets(state, chip) -> listOf(LegendEntry.FEWER, LegendEntry.TYPICAL, LegendEntry.MORE)
+            state.areas.isEmpty() && (ov == null || ov.items.isEmpty() && ov.backdrop.isEmpty()) -> emptyList()
+            gap -> levels + if (ov != null) LegendEntry.ZOOM_IN else LegendEntry.NO_DATA
+            else -> levels
         }
     }
 
     /** The legend's main line: what the colors stand for, or why there are none. */
-    enum class Caption { LOADING, COUNTRIES, CITIES, AREAS, FIGURE, NO_DATA }
+    enum class Caption { LOADING, STREETS, COUNTRIES, CITIES, AREAS, FIGURE, NO_DATA }
 
-    fun caption(state: SafetyMapState): Caption {
+    fun caption(state: SafetyMapState, chip: SafetyChip): Caption {
         val ov = state.overview
         return when {
             !state.answered -> Caption.LOADING
-            ov != null && ov.items.isEmpty() && ov.backdrop.isEmpty() -> Caption.NO_DATA
-            ov != null && (ov.tier == OverviewTier.COUNTRY || ov.items.isEmpty()) -> Caption.COUNTRIES
-            ov != null -> Caption.CITIES
+            showsStreets(state, chip) -> Caption.STREETS
+            ov != null && finerThanCountries(state) -> Caption.CITIES
+            ov != null -> if (ov.items.isEmpty() && ov.backdrop.isEmpty()) Caption.NO_DATA else Caption.COUNTRIES
             state.figure != null -> Caption.FIGURE
             state.areas.isNotEmpty() -> Caption.AREAS
             else -> Caption.NO_DATA
@@ -279,16 +318,16 @@ object SafetyLayerLogic {
     // ---------------------------------------------------------------- tap
 
     /**
-     * What a tap on a close view hits: a shaded area's name, "" for a report within [reach] degrees of latitude and longitude, null
-     * for nothing. Only what [chip] shows can catch it.
+     * What a tap on a close view hits: "" for a square of street reports, a shaded area's name, null for nothing. Only what [chip]
+     * shows can catch it.
      */
-    fun tapHit(state: SafetyMapState, lat: Double, lng: Double, reach: Pair<Double, Double>, chip: SafetyChip): String? {
+    fun tapHit(state: SafetyMapState, lat: Double, lng: Double, chip: SafetyChip): String? {
         if (state.overview != null) return null
-        state.areas.firstOrNull { it.holds(lat, lng) && labelUnder(it.label, it.byCategory, chip) != null }?.let { return it.name }
-        val cats = categoriesFor(chip)
-        val near = state.reports?.points.orEmpty().any {
-            it.cat in cats && abs(it.lat - lat) <= reach.first && SafetyRepository.lngDelta(it.lng, lng) <= reach.second
+        val kinds = categoriesFor(chip)
+        val street = state.reports?.squares.orEmpty().any { r ->
+            lat in r.bounds.south..r.bounds.north && lng in r.bounds.west..r.bounds.east && r.step(kinds) != null
         }
-        return if (near) "" else null
+        if (street) return ""
+        return state.areas.firstOrNull { it.holds(lat, lng) && labelUnder(it.label, it.byCategory, chip) != null }?.name
     }
 }

@@ -1,6 +1,9 @@
 package app.vela.ui.map
 
+import app.vela.core.model.LatLngBounds
 import app.vela.core.safety.CrimeLabel
+import app.vela.core.safety.ReportSquare
+import app.vela.core.safety.ReportStep
 import app.vela.core.safety.SafetyCategory
 import app.vela.core.safety.SafetyHoods
 import app.vela.core.safety.SafetyRepository
@@ -9,6 +12,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.floor
 
 /** The pure rules of the safety map layer. */
 class SafetyLayerTest {
@@ -61,13 +65,6 @@ class SafetyLayerTest {
         assertNull(SafetyLayerLogic.labelUnder(CrimeLabel.MODERATE, kinds, SafetyChip.CAR_BREAK_INS))
     }
 
-    @Test fun `weight falls with age and clamps`() {
-        assertEquals(1.0, SafetyLayerLogic.weight(20_000, 20_000), 1e-9)
-        assertEquals(0.676, SafetyLayerLogic.weight(20_000 - 182, 20_000), 0.001)
-        assertEquals(0.35, SafetyLayerLogic.weight(20_000 - 900, 20_000), 1e-9)
-        assertEquals(1.0, SafetyLayerLogic.weight(20_010, 20_000), 1e-9)
-    }
-
     @Test fun `street reports are held back by the notes switch, then the connection, then low data mode`() {
         assertNull(SafetyLayerLogic.held(notesOn = true, offline = false, lowData = false))
         assertEquals(ReportState.NOTES_OFF, SafetyLayerLogic.held(notesOn = false, offline = true, lowData = true))
@@ -75,42 +72,59 @@ class SafetyLayerTest {
         assertEquals(ReportState.LOW_DATA, SafetyLayerLogic.held(notesOn = true, offline = false, lowData = true))
     }
 
-    /** [perSpot] reports on each corner of a [side] x [side] grid 0.005 degrees apart. */
-    private fun grid(side: Int, perSpot: Int) = (0 until side * side).flatMap { i ->
-        List(perSpot) { SafetyPoint(38.55 + i / side * 0.005, -121.50 + i % side * 0.005, SafetyCategory.VIOLENCE, 1.0) }
+    private val violence = setOf(SafetyCategory.VIOLENCE)
+    private fun square(row: Int, col: Int, count: Int) =
+        ReportSquare(LatLngBounds(row / 200.0, col / 200.0, (row + 1) / 200.0, (col + 1) / 200.0), mapOf(SafetyCategory.VIOLENCE to count), mapOf(SafetyCategory.VIOLENCE to 20.0))
+
+    @Test fun `squares of one step run together and only outer corners are rounded`() {
+        val lone = SafetyLayerLogic.patches(listOf(square(7700, -24300, 60)), violence).single()
+        assertEquals(ReportStep.MORE, lone.step)
+        assertEquals("four rounded corners", 4 * 5 * 2, lone.ring.size)
+        assertTrue(lone.ring.filterIndexed { i, _ -> i % 2 == 0 }.all { it in 38.5 - 1e-9..38.505 + 1e-9 })
+        assertTrue(lone.ring.filterIndexed { i, _ -> i % 2 == 1 }.all { it in -121.5 - 1e-9..-121.495 + 1e-9 })
+        val pair = SafetyLayerLogic.patches(listOf(square(7700, -24300, 60), square(7700, -24299, 60)), violence)
+        assertEquals("the shared side stays straight", listOf((2 * 5 + 2) * 2, (2 * 5 + 2) * 2), pair.map { it.ring.size })
+        val mixed = SafetyLayerLogic.patches(listOf(square(7700, -24300, 60), square(7700, -24299, 1)), violence)
+        assertEquals(listOf(ReportStep.MORE, ReportStep.FEWER), mixed.map { it.step })
+        val inner = (0 until 9).map { square(7700 + it / 3, -24300 + it % 3, if (it == 4) 60 else 1) }
+        val patches = SafetyLayerLogic.patches(inner, violence)
+        assertEquals("nine squares and the four corners the middle one gives up", 9 + 4, patches.size)
+        assertEquals(1, patches.count { it.step == ReportStep.MORE })
+        assertTrue("a kind nobody publishes draws nothing", SafetyLayerLogic.patches(listOf(square(1, 1, 60)), setOf(SafetyCategory.BIKE_THEFT)).isEmpty())
     }
 
-    @Test fun `heat strength follows how busy the view is, so a big city is no solid sheet`() {
-        val busy = SafetyLayerLogic.heatStrength(grid(10, 200))
-        val calm = SafetyLayerLogic.heatStrength(grid(10, 20))
-        busy.zip(calm).forEach { (b, c) -> assertTrue("zoom ${b.first}", b.second < c.second) }
-        assertTrue("closer in, fewer reports share one spot", busy.zipWithNext().all { (a, b) -> a.second <= b.second })
+    @Test fun `street reports and area levels are never both on the map or in the legend`() {
+        val hood = SafetyHoods.shapesIn(38.57, -121.50, 38.58, -121.49)
+        val both = SafetyMapState(answered = true, areas = hood, reports = SafetyReports(listOf(square(7716, -24299, 60)), 0, false))
+        assertTrue(SafetyLayerLogic.showsStreets(both, SafetyChip.ALL))
+        assertEquals(listOf(SafetyLayerLogic.LegendEntry.FEWER, SafetyLayerLogic.LegendEntry.TYPICAL, SafetyLayerLogic.LegendEntry.MORE), SafetyLayerLogic.legendEntries(both, SafetyChip.ALL))
+        assertEquals(SafetyLayerLogic.Caption.STREETS, SafetyLayerLogic.caption(both, SafetyChip.ALL))
+        assertFalse("a kind the reports lack falls back to the areas", SafetyLayerLogic.showsStreets(both, SafetyChip.CAR_BREAK_INS))
+        assertEquals(SafetyLayerLogic.Caption.AREAS, SafetyLayerLogic.caption(both, SafetyChip.CAR_BREAK_INS))
     }
 
-    @Test fun `a lone report is pale at every zoom and shows on a street`() {
-        val lone = SafetyLayerLogic.heatStrength(grid(1, 1)).map { (zoom, strength) -> zoom to 0.3989 * strength }
-        assertTrue(lone.all { (_, density) -> density < 0.3 })
-        assertTrue("clear up to 0.08", lone.last().second > 0.2)
+    @Test fun `no figure is never drawn as low`() {
+        assertNull(SafetyLayerLogic.labelUnder(CrimeLabel.NONE, emptyMap(), SafetyChip.ALL))
+        assertEquals(SafetyPalette.NO_DATA, SafetyLayerLogic.fill(CrimeLabel.NONE, dark = false))
     }
 
     @Test fun `the caption says what the colors are, or that there is no data`() {
         val hood = SafetyHoods.shapesIn(38.57, -121.50, 38.58, -121.49)
-        assertEquals(SafetyLayerLogic.Caption.LOADING, SafetyLayerLogic.caption(SafetyMapState()))
-        assertEquals(SafetyLayerLogic.Caption.NO_DATA, SafetyLayerLogic.caption(SafetyMapState(answered = true)))
-        assertEquals(SafetyLayerLogic.Caption.AREAS, SafetyLayerLogic.caption(SafetyMapState(answered = true, areas = hood)))
+        assertEquals(SafetyLayerLogic.Caption.LOADING, SafetyLayerLogic.caption(SafetyMapState(), SafetyChip.ALL))
+        assertEquals(SafetyLayerLogic.Caption.NO_DATA, SafetyLayerLogic.caption(SafetyMapState(answered = true), SafetyChip.ALL))
+        assertEquals(SafetyLayerLogic.Caption.AREAS, SafetyLayerLogic.caption(SafetyMapState(answered = true, areas = hood), SafetyChip.ALL))
         val figure = AreaFigure("Davis", CrimeLabel.MODERATE, FigureScope.CITY, "2025", emptyMap())
-        assertEquals(SafetyLayerLogic.Caption.FIGURE, SafetyLayerLogic.caption(SafetyMapState(answered = true, areas = hood, figure = figure)))
+        assertEquals(SafetyLayerLogic.Caption.FIGURE, SafetyLayerLogic.caption(SafetyMapState(answered = true, areas = hood, figure = figure), SafetyChip.ALL))
     }
 
-    @Test fun `a tap hits the area that holds it, else a report near it, and only what the chip shows`() {
+    @Test fun `a tap hits the square of reports, else the area that holds it, and only what the chip shows`() {
         val hood = SafetyHoods.shapesIn(38.57, -121.50, 38.58, -121.49).first { it.holds(38.5816, -121.4944) || it.holds(38.575, -121.495) }
         val (lat, lng) = if (hood.holds(38.5816, -121.4944)) 38.5816 to -121.4944 else 38.575 to -121.495
-        val finger = 0.001 to 0.001
-        assertEquals(hood.name, SafetyLayerLogic.tapHit(SafetyMapState(answered = true, areas = listOf(hood)), lat, lng, finger, SafetyChip.ALL))
-        val report = SafetyPoint(0.0, 179.9995, SafetyCategory.VIOLENCE, 1.0)
-        val state = SafetyMapState(answered = true, reports = SafetyReports(listOf(report), 0, false))
-        assertEquals("", SafetyLayerLogic.tapHit(state, 0.0, -179.9998, finger, SafetyChip.VIOLENCE))
-        assertNull(SafetyLayerLogic.tapHit(state, 0.0, -179.9998, finger, SafetyChip.THEFT))
-        assertNull(SafetyLayerLogic.tapHit(state, 0.002, -179.9998, finger, SafetyChip.ALL))
+        val areas = SafetyMapState(answered = true, areas = listOf(hood))
+        assertEquals(hood.name, SafetyLayerLogic.tapHit(areas, lat, lng, SafetyChip.ALL))
+        val state = areas.copy(reports = SafetyReports(listOf(square((lat * 200).toInt(), floor(lng * 200).toInt(), 9)), 0, false))
+        assertEquals("the square on the map, not the area under it", "", SafetyLayerLogic.tapHit(state, lat, lng, SafetyChip.VIOLENCE))
+        assertEquals(hood.name, SafetyLayerLogic.tapHit(state, lat, lng, SafetyChip.CAR_BREAK_INS))
+        assertNull(SafetyLayerLogic.tapHit(state, 0.0, 0.0, SafetyChip.ALL))
     }
 }

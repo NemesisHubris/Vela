@@ -4922,7 +4922,7 @@ fun VelaMapView(
                         return@handleTap true
                     }
                     // The Safety shading covers whole cities, so it only gets a tap nothing else wanted.
-                    SafetyLayerTap.handle(map, box, LatLng(tapped.latitude, tapped.longitude), navMode)
+                    SafetyLayerTap.handle(LatLng(tapped.latitude, tapped.longitude), navMode)
                 }
                 map.addOnMapClickListener { handleTap(it) }
                 // Only flag camera settling when the user dragged the map (not

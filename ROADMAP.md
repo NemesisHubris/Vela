@@ -237,7 +237,7 @@ On branches, waiting for checks on a phone or a car:
 - `feat/countdown-dismiss`: a prompt that goes away by itself shows the time left on the button
   that acts when it runs out.
 - The Safety map layer (SPEC 5.10), seen on an emulator only: smooth panning over a busy city, the
-  heat map's strength on a real screen, and coming back online.
+  colors of the map squares on a real screen, and coming back online.
 - `feat/stop-continue`, on top of `feat/countdown-dismiss`: a drive waits at each stop it
   reaches, and the next leg starts on Continue, after 30 seconds, or when the car drives off.
 - Safety notes on place sheets, route cards and the safety page (SPEC 5.10), built, not yet checked

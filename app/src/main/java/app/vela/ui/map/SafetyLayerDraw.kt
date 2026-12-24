@@ -15,7 +15,6 @@ import app.vela.core.net.ValidatedEdge
 import app.vela.core.safety.CrimeLabel
 import app.vela.core.safety.OverviewItem
 import app.vela.core.safety.OverviewTier
-import app.vela.core.safety.SafetyRepository
 import app.vela.ui.place.SafetyNotes
 import app.vela.ui.place.SafetyOverlay
 import kotlinx.coroutines.CoroutineScope
@@ -25,12 +24,10 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.math.abs
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.FillLayer
-import org.maplibre.android.style.layers.HeatmapLayer
 import org.maplibre.android.style.layers.Layer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.PropertyFactory
@@ -74,8 +71,8 @@ internal fun SafetyLayerEffects(styleRefState: MutableState<Style?>, safetyOn: B
     }
 }
 
-private const val HEAT_SRC = "vela-safety-src"
-private const val HEAT = "vela-safety-heat"
+private const val SQUARE_SRC = "vela-safety-src"
+private const val SQUARES = "vela-safety-squares"
 private const val AREA_SRC = "vela-safety-area-src"
 private const val AREA_FILL = "vela-safety-fill"
 private const val AREA_LINE = "vela-safety-line"
@@ -102,66 +99,71 @@ internal class SafetyLayerDrawing private constructor(private val style: Style) 
     suspend fun show(s: SafetyMapState, chip: SafetyChip, dark: Boolean) {
         val empty = s.overview == null && s.areas.isEmpty() && s.figure == null && s.reports == null
         if (empty && drawn.isEmpty()) return
-        val points = s.reports?.points.orEmpty()
-        val categories = SafetyLayerLogic.categoriesFor(chip)
-        val picked = withContext(Dispatchers.Default) { if (chip == SafetyChip.ALL) points else points.filter { it.cat in categories } }
-        val strength = withContext(Dispatchers.Default) { SafetyLayerLogic.heatStrength(picked) }
         if (!style.isFullyLoaded) return
         addLayers()
 
-        // The strength goes first, so new reports are never drawn with the strength of another city.
-        style.getLayer(HEAT)?.setProperties(PropertyFactory.heatmapIntensity(byZoom(strength)))
-        put(HEAT_SRC, s.reports to chip) { picked.map { p -> Feature.fromGeometry(Point.fromLngLat(p.lng, p.lat)).apply { addNumberProperty("w", p.w) } } }
+        val streets = SafetyLayerLogic.showsStreets(s, chip)
+        val gain = darkGain(dark)
+        put(SQUARE_SRC, listOf(s.reports, chip, dark)) {
+            SafetyLayerLogic.patches(s.reports?.squares.orEmpty(), SafetyLayerLogic.categoriesFor(chip))
+                .map { polygon(listOf(it.ring), SafetyLayerLogic.fill(it.step, dark), SafetyLayerLogic.streetOpacity(it.step)) }
+        }
 
-        val under = if (picked.isEmpty()) 1.0 else SafetyLayerLogic.AREA_UNDER_REPORTS
-        style.getLayer(AREA_FILL)?.setProperties(PropertyFactory.fillOpacity(Expression.product(Expression.get("o"), Expression.literal(under * darkGain(dark)))))
-        put(AREA_SRC, listOf(s.areas, s.figure, chip)) { areaFeatures(s, chip) }
+        // One meaning per color: under street reports the areas keep a thin neutral outline only.
+        listOf(OV_BACK_FILL, OV_CIRC_FILL).forEach { setGain(it, gain) }
+        setGain(AREA_FILL, if (streets) 0.0 else gain)
+        val outline = if (streets) Expression.color(android.graphics.Color.parseColor(if (dark) "#BDC1C6" else "#5F6368")) else Expression.toColor(Expression.get("c"))
+        style.getLayer(AREA_LINE)?.setProperties(PropertyFactory.lineColor(outline))
+        put(AREA_SRC, listOf(s.areas, s.figure, chip, dark)) { areaFeatures(s, chip, dark) }
 
         val overview = s.overview
-        val gain = darkGain(dark)
-        listOf(OV_BACK_FILL, OV_CIRC_FILL).forEach { id ->
-            style.getLayer(id)?.setProperties(PropertyFactory.fillOpacity(Expression.product(Expression.get("o"), Expression.literal(gain))))
-        }
         style.getLayer(OV_DOT)?.setProperties(PropertyFactory.circleStrokeColor(if (dark) "#E8EAED" else "#FFFFFF"))
-        val key = listOf(overview, chip)
-        put(OV_BACK_SRC, key) {
+        val key = listOf(overview, chip, dark)
+        val finer = SafetyLayerLogic.finerThanCountries(s)
+        put(OV_BACK_SRC, key + finer) {
             overview?.backdrop.orEmpty().flatMap { country ->
-                // Under finer figures a country is a faint backdrop; in the country view it is the figure itself.
-                rings(country, chip) { if (overview?.tier == OverviewTier.COUNTRY) SafetyLayerLogic.overviewOpacity(it) else SafetyLayerLogic.BACKDROP_OPACITY }
+                // Around finer figures a country is land with no figure of its own; elsewhere it is the figure itself.
+                if (finer) country.polygons().map { polygon(listOf(it), SafetyPalette.NO_DATA, SafetyLayerLogic.NO_DATA_OPACITY) } else rings(country, chip, dark)
             }
         }
         val (dots, places) = overview?.items.orEmpty().partition { it.dot }
         val (circles, outlined) = places.partition { it.rings.isEmpty() }
-        put(OV_POLY_SRC, key) { outlined.flatMap { rings(it, chip, SafetyLayerLogic::overviewOpacity) } }
-        put(OV_CIRC_SRC, key) { circles.flatMap { rings(it, chip, SafetyLayerLogic::overviewOpacity) } }
+        put(OV_POLY_SRC, key) { outlined.flatMap { rings(it, chip, dark) } }
+        put(OV_CIRC_SRC, key) { circles.flatMap { rings(it, chip, dark) } }
         put(OV_DOT_SRC, key) {
             dots.mapNotNull { dot ->
                 val label = SafetyLayerLogic.labelUnder(dot.label, dot.byCategory, chip) ?: return@mapNotNull null
-                Feature.fromGeometry(Point.fromLngLat(dot.lng, dot.lat)).apply { addStringProperty("c", SafetyLayerLogic.fill(label)) }
+                Feature.fromGeometry(Point.fromLngLat(dot.lng, dot.lat)).apply { addStringProperty("c", SafetyLayerLogic.fill(label, dark)) }
             }
         }
     }
 
-    private fun areaFeatures(s: SafetyMapState, chip: SafetyChip): List<Feature> {
-        val areas = s.areas.mapNotNull { area ->
-            val label = SafetyLayerLogic.labelUnder(area.label, area.byCategory, chip) ?: return@mapNotNull null
-            area.polygons.map { polygon(it, label, SafetyLayerLogic.areaOpacity(label)) }
-        }
-        val figure = s.figure?.let { f ->
-            SafetyLayerLogic.labelUnder(f.label, f.byCategory, chip)?.let { label -> f.rings.map { polygon(listOf(it), label, SafetyLayerLogic.areaOpacity(label)) } }
-        }
-        return areas.flatten() + figure.orEmpty()
+    private fun setGain(id: String, gain: Double) {
+        style.getLayer(id)?.setProperties(PropertyFactory.fillOpacity(Expression.product(Expression.get("o"), Expression.literal(gain))))
     }
 
-    private fun rings(item: OverviewItem, chip: SafetyChip, opacity: (CrimeLabel) -> Double): List<Feature> {
+    private fun areaFeatures(s: SafetyMapState, chip: SafetyChip, dark: Boolean): List<Feature> {
+        val areas = s.areas.flatMap { area ->
+            val label = SafetyLayerLogic.labelUnder(area.label, area.byCategory, chip) ?: CrimeLabel.NONE
+            area.polygons.map { polygon(it, SafetyLayerLogic.fill(label, dark), SafetyLayerLogic.areaOpacity(label)) }
+        }
+        val figure = s.figure?.let { f ->
+            SafetyLayerLogic.labelUnder(f.label, f.byCategory, chip)?.let { label ->
+                f.rings.map { polygon(listOf(it), SafetyLayerLogic.fill(label, dark), SafetyLayerLogic.areaOpacity(label)) }
+            }
+        }
+        return areas + figure.orEmpty()
+    }
+
+    private fun rings(item: OverviewItem, chip: SafetyChip, dark: Boolean): List<Feature> {
         val label = SafetyLayerLogic.labelUnder(item.label, item.byCategory, chip) ?: return emptyList()
-        return item.polygons().map { polygon(listOf(it), label, opacity(label)) }
+        return item.polygons().map { polygon(listOf(it), SafetyLayerLogic.fill(label, dark), SafetyLayerLogic.overviewOpacity(label)) }
     }
 
     /** [rings] are the outer ring and its holes, flat lat, lng pairs. */
-    private fun polygon(rings: List<DoubleArray>, label: CrimeLabel, opacity: Double): Feature =
+    private fun polygon(rings: List<DoubleArray>, color: String, opacity: Double): Feature =
         Feature.fromGeometry(Polygon.fromLngLats(rings.map(::closedRing))).apply {
-            addStringProperty("c", SafetyLayerLogic.fill(label))
+            addStringProperty("c", color)
             addNumberProperty("o", opacity)
         }
 
@@ -182,7 +184,7 @@ internal class SafetyLayerDrawing private constructor(private val style: Style) 
 
     private fun addLayers() {
         if (style.getLayer(AREA_FILL) != null) return
-        listOf(OV_BACK_SRC, OV_POLY_SRC, OV_CIRC_SRC, OV_DOT_SRC, AREA_SRC, HEAT_SRC).forEach { style.ensureEmptyGeoJson(it) }
+        listOf(OV_BACK_SRC, OV_POLY_SRC, OV_CIRC_SRC, OV_DOT_SRC, AREA_SRC, SQUARE_SRC).forEach { style.ensureEmptyGeoJson(it) }
         val color = Expression.toColor(Expression.get("c"))
         fun fill(id: String, src: String, opacity: Expression = Expression.get("o")) =
             FillLayer(id, src).withProperties(PropertyFactory.fillColor(color), PropertyFactory.fillOpacity(opacity))
@@ -197,14 +199,15 @@ internal class SafetyLayerDrawing private constructor(private val style: Style) 
         placeShading(
             listOf(
                 fill(OV_BACK_FILL, OV_BACK_SRC),
-                line(OV_BACK_LINE, OV_BACK_SRC, 1f, 0.5f).withProperties(PropertyFactory.lineDasharray(arrayOf(2f, 2f))),
+                line(OV_BACK_LINE, OV_BACK_SRC, 1f, 0.5f),
                 fill(OV_FILL, OV_POLY_SRC, fade),
                 line(OV_LINE, OV_POLY_SRC, 0.8f, 0.5f),
                 fill(OV_CIRC_FILL, OV_CIRC_SRC),
                 line(OV_CIRC_LINE, OV_CIRC_SRC, 1f, 0.6f),
                 fill(AREA_FILL, AREA_SRC),
                 line(AREA_LINE, AREA_SRC, 0.8f, 0.5f),
-                heat(),
+                // Without antialiasing, which draws a hairline around every square and shows the grid.
+                fill(SQUARES, SQUARE_SRC).withProperties(PropertyFactory.fillAntialias(false)),
             ),
         )
         style.place(
@@ -215,18 +218,6 @@ internal class SafetyLayerDrawing private constructor(private val style: Style) 
         )
     }
 
-    private fun heat() = HeatmapLayer(HEAT, HEAT_SRC).withProperties(
-        PropertyFactory.heatmapWeight(Expression.get("w")),
-        PropertyFactory.heatmapRadius(byZoom(SafetyLayerLogic.HEAT_RADIUS)),
-        PropertyFactory.heatmapOpacity(SafetyPalette.HEAT_OPACITY),
-        PropertyFactory.heatmapColor(
-            Expression.interpolate(
-                Expression.linear(), Expression.heatmapDensity(),
-                *SafetyPalette.HEAT.map { (density, hex, alpha) -> Expression.stop(density, rgba(hex, alpha)) }.toTypedArray(),
-            ),
-        ),
-    )
-
     /** Adds [layers], bottom to top, where [MapLayerOrder.shapes] puts a shading: over the roads and any imagery, under the route and every label. */
     private fun placeShading(layers: List<Layer>) {
         var slot = MapLayerOrder.shapes(StyleStack(style))
@@ -234,14 +225,6 @@ internal class SafetyLayerDrawing private constructor(private val style: Style) 
             style.place(layer, slot)
             if (slot is MapLayerOrder.Slot.Above) slot = MapLayerOrder.Slot.Above(layer.id)
         }
-    }
-
-    private fun byZoom(stops: List<Pair<Double, Double>>) =
-        Expression.interpolate(Expression.linear(), Expression.zoom(), *stops.map { (zoom, value) -> Expression.stop(zoom, value) }.toTypedArray())
-
-    private fun rgba(hex: String, alpha: Double): Expression {
-        val c = android.graphics.Color.parseColor(hex)
-        return Expression.rgba(android.graphics.Color.red(c), android.graphics.Color.green(c), android.graphics.Color.blue(c), alpha)
     }
 
     companion object {
@@ -259,14 +242,11 @@ internal class SafetyLayerDrawing private constructor(private val style: Style) 
 internal object SafetyLayerTap {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
-    /** [box] is the finger's reach around the tap, in screen pixels. */
-    fun handle(map: org.maplibre.android.maps.MapLibreMap, box: android.graphics.RectF, tapped: LatLng, navMode: Boolean): Boolean {
+    fun handle(tapped: LatLng, navMode: Boolean): Boolean {
         // The page needs an answer from the repository: while that is not allowed the tap belongs to the map.
         if (!SafetyLayer.on.value || navMode || !SafetyNotes.allowed()) return false
         val state = SafetyLayerFeed.state.value
-        val corner = map.projection.fromScreenLocation(android.graphics.PointF(box.right, box.bottom))
-        val reach = abs(corner.latitude - tapped.lat) to SafetyRepository.lngDelta(corner.longitude, tapped.lng)
-        val name = SafetyLayerLogic.tapHit(state, tapped.lat, tapped.lng, reach, SafetyLayerLogic.effectiveChip(SafetyLayer.chip.value, state.kinds)) ?: return false
+        val name = SafetyLayerLogic.tapHit(state, tapped.lat, tapped.lng, SafetyLayerLogic.effectiveChip(SafetyLayer.chip.value, state.kinds)) ?: return false
         scope.launch {
             val a = runCatching { SafetyNotes.assess(tapped) }.getOrNull() ?: return@launch
             SafetyOverlay.show(a, name.ifEmpty { app.vela.ui.AppLocale.appResources?.getString(R.string.safety_this_spot).orEmpty() }, tapped)

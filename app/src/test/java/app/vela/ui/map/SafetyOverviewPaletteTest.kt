@@ -31,9 +31,9 @@ class SafetyOverviewPaletteTest {
     private val protanopia = arrayOf(doubleArrayOf(0.152286, 1.052583, -0.204868), doubleArrayOf(0.114503, 0.786281, 0.099216), doubleArrayOf(-0.003882, -0.048116, 1.051998))
 
     @Test fun `the ramp separates by lightness for normal vision, deuteranopia and protanopia`() {
-        val low = rgb(SafetyLayerLogic.fill(CrimeLabel.LOW))
-        val mod = rgb(SafetyLayerLogic.fill(CrimeLabel.MODERATE))
-        val high = rgb(SafetyLayerLogic.fill(CrimeLabel.HIGH))
+        val low = rgb(SafetyLayerLogic.fill(CrimeLabel.LOW, dark = false))
+        val mod = rgb(SafetyLayerLogic.fill(CrimeLabel.MODERATE, dark = false))
+        val high = rgb(SafetyLayerLogic.fill(CrimeLabel.HIGH, dark = false))
         for (m in listOf(null, deuteranopia, protanopia)) {
             val l = luminance(low, m); val o = luminance(mod, m); val h = luminance(high, m)
             assertTrue("low lighter than moderate", l - o > 0.12)
@@ -41,20 +41,25 @@ class SafetyOverviewPaletteTest {
         }
     }
 
+    @Test fun `the top color stands out from the dark legend card`() {
+        val card = luminance(rgb("#393939"), null)
+        assertTrue((luminance(rgb(SafetyLayerLogic.fill(CrimeLabel.HIGH, dark = true)), null) + 0.05) / (card + 0.05) > 4)
+    }
+
     @Test fun `fills are light and grow with the level`() {
         assertTrue(SafetyLayerLogic.overviewOpacity(CrimeLabel.LOW) < SafetyLayerLogic.overviewOpacity(CrimeLabel.MODERATE))
         assertTrue(SafetyLayerLogic.overviewOpacity(CrimeLabel.MODERATE) < SafetyLayerLogic.overviewOpacity(CrimeLabel.HIGH))
         assertTrue(SafetyLayerLogic.overviewOpacity(CrimeLabel.HIGH) <= 0.35)
-        assertTrue(SafetyLayerLogic.BACKDROP_OPACITY < SafetyLayerLogic.overviewOpacity(CrimeLabel.LOW))
+        assertTrue(SafetyLayerLogic.NO_DATA_OPACITY < SafetyLayerLogic.overviewOpacity(CrimeLabel.LOW))
         assertTrue(SafetyLayerLogic.MUNI_FADE_FACTOR < 1.0 && SafetyLayerLogic.MUNI_FADE_ZOOM in 6.0..8.0)
     }
 
-    @Test fun `the legend names country figures only for a regional view that has them`() {
+    @Test fun `the legend has gray only for a regional view with land that has no figure of its own`() {
         val levels = listOf(SafetyLayerLogic.LegendEntry.LOW, SafetyLayerLogic.LegendEntry.MODERATE, SafetyLayerLogic.LegendEntry.HIGH)
         fun view(tier: OverviewTier, vararg backdrop: OverviewItem) = SafetyMapState(answered = true, overview = SafetyOverviewShown(tier, listOf(town), backdrop.toList()))
-        assertEquals(levels + SafetyLayerLogic.LegendEntry.FALLBACK, SafetyLayerLogic.legendEntries(view(OverviewTier.CITY, town)))
-        assertEquals(levels, SafetyLayerLogic.legendEntries(view(OverviewTier.CITY)))
-        assertEquals(levels, SafetyLayerLogic.legendEntries(view(OverviewTier.COUNTRY, town)))
-        assertEquals("a blank map names no colors", emptyList<Any>(), SafetyLayerLogic.legendEntries(SafetyMapState(answered = true)))
+        assertEquals(levels + SafetyLayerLogic.LegendEntry.ZOOM_IN, SafetyLayerLogic.legendEntries(view(OverviewTier.CITY, town), SafetyChip.ALL))
+        assertEquals(levels, SafetyLayerLogic.legendEntries(view(OverviewTier.CITY), SafetyChip.ALL))
+        assertEquals(levels, SafetyLayerLogic.legendEntries(view(OverviewTier.COUNTRY, town), SafetyChip.ALL))
+        assertEquals("a blank map names no colors", emptyList<Any>(), SafetyLayerLogic.legendEntries(SafetyMapState(answered = true), SafetyChip.ALL))
     }
 }
