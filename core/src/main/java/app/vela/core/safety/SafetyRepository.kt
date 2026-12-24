@@ -15,6 +15,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -238,13 +239,38 @@ class SafetyRepository(
 
     private fun cachedRaw(p: LatLng, placeIso: String? = null): SafetyAssessment? {
         val c = snap(p)
+        return storedAt(c, p, placeIso) ?: worldCached(c, p, placeIso)
+    }
+
+    /** The stored answer of the profiles that hold the place, else its neighborhood table's; null when neither has one. */
+    private fun storedAt(c: LatLng, p: LatLng, placeIso: String?): SafetyAssessment? {
         // Every profile that holds the cell, in the order assessRaw tries them: the first stored answer wins.
         for (profile in SafetyProfiles.matching(c, placeIso)) {
             val stored = store.get(key(profile, c))?.takeIf { (at, _) -> clock() - at in 0 until ttlFor(profile.sourceId) }
             if (stored == null) { hoodAssess(p)?.let { return it }; continue }
             return SafetyCodec.decode(stored.second)
         }
-        return worldCached(c, p, placeIso)
+        return null
+    }
+
+    /**
+     * The answer of the bundled tables, in the order [assessThrough] tries them: neighborhood, area, city, country. Sources that would have
+     * to ask the network get no reply ([NoRequests]) and are passed over. It is not stored, so the live answer still comes once it can.
+     */
+    private suspend fun bundledAt(c: LatLng, p: LatLng, placeIso: String?): SafetyAssessment? = withContext(NoRequests) {
+        hoodAssess(p)?.let { return@withContext it }
+        val req = SafetyRequest(c, SafetyWindow(today()))
+        suspend fun area(profile: SafetyProfile): SafetyAssessment? {
+            val source = sources[profile.sourceId]?.takeIf { !profile.listsReports } ?: return null
+            val data = (load(source, req) as? SafetyResult.Data)?.value as? AreaData ?: return null
+            return SafetyScorer.scoreArea(data, c, source.creditFor(data), clock())
+        }
+        for (profile in SafetyProfiles.matching(c, placeIso)) {
+            if (cityRowFirst(profile, p, placeIso)) break
+            area(profile)?.let { return@withContext it }
+        }
+        if (world == null) return@withContext null
+        canadaProfile(p, placeIso)?.let { (profile, _) -> area(profile) } ?: world.assess(c, clock(), placeIso)
     }
 
     /**
@@ -325,7 +351,7 @@ class SafetyRepository(
         val hood = if (preferHood) hoodAssess(p) else null
         val a = hood ?: bakedAt(SafetyProfiles.matching(c, placeIso), c)?.let { (profile, square) ->
             bakedAnswer(square, profile, c)
-        } ?: cachedRaw(p, placeIso)
+        } ?: storedAt(c, p, placeIso) ?: bundledAt(c, p, placeIso)
         return classified(p, a, placeIso)
     }
 
@@ -343,9 +369,13 @@ class SafetyRepository(
             val bakedOn = square.bakedOn
             if (bakedOn == null || Instant.ofEpochMilli(live.computedAtMs).atZone(ZoneOffset.UTC).toLocalDate() > bakedOn) return live
         }
-        val baked = SafetyScorer.scoreSquare(square, c, profile.cityName, clock())
+        val baked = SafetyScorer.scoreSquare(square, c, bakedArea(square, profile), clock())
         return if (live == null) baked else SafetyScorer.withDetails(baked, live)
     }
+
+    /** What a place in [square] is labeled with: the police force's area where one profile covers many forces, else the profile's city. */
+    private fun bakedArea(square: CrimeSquare, profile: SafetyProfile): String =
+        if (profile.sourceId == "uk-police") UkForceRates.areaName(square.source.id.substringAfter('/')) else profile.cityName
 
     /**
      * [shown], an answer from a baked square, with the details only the live feed has ([SafetyScorer.withDetails]). Asks the feed unless its
@@ -393,7 +423,7 @@ class SafetyRepository(
             return hoodAssess(p) ?: assessThrough(rest, c, p, placeIso)
         }
         // Finest level first: a bundled city row is finer than a NUTS region, so it answers before the region profiles (Spain's municipal table is a city level of its own and keeps its place).
-        if (profile.sourceId == "eurostat-region" && profile.id != "eu-es" && world != null && cityRowHolds(p, placeIso)) return worldAssess(c, p, placeIso)
+        if (cityRowFirst(profile, p, placeIso)) return worldAssess(c, p, placeIso)
         val source = sources[profile.sourceId] ?: return handOver("no-source")
         if (sourceWaiting(profile) && pointCachedQuiet(profile, c) == null) return handOver("source-waiting")
         val k = key(profile, c)
@@ -434,6 +464,10 @@ class SafetyRepository(
         if (isUk) logUkFallback(reason ?: "unknown", w)
         return w
     }
+
+    /** True when a bundled city row answers for [p] ahead of [profile], a region table. */
+    private fun cityRowFirst(profile: SafetyProfile, p: LatLng, placeIso: String?): Boolean =
+        profile.sourceId == "eurostat-region" && profile.id != "eu-es" && world != null && cityRowHolds(p, placeIso)
 
     /** True when a bundled city row holds [p] inside the place's own country (the row [SafetyWorldSource.assess] would answer with). */
     private fun cityRowHolds(p: LatLng, placeIso: String?): Boolean =
@@ -545,7 +579,7 @@ class SafetyRepository(
                         null
                     }
                 }
-                val scored = SafetyScorer.scorePoints(data, req, baseline, e, source.attribution, now)
+                val scored = SafetyScorer.scorePoints(data, req, baseline, e, source.creditFor(data), now)
                 if (e == null && deferred != null) launchExposureRefine(deferred, data, req, baseline, source, k)
                 scored
             }
@@ -557,7 +591,7 @@ class SafetyRepository(
                 } catch (e: Exception) {
                     null
                 }
-                SafetyScorer.scoreArea(data, c, source.attribution, now, e)
+                SafetyScorer.scoreArea(data, c, source.creditFor(data), now, e)
             }
         }
         store.put(k, now, SafetyCodec.encode(a, (data as? PointData)?.monthsCovered))
@@ -584,7 +618,7 @@ class SafetyRepository(
             if (e == null) { deferred.cancel(); return@launch }
             lockFor(k).withLock {
                 try {
-                    val refined = SafetyScorer.scorePoints(data, req, baseline, e, source.attribution, clock())
+                    val refined = SafetyScorer.scorePoints(data, req, baseline, e, source.creditFor(data), clock())
                     store.put(k, clock(), SafetyCodec.encode(refined, data.monthsCovered))
                 } catch (e: CancellationException) {
                     throw e
@@ -837,6 +871,7 @@ internal object SafetyCodec {
     fun encode(a: SafetyAssessment, monthsCovered: Int? = null): String = buildJsonObject {
         put("lat", a.center.lat); put("lng", a.center.lng); put("src", a.sourceId); put("attr", a.attribution)
         put("period", a.periodLabel); put("unit", a.unitPhrase); put("city", a.cityName)
+        if (a.usualFor != a.cityName) put("usual", a.usualFor)
         put("exp", a.exposureAdjusted); put("trunc", a.truncated); put("at", a.computedAtMs)
         if (a.generalTheft) put("gt", true)
         a.areaSource?.let { d ->
@@ -899,6 +934,7 @@ internal object SafetyCodec {
                     counts.keys, (ad["gt"] as? JsonPrimitive)?.content == "true", compare = true,
                 )
             },
+            usualFor = o.s("usual") ?: o.s("city")!!,
         )
     } catch (e: Exception) {
         null
@@ -913,11 +949,12 @@ internal object SafetyCodec {
         null
     }
 
-    fun encodeBaseline(b: CityBaseline): String = buildJsonObject { put("_name", b.cityName); b.scale.forEach { (c, v) -> put(c.key, v) } }.toString()
+    fun encodeBaseline(b: CityBaseline): String = buildJsonObject { put("_name", b.cityName); put("_usual", b.usualFor); b.scale.forEach { (c, v) -> put(c.key, v) } }.toString()
 
     fun decodeBaseline(cityName: String, json: String): CityBaseline? = try {
         val o = parseObject(json)!!
-        CityBaseline(o.s("_name") ?: cityName, SafetyCategory.entries.mapNotNull { c -> o[c.key].dbl()?.let { c to it } }.toMap())
+        val name = o.s("_name") ?: cityName
+        CityBaseline(name, SafetyCategory.entries.mapNotNull { c -> o[c.key].dbl()?.let { c to it } }.toMap(), o.s("_usual") ?: name)
     } catch (e: Exception) {
         null
     }

@@ -88,6 +88,7 @@ import app.vela.core.safety.SafetyRepository
 import app.vela.core.safety.SafetyScorer
 import app.vela.core.safety.SafetySources
 import app.vela.core.safety.SafetyTier
+import app.vela.core.safety.SafetyWords
 import app.vela.core.safety.SafetyWorldSource
 import app.vela.ui.SheetPalette
 import app.vela.ui.dpadHighlight
@@ -266,18 +267,17 @@ object SafetyUiLogic {
      * ratio, counts, per-100k rates). When the data job's `classification` lands on the assessment, only this function
      * changes: take the label, the unit name, the per-category label, count and included flag from it as given.
      */
-    fun view(a: SafetyAssessment?): SafetyView? {
+    fun view(a: SafetyAssessment?, words: SafetyWords = SafetyTexts.current()): SafetyView? {
         if (a == null) return null
-        a.classification?.let { return classifiedView(a, it) }
+        if (a.classification != null) return classifiedView(a, words)
         val figures = visibleCategories(a).map { cat ->
             val n = a.notices.firstOrNull { it.category == cat }
             SafetyFigure(cat, a.counts[cat], a.ratesPer100k[cat], n?.ratio, n?.let { fallbackLevel(it.ratio) })
         }.sortedWith(compareByDescending<SafetyFigure> { it.ratio ?: -1.0 }.thenByDescending { it.count ?: 0 })
         val unit = if (a.tier == SafetyTier.POINT) "" else a.areaName
         val period = when {
-            a.tier == SafetyTier.POINT || a.tier == SafetyTier.NEIGHBOURHOOD -> "in the past 12 months"
-            a.periodLabel.isBlank() -> ""
-            else -> "in ${a.periodLabel}"
+            a.tier == SafetyTier.POINT || (a.tier == SafetyTier.NEIGHBOURHOOD && a.periodLabel.isBlank()) -> words.periodYear()
+            else -> app.vela.core.safety.SafetyPageModels.periodText(a.periodLabel, app.vela.core.safety.FigureScope.CITY, words)
         }
         val top = a.notices.maxOfOrNull { it.ratio }
         // A bundled area table's answer with no classifier label (its country has no homicide anchor) and every count under the
@@ -293,18 +293,8 @@ object SafetyUiLogic {
         CrimeLabel.NONE -> null
     }
 
-    /** The plain plural for a classifier kind, by its key. */
-    fun nounForKey(key: String, plural: String): String = SafetyClassifier.kind(key)?.plural ?: plural
-
-    /** Kinds phrase from the classifier's main kinds (already by contribution): at most two, none named for a low area. */
-    fun classifiedKinds(c: CrimeClassification, level: ShownLevel): String? {
-        if (level == ShownLevel.LOW) return "few reports of any kind"
-        val nouns = c.mainKinds.filter { it.included }.take(2).map { nounForKey(it.key, it.plural) }
-        return if (nouns.isEmpty()) null else "mostly " + nouns.joinToString(" and ")
-    }
-
-    private fun classifiedView(a: SafetyAssessment, c: CrimeClassification): SafetyView? {
-        val m = app.vela.core.safety.SafetyPageModels.of(a) ?: return null
+    private fun classifiedView(a: SafetyAssessment, words: SafetyWords): SafetyView? {
+        val m = app.vela.core.safety.SafetyPageModels.of(a, words) ?: return null
         val level = shown(m.level) ?: return null
         val figures = m.figures.map { f ->
             SafetyFigure(f.category, f.count, f.ratePer100k, null, f.level?.let { shown(it) }, f.included, f.name, f.noun, f.line, f.key, f.comparison, f.detail)
@@ -313,20 +303,17 @@ object SafetyUiLogic {
     }
 
     /** "2026-11-28T05:00:00.000Z" -> "Nov 2026"; blank when it does not read as a date. */
-    fun monthYear(iso: String): String {
+    fun monthYear(iso: String, words: SafetyWords = SafetyTexts.current()): String {
         val t = iso.trim()
         if (t.length < 7 || t[4] != '-') return ""
         val year = t.substring(0, 4)
         val i = (t.substring(5, 7).toIntOrNull() ?: return "") - 1
         if (year.toIntOrNull() == null || i !in 0..11) return ""
-        return "${listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")[i]} $year"
+        return words.period("${listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")[i]} $year")
     }
 
     /** The label to draw; null = no data, nothing drawn. */
     fun shownLevel(a: SafetyAssessment?): ShownLevel? = view(a)?.level
-
-    /** The plain plural for a kind of crime in the second line, one per category, lower case. */
-    fun kindNoun(c: SafetyCategory): String = c.noun
 
     /** One kind is "mostly X" alone when it makes up at least this share of the reports counted in the level. */
     const val DOMINANT_SHARE = 0.6
@@ -334,57 +321,63 @@ object SafetyUiLogic {
     const val STAND_OUT_SHARE = 0.5
     const val STAND_OUT_MIN = 10
 
-    private fun noun(f: SafetyFigure): String = f.noun ?: f.category?.let { kindNoun(it) } ?: ""
+    private fun noun(f: SafetyFigure, words: SafetyWords): String = f.noun ?: f.category?.let { words.kindNoun(it.key, it.noun) } ?: ""
 
     private fun weight(f: SafetyFigure): Double = f.count?.toDouble() ?: f.ratePer100k ?: 0.0
 
     /** The kinds phrase of the second line, from the figures counted in the level: "mostly assaults and robberies", "mostly car break-ins", "some car break-ins", "few reports of any kind"; null when a raised area has nothing to name. */
-    fun kindsText(figures: List<SafetyFigure>, level: ShownLevel): String? {
+    fun kindsText(figures: List<SafetyFigure>, level: ShownLevel, words: SafetyWords = SafetyTexts.current()): String? {
         val ranked = figures.filter { it.included }.map { it to weight(it) }.filter { it.second > 0 }.sortedByDescending { it.second }
         val top = ranked.firstOrNull()
         val total = ranked.sumOf { it.second }
         if (level == ShownLevel.LOW) {
             val standsOut = top != null && top.second / total >= STAND_OUT_SHARE && top.second >= STAND_OUT_MIN &&
                 (ranked.size < 2 || top.second >= 2 * ranked[1].second)
-            return if (standsOut) "some ${noun(top!!.first)}" else "few reports of any kind"
+            return if (standsOut) words.some(noun(top!!.first, words)) else words.fewReports()
         }
         if (top == null) return null
-        if (ranked.size == 1 || top.second / total >= DOMINANT_SHARE) return "mostly ${noun(top.first)}"
-        return "mostly ${noun(top.first)} and ${noun(ranked[1].first)}"
+        if (ranked.size == 1 || top.second / total >= DOMINANT_SHARE) return words.mostly(noun(top.first, words), null)
+        return words.mostly(noun(top.first, words), noun(ranked[1].first, words))
     }
 
-    /** What a figure stands for when it covers a whole country, or a whole city with no kinds to name: "figure for the whole country". */
-    fun figureLine(tier: SafetyTier?, level: ShownLevel?, hasKinds: Boolean = false, scopeWord: String? = null): String? {
+    /** What a figure stands for when it covers a whole country, or a whole city with no kinds to name: "figure for the whole country, 2023". [period] is the country figure's year. */
+    fun figureLine(
+        tier: SafetyTier?, level: ShownLevel?, hasKinds: Boolean = false, scopeWord: String? = null, period: String = "", words: SafetyWords = SafetyTexts.current(),
+    ): String? {
         if (level == null) return null
         return when (tier) {
-            SafetyTier.COUNTRY -> "figure for the whole country"
-            SafetyTier.CITY -> if (hasKinds) null else "figure for the whole ${scopeWord?.lowercase() ?: "city"}"
+            SafetyTier.COUNTRY -> words.wholeArea(words.areaWord("country"), period)
+            SafetyTier.CITY -> if (hasKinds) null else words.wholeArea(scopeWord ?: words.areaWord("city"), "")
             else -> null
         }
     }
 
-    /** The row's second line: "Moss Park · mostly assaults and robberies"; the area alone when no kinds can be named. Never empty. */
-    fun secondLine(v: SafetyView, sheetTitle: String? = null): String {
-        val named = if (v.classified) v.kinds else v.level?.let { kindsText(v.figures, it) }
-        // A table with only an all-offenses total names no kind and never the "<area> data" wording: "Kitwe · all reported offenses".
-        if (v.model?.totalsOnly == true) return listOf(v.area, named).filter { !it.isNullOrBlank() }.joinToString(" · ")
-        // Canada's police-service and province levels name the level they used: "Brandon police data", "Saskatchewan data".
+    /** The row's second line: "Etobicoke · mostly assaults and robberies"; the area alone when no kinds can be named. Never empty. */
+    fun secondLine(v: SafetyView, sheetTitle: String? = null, words: SafetyWords = SafetyTexts.current()): String {
+        fun line(vararg parts: String?) = parts.filter { !it.isNullOrBlank() }.joinToString(" · ")
+        val named = if (v.classified) v.kinds else v.level?.let { kindsText(v.figures, it, words) }
+        // A table with only an all-offenses total names no kind and never the "<area> data" wording: "Ontario · all reported crime".
+        if (v.model?.totalsOnly == true) return line(v.area, named)
+        // Canada's police-service and province levels name the level they used: "Halifax police data", "Ontario data".
         when (v.model?.scope) {
-            app.vela.core.safety.FigureScope.POLICE -> return listOf("${v.area} police data", named).filter { !it.isNullOrBlank() }.joinToString(" · ")
-            app.vela.core.safety.FigureScope.PROVINCE -> return listOf("${v.area} data", named).filter { !it.isNullOrBlank() }.joinToString(" · ")
+            // A name that already says police ("Peel Regional Police") does not say it twice.
+            app.vela.core.safety.FigureScope.POLICE -> return line(if (v.area.contains("police", ignoreCase = true)) words.areaData(v.area) else words.policeData(v.area), named)
+            app.vela.core.safety.FigureScope.PROVINCE -> return line(words.areaData(v.area), named)
             else -> {}
         }
-        if (!v.leveled) return listOf(v.area, named).filter { !it.isNullOrBlank() }.joinToString(" · ")
-        val kinds = figureLine(v.tier, v.level, named != null && v.level != ShownLevel.LOW, v.model?.scopeWord?.takeIf { it.isNotEmpty() }) ?: named
-        // An area sheet whose title already says the area ("Seoul") leaves it out of the line, unless nothing else is left to say.
+        if (!v.leveled) return line(v.area, named)
+        val kinds = figureLine(
+            v.tier, v.level, named != null && v.level != ShownLevel.LOW, v.model?.scopeWord?.takeIf { it.isNotEmpty() }, v.model?.sourcePeriod.orEmpty(), words,
+        ) ?: named
+        // An area sheet whose title already says the area ("Paris") leaves it out of the line, unless nothing else is left to say.
         val area = if (!sheetTitle.isNullOrBlank() && !kinds.isNullOrBlank() && app.vela.core.safety.AdminNames.sameName(v.area, sheetTitle)) null else v.area
-        return listOf(area, kinds).filter { !it.isNullOrBlank() }.joinToString(" · ")
+        return line(area, kinds)
     }
 
     /** The counts line under a category: "268 reports in the past 12 months", "1 report", or the per-100k rate for a rates-only source. */
-    fun countsLine(f: SafetyFigure, periodPhrase: String): String = when {
-        f.count != null -> (if (f.count == 1) "1 report" else "${grouped(f.count)} reports") + if (periodPhrase.isNotBlank()) " $periodPhrase" else ""
-        f.ratePer100k != null -> "${SafetyScorer.ratioText(f.ratePer100k)} per 100,000 people"
+    fun countsLine(f: SafetyFigure, periodPhrase: String, words: SafetyWords = SafetyTexts.current()): String = when {
+        f.count != null -> words.reports(f.count) + if (periodPhrase.isNotBlank()) " $periodPhrase" else ""
+        f.ratePer100k != null -> words.rate(SafetyScorer.ratioText(f.ratePer100k))
         else -> ""
     }
 
@@ -418,9 +411,6 @@ object SafetyUiLogic {
     fun placeLine(placeName: String, cityName: String): String =
         listOf(placeName, cityName).map { it.trim() }.filter { it.isNotEmpty() }.distinct().joinToString(" · ")
 
-    /** 1234567 -> "1,234,567" (US grouping, the app's count style). */
-    fun grouped(n: Int): String = String.format(Locale.US, "%,d", n)
-
     /** Vehicle crime (theft of/from a vehicle) is elevated when it has a notice. */
     fun parkingElevated(a: SafetyAssessment?): Boolean =
         a?.notices?.any { it.category == SafetyCategory.VEHICLE } == true
@@ -440,8 +430,9 @@ object SafetyUiLogic {
     fun perAreaContext(a: SafetyAssessment): Boolean =
         a.tier == SafetyTier.NEIGHBOURHOOD && a.classification?.denominator == app.vela.core.safety.Denominator.AREA
 
-    /** "6 pm to 9 pm (34% of reports with a time)". Extra detail only; it never changes a level. */
-    fun busiestLine(b: BusiestHours): String = "${b.label} (${(b.share * 100).roundToInt()}% of reports with a time)"
+    /** "6 pm to 9 pm (34% of reports that give a time)". Extra detail only; it never changes a level. */
+    fun busiestLine(b: BusiestHours, words: SafetyWords = SafetyTexts.current()): String =
+        words.busiest(b.startHour, (b.startHour + 3) % 24, (b.share * 100).roundToInt())
 }
 
 /** The open safety page's request: set by the place row or the route warning, drawn by [SafetyHost]. */
@@ -468,7 +459,9 @@ internal fun rememberSafety(loc: LatLng?, placeIso: String? = null, preferHood: 
     val allowed = SafetyNotes.allowed()
     var reading by androidx.compose.runtime.remember(loc?.lat, loc?.lng, SafetyNotes.on.value, preferHood, area) { mutableStateOf<SafetyReading?>(null) }
     androidx.compose.runtime.LaunchedEffect(loc?.lat, loc?.lng, allowed, placeIso, preferHood, area) {
-        reading = if (loc == null || !SafetyNotes.on.value) null else SafetyNotes.read(loc, placeIso, preferHood, area)
+        val read = if (loc == null || !SafetyNotes.on.value) null else SafetyNotes.read(loc, placeIso, preferHood, area)
+        // A row that is up stays up when the network goes: only a live answer may take it away.
+        if (read != null || allowed) reading = read
     }
     return reading
 }
@@ -548,7 +541,7 @@ internal fun SafetyLevelRow(level: ShownLevel, title: String, sub: String, dark:
         Column(Modifier.weight(1f).padding(vertical = if (card) 8.dp else 0.dp)) {
             val titleTint = if (tape) Color(SafetyTape.titleArgb(dark)) else if (neutral) ink else Color(SafetyUiLogic.levelTintArgb(level, dark))
             Text(title, style = SAFETY_INFO_TEXT, color = titleTint, maxLines = 2)
-            Text(sub, style = SAFETY_INFO_TEXT.copy(fontSize = 13.sp, lineHeight = 18.sp), color = dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(sub, style = SAFETY_INFO_TEXT.copy(fontSize = 13.sp, lineHeight = 18.sp), color = dim, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         Icon(Sym.ChevronRight, contentDescription = null, tint = dim, modifier = Modifier.size(24.dp))
     }
@@ -664,7 +657,7 @@ private fun SafetyFigureRow(f: SafetyFigure, periodPhrase: String, dark: Boolean
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(f.name ?: f.category?.headline.orEmpty(), style = t.bodyLarge, color = ink, modifier = Modifier.weight(1f))
+                Text(f.name ?: f.category?.let { SafetyTexts.current().kindTitle(it.key, it.headline) }.orEmpty(), style = t.bodyLarge, color = ink, modifier = Modifier.weight(1f))
                 // The level word at body size in Google's status color: no dot, no bold, no oversized colored word.
                 f.level?.let { l -> Text(stringResource(l.wordRes), style = t.bodyLarge, color = Color(SafetyUiLogic.levelTintArgb(l, dark)), modifier = Modifier.padding(start = 12.dp)) }
                 if (expandable) {
@@ -695,7 +688,7 @@ private fun SafetyFigureRow(f: SafetyFigure, periodPhrase: String, dark: Boolean
  * The safety page: a full-height page in the "Your visits" style (title bar with back, scrolling body): the area name,
  * one row per category with data (worst first, each with its own label), the busiest hours, the parking note, recent
  * incidents and a dim caption with the source and the months covered. Categories the source does not record are absent,
- * never a placeholder; those it records but leaves out of the level sit under "Not counted in the level".
+ * never a placeholder; those it records but leaves out of the level sit under "Not used in the rating".
  */
 @Composable
 private fun SafetyPage(req: SafetyOverlay.Req, onClose: () -> Unit) {
@@ -738,6 +731,7 @@ private fun SafetyPage(req: SafetyOverlay.Req, onClose: () -> Unit) {
                     Text(stringResource(level.titleRes), style = MaterialTheme.typography.titleMedium, color = Color(SafetyUiLogic.levelTintArgb(level, dark)), modifier = Modifier.padding(top = 4.dp))
                 }
                 if (SafetyUiLogic.perAreaContext(a)) Text(stringResource(R.string.safety_per_area_context), style = MaterialTheme.typography.bodyMedium, color = sub, modifier = Modifier.padding(top = 4.dp))
+                v?.model?.scaleNote?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = sub, modifier = Modifier.padding(top = 4.dp)) }
                 val figures = v?.figures.orEmpty()
                 val period = v?.periodPhrase.orEmpty()
                 var openKey by androidx.compose.runtime.remember { mutableStateOf<String?>(null) }
@@ -758,7 +752,7 @@ private fun SafetyPage(req: SafetyOverlay.Req, onClose: () -> Unit) {
                     SafetySectionTitle(stringResource(R.string.safety_busiest_title), ink)
                     SafetyGroup(dark) { SafetyNoteRow(SymOutlined.Schedule, sub, SafetyUiLogic.busiestLine(b), dark, ink) }
                 }
-                val vehicleFigure = v?.model?.elevated?.firstOrNull { it.category == SafetyCategory.VEHICLE }
+                val vehicleFigure = v?.model?.elevated?.firstOrNull { it.category == SafetyCategory.VEHICLE && (it.ratio ?: Double.MAX_VALUE) >= app.vela.core.safety.SafetyPageModels.ABOVE_AVERAGE }
                 if (if (v?.model != null) vehicleFigure != null else SafetyUiLogic.parkingElevated(a)) {
                     SafetyGroup(dark, Modifier.padding(top = 8.dp)) { SafetyNoteRow(SymOutlined.LocalParking, sub, stringResource(R.string.safety_parking_note), dark, ink) }
                 }
@@ -776,7 +770,7 @@ private fun SafetyPage(req: SafetyOverlay.Req, onClose: () -> Unit) {
                     }
                 }
                 val basis = v?.model?.basis
-                if (basis == app.vela.core.safety.SafetyPageModels.FEW_RESIDENTS_NOTE) {
+                if (basis != null && v?.model?.countsOnly == true) {
                     Text(basis, style = MaterialTheme.typography.bodyMedium, color = sub, modifier = Modifier.padding(top = 16.dp))
                 }
                 val sourceLabel = app.vela.core.safety.SourceNames.display(v?.model?.sourceName ?: a.attribution)
@@ -809,7 +803,7 @@ private fun SafetyPage(req: SafetyOverlay.Req, onClose: () -> Unit) {
             }
         }
         if (aboutOpen) {
-            val detailBasis = v?.model?.basis?.takeIf { it != app.vela.core.safety.SafetyPageModels.FEW_RESIDENTS_NOTE }
+            val detailBasis = v?.model?.takeIf { !it.countsOnly }?.basis
                 ?: stringResource(R.string.safety_about_default)
             app.vela.ui.VelaDialog(
                 onDismissRequest = { aboutOpen = false },

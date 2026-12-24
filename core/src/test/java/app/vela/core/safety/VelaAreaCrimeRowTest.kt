@@ -40,8 +40,8 @@ class VelaAreaCrimeRowTest {
         assertEquals(FigureScope.COUNTRY, model.scope)
         assertEquals("Belgium", model.area)
         assertEquals(SafetyTier.COUNTRY, model.tier)
-        assertNotEquals("Municipality", model.scopeWord)
-        assertEquals("Country", model.scopeWord)
+        assertNotEquals("municipality", model.scopeWord)
+        assertEquals("country", model.scopeWord)
     }
 
     @Test fun `a region with no table of its own gets no crime row`() {

@@ -49,7 +49,7 @@ class SafetyForceBaselineTest {
         assertEquals(0.86, tv.scaleFor(SafetyCategory.VIOLENCE), 0.011)
         assertEquals(1.0, UkForceRates.baseline("metropolitan")!!.scaleFor(SafetyCategory.THEFT_PERSON), 0.0)
         assertEquals("London", UkForceRates.baseline("city-of-london")!!.cityName)
-        assertEquals("England and Wales outside London", UkForceRates.baseline("northern-ireland")!!.cityName)
+        assertEquals("England and Wales outside London", UkForceRates.baseline("northern-ireland")!!.usualFor)
         assertNull(UkForceRates.baseline("atlantis"))
         assertEquals(40, UkForceRates.forceIds.size)
         assertEquals("Devon and Cornwall", UkForceRates.forceName("devon-and-cornwall"))

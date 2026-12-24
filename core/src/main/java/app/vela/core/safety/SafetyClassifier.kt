@@ -116,7 +116,7 @@ object SafetyClassifier {
         CrimeKind("vehicle", "Vehicle crime", "car crime", SeverityClass.VEHICLE, SafetyCategory.VEHICLE),
         // Bike theft follows where bikes are parked (campuses, downtown racks), not personal risk: shown, never in the label.
         CrimeKind("bike", "Bike theft", "bike theft", SeverityClass.EXCLUDED, SafetyCategory.BIKE_THEFT),
-        CrimeKind("weapons", "Weapons crime", "weapons crime", SeverityClass.EXCLUDED, SafetyCategory.WEAPONS),
+        CrimeKind("weapons", "Weapon offenses", "weapon offenses", SeverityClass.EXCLUDED, SafetyCategory.WEAPONS),
     )
     /**
      * General theft, for a row whose theft figure is not person-only (the US agency table's larceny-theft): the Theft chip's
@@ -127,7 +127,7 @@ object SafetyClassifier {
      * The one kind of a table that publishes only an all-offenses total: a row whose rates carry [SafetyCategory.ALL_OFFENSES] is read with it alone, against the country's own total rate.
      * Weighed like vehicle crime (one weight; with a single kind the index does not depend on it). Not in [KINDS]: the neighborhood tiers walk that list.
      */
-    val ALL_OFFENSES = CrimeKind("all_offenses", "All crime", "all crime", SeverityClass.VEHICLE, SafetyCategory.ALL_OFFENSES)
+    val ALL_OFFENSES = CrimeKind("all_offenses", "All reported crime", "all reported crime", SeverityClass.VEHICLE, SafetyCategory.ALL_OFFENSES)
     private val byKey = (KINDS + GENERAL_THEFT + ALL_OFFENSES).associateBy { it.key }
 
     fun kind(key: String): CrimeKind? = byKey[key]

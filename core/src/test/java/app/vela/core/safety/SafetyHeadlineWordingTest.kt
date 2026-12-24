@@ -22,13 +22,13 @@ class SafetyHeadlineWordingTest {
         val m = SafetyPageModels.of(assessment("Singapore", counts, high))!!
         assertEquals(CrimeLabel.LOW, m.level)
         assertTrue(m.figures.all { it.level == null })
-        assertEquals("9 reports in the past 12 months, much more than usual for Singapore", m.figures.first { it.category == SafetyCategory.ROBBERY }.line)
-        assertEquals("40 reports in the past 12 months, more than usual for Singapore", m.figures.first { it.category == SafetyCategory.VEHICLE }.line)
+        assertEquals("9 reports in the past 12 months, well above the usual number for Singapore", m.figures.first { it.category == SafetyCategory.ROBBERY }.line)
+        assertEquals("40 reports in the past 12 months, above the usual number for Singapore", m.figures.first { it.category == SafetyCategory.VEHICLE }.line)
     }
 
     @Test fun `a reference that is not a city is not named`() {
         val m = SafetyPageModels.of(assessment("the Norwegian national rate", counts, high))!!
-        assertTrue(m.figures.all { it.line!!.endsWith("more than usual") })
+        assertTrue(m.figures.all { it.line!!.endsWith("above the usual number") })
     }
 
     @Test fun `a quiet spot keeps its level and says there are few reports`() {

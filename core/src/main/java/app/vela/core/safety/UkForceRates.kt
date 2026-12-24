@@ -72,9 +72,12 @@ object UkForceRates {
     /** The baseline of a police.uk force id ("thames-valley"); London forces are 1.0 by definition; an unknown id is null (no answer). */
     fun baseline(forceId: String): CityBaseline? = when (forceId) {
         "metropolitan", "city-of-london" -> CityBaseline("London", emptyMap())
-        "northern-ireland" -> CityBaseline("England and Wales outside London", scales(OUTSIDE_LONDON))
+        "northern-ireland" -> CityBaseline("Northern Ireland", scales(OUTSIDE_LONDON), usualFor = "England and Wales outside London")
         else -> TABLE[forceId]?.let { CityBaseline(forceName(forceId), scales(it)) }
     }
+
+    /** The name of the area force [forceId] covers, as a place in it is labeled. */
+    fun areaName(forceId: String): String = baseline(forceId)?.cityName ?: forceName(forceId)
 
     /** "thames-valley" to "Thames Valley". */
     fun forceName(id: String): String = id.split('-').joinToString(" ") { w -> if (w == "and") w else w.replaceFirstChar { it.uppercase() } }

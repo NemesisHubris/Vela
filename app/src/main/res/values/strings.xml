@@ -429,10 +429,10 @@
     <string name="settings_google_session_now">Start a new session now</string>
     <string name="settings_google_session_done">New Google session started</string>
     <string name="settings_clear_history">Clear history</string>
-    <string name="settings_clear_history_hint">Recent searches, recent places, parking history and recorded trips. Saved places and lists stay.</string>
+    <string name="settings_clear_history_hint">Recent searches, recent places, parking history, recorded trips and stored safety answers. Saved places and lists stay.</string>
     <string name="settings_clear_history_action">Clear</string>
     <string name="settings_clear_history_confirm_title">Clear all history?</string>
-    <string name="settings_clear_history_confirm_body">Recent searches, recent places, parking history and every recorded trip will be deleted. This cannot be undone. Saved places and lists are not affected.</string>
+    <string name="settings_clear_history_confirm_body">Recent searches, recent places, parking history, stored safety answers and every recorded trip will be deleted. This cannot be undone. Saved places and lists are not affected.</string>
     <string name="settings_clear_history_done">History cleared</string>
     <string name="settings_privacy_button">What data Google receives</string>
     <string name="settings_google_free">Use Vela without Google</string>
@@ -1825,36 +1825,132 @@
     <string name="settings_theme_amoled_for_dark">AMOLED black for dark</string>
     <string name="settings_theme_amoled_for_dark_hint">When the app or the map turns dark on its own, with the system, at sunset or on a night drive, it goes true black instead of dark gray.</string>
     <string name="settings_safety_notes">Safety notes</string>
-    <string name="settings_safety_notes_hint">Shows how much crime the police recorded around a place, as Low, Moderate or High, on its page and on the route card before Start. Asks the police or city open-data source for that area, with the place rounded to about 275 m, and keeps the answer on this phone for up to 30 days. Off = nothing is fetched and nothing shows. Off while offline.</string>
+    <string name="settings_safety_notes_hint">Shows recorded crime around a place as Low, Moderate or High, on its page and on the route card before Start. Vela asks the police or open-data source for that area, with the place rounded to about 275 m, and keeps the answer on this phone for up to 30 days. Turned off, this row and page fetch nothing. The Safety map layer has its own switch. Offline and in low data mode you see what the phone already has.</string>
     <string name="safety_title">Safety</string>
     <string name="safety_level_none">Crime reports</string>
     <string name="safety_level_low">Low crime</string>
     <string name="safety_level_moderate">Moderate crime</string>
     <string name="safety_level_high">High crime</string>
-    <string name="safety_planner_low">Low crime near your destination</string>
-    <string name="safety_planner_moderate">Moderate crime near your destination</string>
-    <string name="safety_planner_high">High crime near your destination</string>
+    <string name="safety_planner_low">Low crime in the destination area</string>
+    <string name="safety_planner_moderate">Moderate crime in the destination area</string>
+    <string name="safety_planner_high">High crime in the destination area</string>
     <string name="safety_word_low">Low</string>
     <string name="safety_word_moderate">Moderate</string>
     <string name="safety_word_high">High</string>
     <string name="safety_row_desc">%1$s. %2$s</string>
-    <string name="safety_tape_text">CAUTION ·</string>
-    <string name="safety_not_counted">Not counted in the level</string>
+    <string name="safety_tape_text">HIGH ·</string>
+    <string name="safety_not_counted">Not used in the rating</string>
     <string name="safety_back">Back</string>
-    <string name="safety_busiest_title">Busiest hours</string>
-    <string name="safety_parking_note">Car crime is common here. Take valuables with you when you park.</string>
-    <string name="safety_recent_title">Recent incidents</string>
+    <string name="safety_busiest_title">Hours with the most reports</string>
+    <string name="safety_parking_note">Car crime is higher than usual in this area. Take valuables with you when you park.</string>
+    <string name="safety_recent_title">Incidents reported nearby in the past 7 days</string>
     <string name="safety_period_source">Source: %1$s · %2$s</string>
     <string name="safety_source_only">Source: %1$s</string>
     <string name="safety_learn_more">Learn more</string>
     <string name="safety_about_title">About safety data</string>
-    <string name="safety_about_default">Every place is rated on one scale from Low to High, from official police and public statistics. The map uses the same ratings.</string>
-    <string name="safety_about_note">Reported figures depend on local reporting practices and may not include every offense type.</string>
+    <string name="safety_about_default">Every place is rated on one scale from Low to High, using police and government statistics. The map uses the same scale.</string>
+    <string name="safety_about_note">Police forces record crime in different ways, and some crimes are never reported. Some kinds of crime may be missing.</string>
     <string name="safety_about_ok">Got it</string>
-    <string name="safety_disclaimer">Counts are police-recorded reports near this spot. No data for a category means it is not published here.</string>
-    <string name="safety_disclaimer_area">Figures are police-recorded reports for %1$s, not this specific spot. No data for a category means it is not published for %1$s.</string>
-    <string name="safety_disclaimer_hood">Counts are police-recorded reports for the whole community of %1$s over the past 12 months, not only this spot. No data for a category means it is not published there.</string>
-    <string name="safety_per_area_context">Few or no residents live in this district. Levels compare reports per square kilometer with the city average.</string>
+    <string name="safety_disclaimer">These are crimes reported to police near this spot. A kind of crime that is not listed is not published here.</string>
+    <string name="safety_disclaimer_area">These figures cover all of %1$s, not this spot. A kind of crime that is not listed is not published for %1$s.</string>
+    <string name="safety_disclaimer_hood">These figures cover all of %1$s, not only this spot. A kind of crime that is not listed is not published there.</string>
+    <string name="safety_per_area_context">Few or no people live in this district, so its rating compares reports per square kilometer with the city average.</string>
+    <string name="safety_disclaimer_total">These figures cover all of %1$s, not this spot. The source publishes one total for all reported crime.</string>
+    <string name="safety_few_residents">Few people live here compared with the number who work or visit, so this page shows report counts and no comparison with an average.</string>
+    <string name="safety_scale_spot">The level uses one scale for every country. The lines below compare this spot with the area around it.</string>
+    <!-- %1$s is a city or police area. -->
+    <string name="safety_scale_spot_city">The level uses one scale for every country. The lines below compare this spot with the usual number for %1$s.</string>
+    <!-- %1$s is an area, %2$s one of the safety_ref texts (the national average). -->
+    <string name="safety_scale_area">The level uses one scale for every country. The lines below compare %1$s with %2$s.</string>
+    <string name="safety_basis_country">The rating for %1$s uses its homicide rate: %2$s per 100,000 people. The middle value for all countries is %3$s.</string>
+    <string name="safety_basis_area">Every place is rated on one scale from Low to High, the same one the map uses. The line under each rating compares %1$s with %2$s. A kind of crime can be rated Low and still be above that average.</string>
+    <string name="safety_around_spot">Around this spot</string>
+    <!-- %1$s is a kind of area (City), %2$s its name. -->
+    <string name="safety_heading">%1$s: %2$s</string>
+    <!-- The period after a number of reports. %1$s is a year or a range of months. -->
+    <string name="safety_period_year">in the past 12 months</string>
+    <string name="safety_period_in">in %1$s</string>
+    <string name="safety_period_from">from %1$s</string>
+    <!-- Two months, such as Nov 2025 to Oct 2026. -->
+    <string name="safety_month_range">%1$s to %2$s</string>
+    <plurals name="safety_reports">
+        <item quantity="one">%1$s report</item>
+        <item quantity="other">%1$s reports</item>
+    </plurals>
+    <string name="safety_rate">%1$s per 100,000 people</string>
+    <!-- What a figure is compared with, inside a sentence. -->
+    <string name="safety_ref_national">the national average</string>
+    <string name="safety_ref_city">the city average</string>
+    <string name="safety_ref_world">the world median</string>
+    <!-- %1$s is a city or a country word, such as Toronto or US. -->
+    <string name="safety_ref_average">the %1$s average</string>
+    <!-- %1$s is one of the safety_ref texts, %2$s its rate: US average 360. -->
+    <string name="safety_ref_rate">%1$s %2$s</string>
+    <!-- %1$s is one of the safety_ref texts: Half the national average. -->
+    <string name="safety_cmp_far_below">Far below %1$s</string>
+    <string name="safety_cmp_quarter">About a quarter of %1$s</string>
+    <string name="safety_cmp_third">About a third of %1$s</string>
+    <string name="safety_cmp_half">About half %1$s</string>
+    <string name="safety_cmp_below">Below %1$s</string>
+    <string name="safety_cmp_close">Close to %1$s</string>
+    <string name="safety_cmp_above">Above %1$s</string>
+    <string name="safety_cmp_twice">About twice %1$s</string>
+    <string name="safety_cmp_times">About %1$d times %2$s</string>
+    <!-- %1$s is a number of reports with its period, %2$s a city. -->
+    <string name="safety_above_usual">%1$s, above the usual number</string>
+    <string name="safety_well_above_usual">%1$s, well above the usual number</string>
+    <string name="safety_above_usual_in">%1$s, above the usual number for %2$s</string>
+    <string name="safety_well_above_usual_in">%1$s, well above the usual number for %2$s</string>
+    <!-- The kinds of crime that make up most of it, after the name of the area. %1$s and %2$s are safety_noun texts. -->
+    <string name="safety_mostly_one">mostly %1$s</string>
+    <string name="safety_mostly_two">mostly %1$s and %2$s</string>
+    <string name="safety_some">some %1$s</string>
+    <string name="safety_few_reports">few reports of any kind</string>
+    <string name="safety_low_figures">low figures for every kind</string>
+    <!-- %1$s is one of the safety_area words, %2$s a year. -->
+    <string name="safety_whole_area">figure for the whole %1$s</string>
+    <string name="safety_whole_area_period">figure for the whole %1$s, %2$s</string>
+    <!-- %1$s is the name of an area. -->
+    <string name="safety_police_data">%1$s police data</string>
+    <string name="safety_area_data">%1$s data</string>
+    <!-- Two times of day and a share. -->
+    <string name="safety_busiest_line">%1$s to %2$s (%3$d%% of reports that give a time)</string>
+    <!-- Titles of the kinds of crime. -->
+    <string name="safety_kind_violence">Violent crime</string>
+    <string name="safety_kind_robbery">Robbery</string>
+    <string name="safety_kind_break_in">Break-ins</string>
+    <string name="safety_kind_pickpocketing">Pickpocketing</string>
+    <string name="safety_kind_theft">Theft</string>
+    <string name="safety_kind_vehicle">Vehicle crime</string>
+    <string name="safety_kind_bike">Bike theft</string>
+    <string name="safety_kind_weapons">Weapon offenses</string>
+    <string name="safety_kind_homicide">Homicide</string>
+    <string name="safety_kind_all">All reported crime</string>
+    <!-- The same kinds inside a sentence, after "mostly". -->
+    <string name="safety_noun_violence">violent crime</string>
+    <string name="safety_noun_robbery">robberies</string>
+    <string name="safety_noun_break_in">break-ins</string>
+    <string name="safety_noun_pickpocketing">pickpocketing</string>
+    <string name="safety_noun_theft">theft</string>
+    <string name="safety_noun_vehicle">car crime</string>
+    <string name="safety_noun_bike">bike theft</string>
+    <string name="safety_noun_weapons">weapon offenses</string>
+    <string name="safety_noun_homicide">homicides</string>
+    <string name="safety_noun_all">all reported crime</string>
+    <!-- Kinds of area, lower case. -->
+    <string name="safety_area_neighborhood">neighborhood</string>
+    <string name="safety_area_city">city</string>
+    <string name="safety_area_borough">borough</string>
+    <string name="safety_area_commune">commune</string>
+    <string name="safety_area_municipality">municipality</string>
+    <string name="safety_area_region">region</string>
+    <string name="safety_area_country">country</string>
+    <string name="safety_area_province">province</string>
+    <string name="safety_area_district">district</string>
+    <string name="safety_area_county">county</string>
+    <string name="safety_area_state">state</string>
+    <string name="safety_area_police">police district</string>
+    <string name="safety_area_metro">metro area</string>
     <string name="layers_safety">Safety</string>
     <string name="safety_chip_all">All</string>
     <string name="safety_chip_violence">Violence</string>

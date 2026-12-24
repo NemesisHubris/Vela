@@ -62,10 +62,8 @@ class SafetyPageModelTest {
         assertEquals(0.69, h.ratePer100k!!, 0.001)
         assertEquals("0.7 per 100,000 people in 2022", h.line)
         assertNotNull(m.basis)
-        assertTrue(m.basis!!.startsWith("The homicide rate in United Arab Emirates (0.7 per 100,000) is below the global median of "))
-        assertFalse(m.basis!!.contains("0.85"))
-        assertFalse(m.basis!!.contains("1.7"))
-        assertTrue(m.caption!!.contains("whole country of United Arab Emirates"))
+        assertTrue(m.basis!!, m.basis!!.startsWith("The rating for ${m.area} uses its homicide rate: 0.7 per 100,000 people. The middle value for all countries is "))
+        assertTrue(m.caption!!, m.caption!!.startsWith("These figures cover all of ${m.area}, not this spot."))
     }
 
     @Test fun `F5 country source names the real source, Eurostat only where it covers`() {
@@ -99,7 +97,7 @@ class SafetyPageModelTest {
         assertEquals("in 2024", m.periodText)
         assertEquals("2024", m.sourcePeriod)
         assertEquals("Ministere de l'Interieur, SSMSI", m.sourceName)
-        assertTrue(m.caption!!.contains("whole city of Testville"))
+        assertTrue(m.caption!!.startsWith("These figures cover all of Testville, not this spot."))
         assertFalse(m.caption!!.contains("near this spot"))
         assertTrue(m.figures.first().line!!.contains("per 100,000 people in 2024"))
     }
@@ -249,12 +247,12 @@ class SafetyPageModelTest {
     @Test fun `comparison wording on each boundary`() {
         val r = "the US average"
         val cases = listOf(
-            0.149 to "Far below the US average", 0.15 to "A quarter of the US average", 0.289 to "A quarter of the US average",
-            0.29 to "A third of the US average", 0.419 to "A third of the US average", 0.42 to "Half the US average",
-            0.599 to "Half the US average", 0.6 to "Below the US average", 0.849 to "Below the US average",
-            0.85 to "About the US average", 1.199 to "About the US average", 1.2 to "Above the US average",
-            1.699 to "Above the US average", 1.7 to "Twice the US average", 2.499 to "Twice the US average",
-            2.5 to "3 times the US average", 3.4 to "3 times the US average", 3.5 to "4 times the US average", 11.6 to "12 times the US average",
+            0.149 to "Far below the US average", 0.15 to "About a quarter of the US average", 0.289 to "About a quarter of the US average",
+            0.29 to "About a third of the US average", 0.419 to "About a third of the US average", 0.42 to "About half the US average",
+            0.599 to "About half the US average", 0.6 to "Below the US average", 0.849 to "Below the US average",
+            0.85 to "Close to the US average", 1.199 to "Close to the US average", 1.2 to "Above the US average",
+            1.699 to "Above the US average", 1.7 to "About twice the US average", 2.499 to "About twice the US average",
+            2.5 to "About 3 times the US average", 3.4 to "About 3 times the US average", 3.5 to "About 4 times the US average", 11.6 to "About 12 times the US average",
         )
         for ((ratio, text) in cases) assertEquals("ratio $ratio", text, SafetyPageModels.comparisonText(ratio, r))
     }
@@ -384,5 +382,16 @@ class SafetyPageModelTest {
         assertEquals("from Jul 2026 to Nov 2026", SafetyPageModels.periodText("Jul 2026 to Nov 2026", FigureScope.POINT))
         assertEquals("in the past 12 months", SafetyPageModels.periodText("", FigureScope.POINT))
         assertEquals("", SafetyPageModels.periodText("", FigureScope.COUNTRY))
+    }
+
+    @Test fun `a circle that stands out under a level that is not High says what each compares with`() {
+        val stands = listOf(notice(SafetyCategory.ROBBERY, SafetyLevel.VERY_HIGH, 9))
+        fun of(notices: List<SafetyNotice>) = SafetyPageModels.of(
+            assessment(cls = ukCountry, counts = mapOf(SafetyCategory.ROBBERY to 9), notices = notices, attribution = "data.police.uk", area = "Leeds"),
+        )!!
+        val m = of(stands)
+        assertEquals(CrimeLabel.LOW, m.level)
+        assertTrue(m.scaleNote!!, m.scaleNote!!.startsWith("The level uses one scale for every country."))
+        assertEquals(null, of(emptyList()).scaleNote)
     }
 }
