@@ -1,10 +1,11 @@
 package app.vela.core.safety
 
 import app.vela.core.model.LatLngBounds
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import java.util.Locale
-import java.util.concurrent.ConcurrentHashMap
 
 /**
  * One area of a bundled table: residents and the offence counts of one year (null = the source does not publish that kind,
@@ -27,9 +28,9 @@ class AreaTable(
     val period: String, val referenceName: String, val ref: AreaRow?, val rows: Map<String, AreaRow>,
     val rings: Map<String, List<DoubleArray>>,
 ) {
-    private class Box(val key: String, val south: Double, val west: Double, val north: Double, val east: Double, val rings: List<DoubleArray>)
+    internal class Box(val key: String, val south: Double, val west: Double, val north: Double, val east: Double, val rings: List<DoubleArray>)
 
-    private val boxes: List<Box> by lazy {
+    internal val boxes: List<Box> by lazy {
         rings.map { (key, rs) ->
             var s = 90.0; var w = 180.0; var n = -90.0; var e = -180.0
             for (r in rs) for (i in r.indices step 2) {
@@ -39,20 +40,25 @@ class AreaTable(
         }
     }
 
-    /** One box per bundled outline (with [margin] degrees around it): the profile gate of a table whose areas are scattered. */
-    fun outlineBoxes(margin: Double = 0.02): List<LatLngBounds> =
-        boxes.map { LatLngBounds(it.south - margin, it.west - margin, it.north + margin, it.east + margin) }
+    /** The same outlines with the smallest first, for tables where one area encloses another ([EuropeMunicipal]). */
+    internal val smallestFirst: EuropeMunicipal.Index by lazy { EuropeMunicipal.Index(this) }
 
     /** The key of the area whose bundled outline holds the point; null outside every outline. */
     fun keyAt(lat: Double, lng: Double): String? =
         boxes.firstOrNull { b -> lat in b.south..b.north && lng in b.west..b.east && b.rings.any { SafetyCities.inRing(it, lat, lng) } }?.key
 }
 
-/** Loads and parses the bundled tables once per resource. */
+/** Loads and parses the bundled tables. The last [KEPT] stay in memory, so a trip through many countries does not hold them all. */
 object AreaTables {
-    private val cache = ConcurrentHashMap<String, AreaTable>()
+    private const val KEPT = 4
+
+    private val cache = object : LinkedHashMap<String, AreaTable>(KEPT, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, AreaTable>) = size > KEPT
+    }
     private val EMPTY = AreaTable("", "", null, emptyMap(), emptyMap())
 
+    /** Parses on the calling thread, one table at a time, so two callers never parse the same one. Never call it on the main thread. */
+    @Synchronized
     fun load(resource: String): AreaTable = cache.getOrPut(resource) {
         val body = try {
             AreaTables::class.java.getResourceAsStream("/app/vela/core/safety/$resource")?.use { it.readBytes().toString(Charsets.UTF_8) } ?: ""
@@ -125,7 +131,9 @@ class AreaTableSource(
 
     private val cache = HashMap<String, Pair<Long, AreaData?>>()
 
-    override suspend fun load(req: SafetyRequest): SafetyData? {
+    override suspend fun load(req: SafetyRequest): SafetyData? = withContext(Dispatchers.Default) { answer(req) }
+
+    private suspend fun answer(req: SafetyRequest): SafetyData? {
         val table = AreaTables.load(resource)
         if (table.rows.isEmpty()) return null
         val found = locator.locate(fetcher, table, req.center.lat, req.center.lng) ?: return otherwise?.load(req)

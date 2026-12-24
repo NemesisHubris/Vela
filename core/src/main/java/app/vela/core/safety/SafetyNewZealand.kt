@@ -17,5 +17,5 @@ object NewZealandAreas {
     )
 
     fun profile(): SafetyProfile =
-        SafetyProfile(ID, "New Zealand", 5_300_000, AreaTables.load(RESOURCE).outlineBoxes(0.02), ID, fixedBaseline = true, iso = "NZ")
+        SafetyProfile(ID, "New Zealand", 5_300_000, AreaIndex.boxes(RESOURCE, 0.02), ID, fixedBaseline = true, iso = "NZ")
 }

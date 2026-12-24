@@ -22,19 +22,19 @@ object WorldAreaProfiles {
             "au-vic-csa", fixedBaseline = true,
         ),
         // The ACT sits inside the New South Wales box; its suburb outlines come first and a place outside them goes to the New South Wales source.
-        SafetyProfile("au-act", "Australian Capital Territory", 450_000, AreaTables.load("au_act_suburbs.json").outlineBoxes(0.003), "au-act", fixedBaseline = true),
+        SafetyProfile("au-act", "Australian Capital Territory", 450_000, AreaIndex.boxes("au_act_suburbs.json", 0.003), "au-act", fixedBaseline = true),
     )
 
     /** After every entry of [SafetyProfiles] but the Eurostat country boxes. */
     val late: List<SafetyProfile> = listOf(
         // South Korea before Japan: the Japan box also holds the peninsula, and the first box wins.
-        SafetyProfile("kr-district", "South Korea", 51_000_000, AreaTables.load("kr_districts.json").outlineBoxes(0.03), "kr-district", fixedBaseline = true),
+        SafetyProfile("kr-district", "South Korea", 51_000_000, AreaIndex.boxes("kr_districts.json", 0.03), "kr-district", fixedBaseline = true),
         p("jp-prefecture", "Japan", 124_000_000, b(24.0, 122.9, 45.6, 146.0), "jp-prefecture"),
         SafetyProfile(
-            "ca-cma", "Canada", 40_000_000, AreaTables.load("ca_cma.json").outlineBoxes(), "ca-cma", fixedBaseline = true,
+            "ca-cma", "Canada", 40_000_000, AreaIndex.boxes("ca_cma.json"), "ca-cma", fixedBaseline = true,
         ),
         // A municipal police service outside every CMA (its own box gate; the CMA source above chains to it for a place in a CMA box).
-        SafetyProfile("ca-police", "Canada", 40_000_000, AreaTables.load("ca_police.json").outlineBoxes(), "ca-police", fixedBaseline = true),
+        SafetyProfile("ca-police", "Canada", 40_000_000, AreaIndex.boxes("ca_police.json"), "ca-police", fixedBaseline = true),
         // Sweden in three boxes that keep off Finland's west coast, Estonia and Latvia (a box point in Norway or the Torne valley goes to the Eurostat table through `otherwise`).
         SafetyProfile(
             "se-kommun", "Sweden", 10_500_000,
@@ -42,25 +42,25 @@ object WorldAreaProfiles {
             "se-kommun", fixedBaseline = true,
         ),
         // Uruguay before Brazil: the Rio Grande do Sul outline box holds most of it.
-        SafetyProfile("uy-department", "Uruguay", 3_400_000, AreaTables.load("uy_departments.json").outlineBoxes(0.02), "uy-department", fixedBaseline = true),
+        SafetyProfile("uy-department", "Uruguay", 3_400_000, AreaIndex.boxes("uy_departments.json", 0.02), "uy-department", fixedBaseline = true),
         SafetyProfile(
-            "br-municipality", "Brazil", 213_000_000, AreaTables.load("br_municipalities.json").outlineBoxes(0.1), "br-municipality", fixedBaseline = true,
+            "br-municipality", "Brazil", 213_000_000, AreaIndex.boxes("br_municipalities.json", 0.1), "br-municipality", fixedBaseline = true,
         ),
-        SafetyProfile("in-state", "India", 1_400_000_000, AreaTables.load("in_states.json").outlineBoxes(0.05), "in-state", fixedBaseline = true),
-        SafetyProfile("mx-state", "Mexico", 126_000_000, AreaTables.load("mx_states.json").outlineBoxes(0.05), "mx-state", fixedBaseline = true),
+        SafetyProfile("in-state", "India", 1_400_000_000, AreaIndex.boxes("in_states.json", 0.05), "in-state", fixedBaseline = true),
+        SafetyProfile("mx-state", "Mexico", 126_000_000, AreaIndex.boxes("mx_states.json", 0.05), "mx-state", fixedBaseline = true),
         // Singapore before Malaysia: the Johor district boxes reach the island.
-        SafetyProfile("sg-npc", "Singapore", 3_700_000, AreaTables.load("sg_npc.json").outlineBoxes(0.005), "sg-npc", fixedBaseline = true),
-        SafetyProfile("my-district", "Malaysia", 33_000_000, AreaTables.load("my_districts.json").outlineBoxes(0.02), "my-district", fixedBaseline = true),
-        SafetyProfile("cr-canton", "Costa Rica", 5_200_000, AreaTables.load("cr_cantons.json").outlineBoxes(0.02), "cr-canton", fixedBaseline = true),
+        SafetyProfile("sg-npc", "Singapore", 3_700_000, AreaIndex.boxes("sg_npc.json", 0.005), "sg-npc", fixedBaseline = true),
+        SafetyProfile("my-district", "Malaysia", 33_000_000, AreaIndex.boxes("my_districts.json", 0.02), "my-district", fixedBaseline = true),
+        SafetyProfile("cr-canton", "Costa Rica", 5_200_000, AreaIndex.boxes("cr_cantons.json", 0.02), "cr-canton", fixedBaseline = true),
         // Ceuta and Melilla sit south of the Spain country box; two small boxes route them to the Eurostat source, whose Spain hook answers from the municipal table.
         p("es-ceuta", "Ceuta", 83_000, b(35.84, -5.40, 35.93, -5.26), "eurostat-region"),
         p("es-melilla", "Melilla", 87_000, b(35.26, -3.00, 35.34, -2.90), "eurostat-region"),
-        SafetyProfile("co-municipality", "Colombia", 53_000_000, AreaTables.load("co_municipalities.json").outlineBoxes(0.03), "co-municipality", fixedBaseline = true),
-        SafetyProfile("pe-district", "Peru", 34_000_000, AreaTables.load("pe_districts.json").outlineBoxes(0.03), "pe-district", fixedBaseline = true),
-        SafetyProfile("cl-comuna", "Chile", 20_000_000, AreaTables.load("cl_comunas.json").outlineBoxes(0.03), "cl-comuna", fixedBaseline = true),
+        SafetyProfile("co-municipality", "Colombia", 53_000_000, AreaIndex.boxes("co_municipalities.json", 0.03), "co-municipality", fixedBaseline = true),
+        SafetyProfile("pe-district", "Peru", 34_000_000, AreaIndex.boxes("pe_districts.json", 0.03), "pe-district", fixedBaseline = true),
+        SafetyProfile("cl-comuna", "Chile", 20_000_000, AreaIndex.boxes("cl_comunas.json", 0.03), "cl-comuna", fixedBaseline = true),
         SafetyProfile("au-wa", "Western Australia", 2_980_000, listOf(b(-35.5, 112.8, -13.5, 129.0)), "au-wa", fixedBaseline = true),
-        SafetyProfile("ar-ba-comuna", "Buenos Aires", 3_100_000, AreaTables.load("ar_ba_comunas.json").outlineBoxes(0.003), "ar-ba-comuna", fixedBaseline = true),
-        SafetyProfile("au-nt", "Northern Territory", 260_000, AreaTables.load("au_nt_areas.json").outlineBoxes(0.0), "au-nt", fixedBaseline = true),
+        SafetyProfile("ar-ba-comuna", "Buenos Aires", 3_100_000, AreaIndex.boxes("ar_ba_comunas.json", 0.003), "ar-ba-comuna", fixedBaseline = true),
+        SafetyProfile("au-nt", "Northern Territory", 260_000, AreaIndex.boxes("au_nt_areas.json", 0.0), "au-nt", fixedBaseline = true),
         p("tw-township", "Taiwan", 23_400_000, b(21.8, 119.3, 25.4, 122.1), "tw-township"),
     ) + EuropeMunicipal.profiles() + AfricaSubnational.profiles()
 }
