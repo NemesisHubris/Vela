@@ -35,7 +35,7 @@ class WorldCity(
  * read as the neighbor); they never answer at sea because no box covers open water away from a coast.
  */
 object SafetyWorld {
-    const val WORLD_URL = "https://www.crimewatches.com/api/v2/world"
+    const val WORLD_URL = "https://crimewatches.com/api/v2/world"
     const val ATTRIBUTION = "UNODC and Eurostat figures via crimewatches.com"
 
     private val bundled: Map<String, WorldCountry> by lazy { parse(loadBundled()) }

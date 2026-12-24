@@ -120,7 +120,7 @@ object SafetyNotes {
         SafetyRepository(
             SafetySources.default(fetcher),
             exposure = OverpassExposure(),
-            cityAlert = CityAlertSource(fetcher),
+            cityAlert = CityAlertSource(SafetyFetcher(timeoutMs = 8_000)),
             store = folder?.let { FileSafetyStore(it) } ?: MemorySafetyStore(),
             world = SafetyWorldSource(fetcher),
             grid = grid,
