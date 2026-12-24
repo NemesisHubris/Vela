@@ -19,7 +19,12 @@ oldest go first, and "Clear history" and Android's Clear cache delete them.
   `crime-last-updated`, asked once per session and kept 6 hours. The map covers its view with squares of 4 km, because the service
   refuses a box with more than 10,000 crimes, and spends at most 36 requests on them: a view 12 km around central London shows the
   newest month, a view 2 km around it twelve. Greater Manchester Police sends the service nothing, so a place there gets no
-  street-level answer.
+  street-level answer and reads its district.
+- **England and Wales by district.** The Home Office's recorded crime by community safety partnership, July 2025 to June 2026, against the
+  England and Wales rate: 296 areas, nearly always one council district (90 KB, outlines included, Open Government Licence, `UkDistricts`). It
+  gives every place there its level, and its counts where the street-level feed has none. Violence is assault, homicide and sexual offenses.
+  Stalking and harassment are left out. Four Kent districts are missing, because the police did not say which district those reports belong
+  to; a place there reads the national figure. `tools/safety/uk_districts.py` builds the table.
 - **Other point and district sources.** Open city and national datasets, each wired to the area it covers
   (`SafetyProfiles`), several in North America, Europe, Asia-Pacific and Latin America.
 - **Europe by region .** Eurostat's police-recorded offences table (`crim_gen_reg`, keyless) answers 31 countries
@@ -68,7 +73,7 @@ oldest go first, and "Clear history" and Android's Clear cache delete them.
   box. For example, Chicago (77 community areas), Seattle (94
   neighborhoods) and Toronto (158 neighborhoods) are typical.
 - **One table at a time.** The bundled area tables are found through a small index of their outline boxes
-  (`area_index.bin`, 15,877 boxes, 256 KB). A place reads the index once, then only a table with a box over it, away from
+  (`area_index.bin`, 16,173 boxes, 260 KB). A place reads the index once, then only a table with a box over it, away from
   the main thread. The last 4 tables stay in memory, as do the last 4 cities' neighborhood tables, and all of them go when the phone runs low on memory. Reading every table to route the first place took 300 to 500 ms and
   277 MB of allocations on a desktop JVM; with the index a place in Davis, which no bundled outline covers, takes under 30 ms
   and 5 MB, most of it the JVM loading classes. Reading the index itself is about 1 ms and 0.3 MB.
@@ -155,8 +160,10 @@ different source happened to answer.
   median country's)^0.5. The square root narrows the far wider spread homicide has between countries. Assault, robbery,
   burglary and vehicle-theft counts are never compared across countries, because each police service defines them its own
   way (a Norwegian count of violence is not a Mexican one).
-- **City.** The city's own homicides against its national rate, square-rooted the same way, from the agency's official
-  total (FBI Crime Data Explorer in the US) or the table's own count.
+- **City.** The city's homicides, violence, robberies and vehicle thefts against its national rate, square-rooted the same way. Each kind
+  reads as (count + 5) / (expected + 5), and its weight grows with the count the city would have at the national rate. So a small town is
+  rated by its assaults and thefts, and one murder more or less does not change its level. General theft is left out, because it
+  follows shops and visitors. A neighborhood table holds only the city's homicides and uses those.
 - **Neighborhood.** Each kind of crime against the city's own rate: violence and robbery weigh 3, break-ins and pickpocketing
   and snatch theft 2, vehicle crime 1 (the row is titled "Pickpocketing", never the police category name); weapon possession (it follows police activity) and bike theft (it follows where bikes
   are parked) are shown but never weighted, and sexual offenses and flagged domestic incidents are not counted. A unit is

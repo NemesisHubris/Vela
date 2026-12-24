@@ -82,7 +82,7 @@ class CrimeClassification(
  *    countries: each is only compared within its own source.
  *  - B, the city factor: neighborhood tables use the city's own 12-month homicide count against the national rate
  *    (smoothed by [K] events, square-rooted); bundled city rows use the severity-weighted geometric mean of the city's
- *    rates over the same source's national rates, square-rooted the same way. 1.0 when neither exists.
+ *    homicides and rates over the same source's national rates, square-rooted the same way ([rowFactor]). 1.0 when neither exists.
  *  - W, the neighborhood factor: the severity-weighted geometric mean over the included kinds of (n + K) / (E + K), where
  *    E is the count the unit would have at the city's own rate (per resident, or per km2 for a unit under [MIN_RESIDENTS]).
  *    A kind with fewer than [MIN_CITY_EVENTS] city-wide events does not enter.
@@ -204,16 +204,33 @@ object SafetyClassifier {
         (if (city.generalTheft) KINDS.map { if (it.key == "theft_person") GENERAL_THEFT else it } else KINDS) +
             (if (SafetyCategory.ALL_OFFENSES in city.ratesPer100k) listOf(ALL_OFFENSES) else emptyList())
 
+    /** The kinds that rate a city row beside its homicides. General theft is left out: it follows shops and visitors. */
+    private val ROW_KINDS = listOf(SafetyCategory.VIOLENCE, SafetyCategory.ROBBERY, SafetyCategory.VEHICLE)
+
     /**
-     * B for a city row: from its homicides against the national rate when the source publishes them (the same anchor as a
-     * neighborhood table, so the two tiers agree), else the damped severity-weighted geometric mean of its rates over the
-     * same source's national rates.
+     * B for a city row. With its homicides published: homicides, violence, robbery and vehicle crime, each as (n + [K]) / (E + [K]) where E is
+     * the count the city would have at the national rate, averaged by severity and square-rooted. A kind's weight grows with E as
+     * E / (E + [K]), so a small town is rated by what it has enough of and the few murders of a year hardly move it. A row with homicides
+     * alone reads as a neighborhood table does. Without homicides: the damped severity-weighted mean of its rates over the same source's
+     * national rates.
      */
     fun rowFactor(city: WorldCity, peer: CityPeer?, table: Map<String, Double> = homicide): Double? {
         val nat = table[city.iso2.uppercase()]
         if (city.homicides != null && city.population > 0 && nat != null) {
-            val e = nat * city.population / 100_000.0
-            return ((city.homicides + K) / (e + K)).pow(DAMP)
+            var sum = 0.0
+            var weights = 0.0
+            fun add(n: Int, per100k: Double, severity: SeverityClass) {
+                val e = per100k * city.population / 100_000.0
+                val w = severity.weight * e / (e + K)
+                sum += w * ln((n + K) / (e + K))
+                weights += w
+            }
+            add(city.homicides, nat, SeverityClass.VIOLENT)
+            for (k in KINDS) {
+                if (k.category !in ROW_KINDS) continue
+                add(city.counts[k.category] ?: continue, peer?.ratesPer100k?.get(k.category) ?: continue, k.severity)
+            }
+            return exp(sum / weights * DAMP)
         }
         val ratios = HashMap<String, Double>()
         for (k in KINDS + ALL_OFFENSES) {
@@ -268,11 +285,12 @@ object SafetyClassifier {
         return build(u.name, hc.name, SafetyTier.NEIGHBOURHOOD, hc.monthsLabel, a * b * w, b * w, cats, denom, hc.attribution, cityAverage(hc.name))
     }
 
-    /** The classification for a place from the finest bundled tier that holds it: neighborhood, then city, then country. */
+    /** The classification for a place from the finest bundled tier that holds it: neighborhood, then district (England and Wales) or city, then country. */
     fun at(p: LatLng, placeIso: String? = null): CrimeClassification? {
         SafetyHoods.unitAt(p)?.let { (hc, u) -> unit(hc, u)?.let { return it } }
-        val city = SafetyWorld.cityAt(p)
         val here = SafetyWorld.countryIsoAt(p, placeIso)
+        if (here == "GB") UkDistricts.at(p)?.let { return it }
+        val city = SafetyWorld.cityAt(p)
         val iso = city?.iso2?.takeIf { here == null || it == here } ?: here ?: return null
         if (city != null && here.let { it == null || it == city.iso2 }) {
             city(city, SafetyWorld.peers[city.iso2])?.let { return it }

@@ -83,6 +83,8 @@ object SafetyProfiles {
         NewZealandAreas.profile(),
         // The rest of England, Wales and Northern Ireland, scored against the place's own police force (UkForceRates; one locate request per cell).
         SafetyProfile("ewni", "England, Wales and Northern Ireland", 60_000_000, listOf(b(49.9, -5.8, 55.85, 1.85), b(54.0, -8.2, 55.4, -5.4)), "uk-police", fixedBaseline = true, placeBaseline = true, iso = "GB"),
+        // England and Wales by district, for a place whose force sends the street-level feed nothing.
+        UkDistricts.profile(),
         // Colombia, municipality level (Policia Nacional tables on datos.gov.co): one fixed DIVIPOLA code per city.
         SafetyProfile("co-bogota", "Bogota", 8_034_649, listOf(b(4.50, -74.25, 4.85, -73.95)), "co-policia", fixedBaseline = true),
         SafetyProfile("co-medellin", "Medellin", 2_529_403, listOf(b(6.10, -75.75, 6.40, -75.45)), "co-policia", fixedBaseline = true),
@@ -231,6 +233,7 @@ object SafetySources {
             CzechiaSource(fetcher),
             PolandSource(fetcher),
             ScotlandAreas.source(fetcher),
+            UkDistricts.source(fetcher),
             NewZealandAreas.source(fetcher),
             ZurichSource(fetcher),
             BaselSource(fetcher),
