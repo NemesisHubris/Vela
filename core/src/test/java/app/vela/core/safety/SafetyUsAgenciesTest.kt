@@ -1,5 +1,6 @@
 package app.vela.core.safety
 
+import app.vela.core.model.LatLngBounds
 import app.vela.core.model.LatLng
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -122,5 +123,23 @@ class SafetyUsAgenciesTest {
         assertEquals("Theft", theft.name)
         assertTrue(theft.included && (theft.count ?: 0) > 1000)
         assertTrue(cls.categories.none { it.key == "theft_person" })
+    }
+
+    @Test fun `a map of Davis shows Davis when its center is past the city limits`() {
+        // The center is in Solano County, south of the city.
+        val view = LatLngBounds(38.46, -121.80, 38.58, -121.70)
+        assertEquals("Solano County", SafetyUsLocal.at(view.center)!!.name)
+        assertEquals("Davis", SafetyUsLocal.inView(view)!!.name)
+    }
+
+    @Test fun `a view with no city in it keeps the county at its center`() {
+        val view = LatLngBounds(38.47, -121.90, 38.51, -121.82)
+        assertEquals(SafetyUsLocal.at(view.center)!!.name, SafetyUsLocal.inView(view)!!.name)
+        assertEquals(UsScope.COUNTY, SafetyUsLocal.inView(view)!!.scope)
+    }
+
+    @Test fun `the city at the center always wins, and a view abroad has no US figure`() {
+        assertEquals("Davis", SafetyUsLocal.inView(LatLngBounds(38.5349, -121.7505, 38.5549, -121.7305))!!.name)
+        assertNull(SafetyUsLocal.inView(LatLngBounds(51.49, -0.15, 51.53, -0.10)))
     }
 }

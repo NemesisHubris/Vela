@@ -314,7 +314,9 @@ See SPEC 5.10.
 ## The US fallback and the zoomed-out layer
 
 **A close view with no police feed.** Where a US city publishes no incident data (Davis is the fixture) the legend names the city,
-county or state the view center is in with its level: "Davis: Moderate", "Only a figure for the whole city, 2025". The figures come from the FBI's "Offenses Known to Law Enforcement" tables for
+county or state of the view with its level: "Davis: Moderate", "Figure for the whole city, 2025". It is the city at the center, else
+the city that takes up most of the view, so a map of Davis does not change to the county next door when its center crosses the city limits.
+With no city in view it is the county or state at the center. The figures come from the FBI's "Offenses Known to Law Enforcement" tables for
 2025, bundled as `us_agencies.tsv` (8,736 city agencies, 2,540 county sheriffs, 50 state rows). The Census Bureau's 2024 outlines of the
 cities and counties are bundled beside it (`us_outlines.bin`, 13,411 outlines, 2.1 MB, public domain, `UsAreas`), and the figure is tinted over them. A point
 reads the city whose outline holds it, else the county's sheriff, else the state. An agency without an outline (43 cities and 20 counties)

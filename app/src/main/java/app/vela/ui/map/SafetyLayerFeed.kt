@@ -2,6 +2,7 @@ package app.vela.ui.map
 
 import app.vela.core.data.LowDataMode
 import app.vela.core.model.LatLng
+import app.vela.core.model.LatLngBounds
 import app.vela.core.safety.AdminNames
 import app.vela.core.safety.HoodShape
 import app.vela.core.safety.OverviewTier
@@ -329,7 +330,7 @@ private object AppSafetyFigures : SafetyFigures {
 
     override fun figure(view: LayerView): AreaFigure? {
         val center = LatLng(view.centerLat, view.centerLng)
-        SafetyUsLocal.at(center)?.let { us ->
+        SafetyUsLocal.inView(LatLngBounds(view.south, view.west, view.north, view.east))?.let { us ->
             val scope = when (us.scope) { UsScope.CITY -> FigureScope.CITY; UsScope.COUNTY -> FigureScope.COUNTY; UsScope.STATE -> FigureScope.STATE }
             return AreaFigure(us.name, us.label, scope, us.year, us.item.byCategory.filterKeys { it in us.chipCategories }, us.item.rings, us)
         }
