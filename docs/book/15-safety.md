@@ -19,7 +19,12 @@ oldest go first, and "Clear history" and Android's Clear cache delete them.
   `crime-last-updated`, asked once per session and kept 6 hours. The map covers its view with squares of 4 km, because the service
   refuses a box with more than 10,000 crimes, and spends at most 36 requests on them: a view 12 km around central London shows the
   newest month, a view 2 km around it twelve. Greater Manchester Police sends the service nothing, so a place there gets no
-  street-level answer.
+  street-level answer and reads its district.
+- **England and Wales by district.** The Home Office's recorded crime by community safety partnership, July 2025 to June 2026, against the
+  England and Wales rate: 296 areas, nearly always one council district (90 KB, outlines included, Open Government Licence, `UkDistricts`). It
+  gives every place there its level, and its counts where the street-level feed has none. Violence is assault, homicide and sexual offenses.
+  Stalking and harassment are left out. Four Kent districts are missing, because the police did not say which district those reports belong
+  to; a place there reads the national figure. `tools/safety/uk_districts.py` builds the table.
 - **Other point and district sources.** Open city and national datasets, each wired to the area it covers
   (`SafetyProfiles`), several in North America, Europe, Asia-Pacific and Latin America.
 - **Europe by region .** Eurostat's police-recorded offences table (`crim_gen_reg`, keyless) answers 31 countries
@@ -68,7 +73,7 @@ oldest go first, and "Clear history" and Android's Clear cache delete them.
   box. For example, Chicago (77 community areas), Seattle (94
   neighborhoods) and Toronto (158 neighborhoods) are typical.
 - **One table at a time.** The bundled area tables are found through a small index of their outline boxes
-  (`area_index.bin`, 15,877 boxes, 256 KB). A place reads the index once, then only a table with a box over it, away from
+  (`area_index.bin`, 16,173 boxes, 260 KB). A place reads the index once, then only a table with a box over it, away from
   the main thread. The last 4 tables stay in memory, as do the last 4 cities' neighborhood tables, and all of them go when the phone runs low on memory. Reading every table to route the first place took 300 to 500 ms and
   277 MB of allocations on a desktop JVM; with the index a place in Davis, which no bundled outline covers, takes under 30 ms
   and 5 MB, most of it the JVM loading classes. Reading the index itself is about 1 ms and 0.3 MB.
@@ -155,8 +160,10 @@ different source happened to answer.
   median country's)^0.5. The square root narrows the far wider spread homicide has between countries. Assault, robbery,
   burglary and vehicle-theft counts are never compared across countries, because each police service defines them its own
   way (a Norwegian count of violence is not a Mexican one).
-- **City.** The city's own homicides against its national rate, square-rooted the same way, from the agency's official
-  total (FBI Crime Data Explorer in the US) or the table's own count.
+- **City.** The city's homicides, violence, robberies and vehicle thefts against its national rate, square-rooted the same way. Each kind
+  reads as (count + 5) / (expected + 5), and its weight grows with the count the city would have at the national rate. So a small town is
+  rated by its assaults and thefts, and one murder more or less does not change its level. General theft is left out, because it
+  follows shops and visitors. A neighborhood table holds only the city's homicides and uses those.
 - **Neighborhood.** Each kind of crime against the city's own rate: violence and robbery weigh 3, break-ins and pickpocketing
   and snatch theft 2, vehicle crime 1 (the row is titled "Pickpocketing", never the police category name); weapon possession (it follows police activity) and bike theft (it follows where bikes
   are parked) are shown but never weighted, and sexual offenses and flagged domestic incidents are not counted. A unit is
@@ -203,7 +210,13 @@ The count of buildings, shops and stops around a place goes through the same Ove
 - Buenos Aires reads its barrio (the 48 barrios): the 2025 city crime records (BA Data, CC BY) summed per barrio over the 2022 census residents of the city statistics office (IDECBA, private households), against the city rate. A place outside the barrios keeps the comuna row. A district, suburb or barrio under 200 residents shows counts only.
 - A Canadian place reads the finest of five levels: its city's neighborhood table, the census metropolitan area (Statistics Canada, 2025), a municipal police service outside every metropolitan area (159 services), the province or territory (13), and only then the country figure. The page says which: "Police service: Brandon", "Province: Saskatchewan". Police services without a published outline (rural detachments) and services that publish no figure for 2025 fall to the province.
 - Area names are always in Latin letters: Seoul's districts read "Songpa-gu, Seoul", Taiwan's townships in Chunghwa Post's English, and Tokyo's blocks in plain Hepburn ("Taito", "Kasugacho", no long-vowel letters); the native name stays in the table and is never shown.
-- A category a source does not record is never shown as zero.
+- A category a source does not record is never shown as zero. A kind with no report in a whole city in a year counts as not recorded.
+- Reports are sorted by offense code where the city publishes one (`OffenceMapper.map`), else by the words. Threats, recovered cars and
+  calls that ended without an offense are not counted. A report listed once per victim or per offense counts once in each kind, where the
+  city gives a report number.
+- `FeedSpans` asks each US and Canadian city feed for its newest day and for the size of a few months, once in 6 hours. When a feed stops early
+  or starts inside the year (New York and Toronto publish by quarter), the period names only the months it holds, and the city's totals
+  are scaled to the same months. A feed with under 3 months gives no answer, and the next source does.
 - Data lags one to three months and is monthly.
 
 See SPEC 5.10.
@@ -213,14 +226,15 @@ See SPEC 5.10.
 **A close view with no police feed.** A US city that publishes no incident data (Davis is the fixture) used to draw nothing
 at zoom 12. It now draws the city, county or state the view center is in, tinted by its own level, with a pill that says what
 is shown: "Davis: Low · city data, 2025". The figures come from the FBI's "Offenses Known to Law Enforcement" tables for
-2025, bundled as `us_agencies.tsv` (8,687 city agencies, 2,540 county sheriffs, 50 state rows; 300 KB gzipped). The figure is tinted over a circle at once and over the
-city's or county's own boundary when Nominatim has it (`UsOutlineSource`, asked once per place). A point resolves to the city whose circle holds it, else the county's sheriff, else the
-state. The label is the one the place sheet shows for the same place, because both take a bundled city row first, then the agency row, through
+2025, bundled as `us_agencies.tsv` (8,736 city agencies, 2,540 county sheriffs, 50 state rows). The Census Bureau's 2024 outlines of the
+cities and counties are bundled beside it (`us_outlines.bin`, 13,411 outlines, 2.1 MB, public domain, `UsAreas`), and the figure is tinted over them. A point
+reads the city whose outline holds it, else the county's sheriff, else the state. An agency without an outline (43 cities and 20 counties)
+keeps a circle, and `UsOutlineSource` asks Nominatim for its boundary once. 1,595 cities have their own police and no full year of figures; a place in one reads
+the state, because the sheriff's figure is about the land around it. The label is the one the place sheet shows for the same place, through
 the same classifier. Chips: Violence and Theft work (theft is larceny-theft); Car break-ins stays off, because the table has motor
 vehicle theft and no theft-from-vehicle count. Limits: a county sheriff's figure covers the unincorporated area and the cities
 that contract with it, and its resident count is an estimate; a state figure is the sum of its city agencies; Florida and
-North Dakota use 2024 where the 2025 tables are thin; 283 of the 8,970 city agencies did not match a Census place by name and
-are missing. Jacksonville, Louisville and Indianapolis police the county around them too, so each has a circle the size of its county.
+West Virginia use 2024 where the 2025 tables are thin. `tools/safety/us_areas.py` builds the outlines and adds the missing cities.
 
 **The zoomed-out layer.** Levels are pale yellow, orange and deep purple (light to dark), so they read apart in a color-blind
 simulation as well as in hue; fills are light with a thin border of the same hue. Land that has only country figures is tinted

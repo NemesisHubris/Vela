@@ -46,25 +46,26 @@ class SafetyNorthAmericaTest {
 
     @Test fun `lapd parses nibrs rows with numeric coordinates`() = runBlocking {
         val d = socrata("lapd", NorthAmericaTables.lapd()).load(req(34.0522, -118.2437)) as PointData
-        assertEquals(85, d.records.size)
-        assertEquals(44, counts(d)[SafetyCategory.VIOLENCE])
+        assertEquals(90, d.records.size)
+        assertEquals(47, counts(d)[SafetyCategory.VIOLENCE])
         assertEquals(31, counts(d)[SafetyCategory.VEHICLE])
         assertEquals(6, counts(d)[SafetyCategory.ROBBERY])
+        assertEquals(2, counts(d)[SafetyCategory.WEAPONS])
         assertEquals(4, counts(d)[SafetyCategory.THEFT_PERSON])
         assertTrue(d.records.all { it.lat in 34.0..34.2 && it.lng in -118.5..-118.1 })
     }
 
     @Test fun `dallas parses the point column with its own time column`() = runBlocking {
         val d = socrata("dallas", NorthAmericaTables.dallas()).load(req(32.7767, -96.7970)) as PointData
-        assertEquals(46, d.records.size)
-        assertEquals(26, counts(d)[SafetyCategory.VIOLENCE])
-        assertEquals(18, counts(d)[SafetyCategory.VEHICLE])
-        assertEquals(2, counts(d)[SafetyCategory.ROBBERY])
+        assertEquals(31, d.records.size)
+        assertEquals(13, counts(d)[SafetyCategory.VIOLENCE])
+        assertEquals(17, counts(d)[SafetyCategory.VEHICLE])
+        assertEquals(1, counts(d)[SafetyCategory.ROBBERY])
     }
 
     @Test fun `kcmo counts reports, not the row of each person in one`() = runBlocking {
         val d = socrata("kcmo", NorthAmericaTables.kcmo()).load(req(39.0997, -94.5786)) as PointData
-        assertEquals(36, d.records.size) // of 246 rows
+        assertEquals(34, d.records.size) // of 246 rows
         assertEquals(2, counts(d)[SafetyCategory.ROBBERY])
         assertEquals(14, counts(d)[SafetyCategory.VEHICLE])
     }
@@ -125,8 +126,8 @@ class SafetyNorthAmericaTest {
 
     @Test fun `detroit parses rms categories`() = runBlocking {
         val d = arcgis("detroit", NorthAmericaLayers.detroit()).load(req(42.3314, -83.0458)) as PointData
-        assertEquals(26, d.records.size)
-        assertEquals(19, counts(d)[SafetyCategory.VIOLENCE])
+        assertEquals(24, d.records.size)
+        assertEquals(17, counts(d)[SafetyCategory.VIOLENCE])
         assertEquals(4, counts(d)[SafetyCategory.VEHICLE])
         assertEquals(2, counts(d)[SafetyCategory.WEAPONS])
         assertEquals(1, counts(d)[SafetyCategory.ROBBERY])
@@ -165,17 +166,18 @@ class SafetyNorthAmericaTest {
 
     @Test fun `sacramento excludes hidden domestic-violence rows`() = runBlocking {
         val d = arcgis("sac", NorthAmericaLayers.sacramento()).load(req(38.5816, -121.4943)) as PointData
-        assertEquals(26, d.records.size)
+        assertEquals(29, d.records.size)
         assertEquals(14, counts(d)[SafetyCategory.VIOLENCE])
         assertEquals(9, counts(d)[SafetyCategory.VEHICLE])
+        assertEquals(3, counts(d)[SafetyCategory.WEAPONS])
         // The server-side filter drops rows without locations from both the local and city queries.
         assertTrue(NorthAmericaLayers.sacramento().extraWhere!!.contains("DOMESTIC VIOLENCE"))
     }
 
     @Test fun `columbus parses general subjects`() = runBlocking {
         val d = arcgis("columbus", NorthAmericaLayers.columbus()).load(req(39.9612, -83.0007)) as PointData
-        assertEquals(13, d.records.size)
-        assertEquals(10, counts(d)[SafetyCategory.VIOLENCE])
+        assertEquals(12, d.records.size)
+        assertEquals(9, counts(d)[SafetyCategory.VIOLENCE])
         assertEquals(3, counts(d)[SafetyCategory.VEHICLE])
     }
 
@@ -188,8 +190,8 @@ class SafetyNorthAmericaTest {
 
     @Test fun `nashville parses the metro incidents view`() = runBlocking {
         val d = arcgis("nashville", NorthAmericaLayers.nashville()).load(req(36.1627, -86.7816)) as PointData
-        assertEquals(16, d.records.size)
-        assertEquals(14, counts(d)[SafetyCategory.VIOLENCE])
+        assertEquals(13, d.records.size)
+        assertEquals(11, counts(d)[SafetyCategory.VIOLENCE])
         assertEquals(2, counts(d)[SafetyCategory.VEHICLE])
     }
 
@@ -202,8 +204,8 @@ class SafetyNorthAmericaTest {
 
     @Test fun `raleigh parses reported hours`() = runBlocking {
         val d = arcgis("raleigh", NorthAmericaLayers.raleigh()).load(req(35.7796, -78.6382)) as PointData
-        assertEquals(16, d.records.size)
-        assertEquals(10, counts(d)[SafetyCategory.VIOLENCE])
+        assertEquals(13, d.records.size)
+        assertEquals(7, counts(d)[SafetyCategory.VIOLENCE])
         assertEquals(2, counts(d)[SafetyCategory.WEAPONS])
         assertEquals(2, counts(d)[SafetyCategory.VEHICLE])
         assertEquals(2, counts(d)[SafetyCategory.THEFT_PERSON])
@@ -219,8 +221,8 @@ class SafetyNorthAmericaTest {
 
     @Test fun `memphis parses ucr categories`() = runBlocking {
         val d = arcgis("memphis", NorthAmericaLayers.memphis()).load(req(35.1495, -90.0490)) as PointData
-        assertEquals(14, d.records.size)
-        assertEquals(11, counts(d)[SafetyCategory.VIOLENCE])
+        assertEquals(13, d.records.size)
+        assertEquals(10, counts(d)[SafetyCategory.VIOLENCE])
         assertEquals(3, counts(d)[SafetyCategory.VEHICLE])
     }
 
@@ -245,7 +247,7 @@ class SafetyNorthAmericaTest {
         for ((id, layer) in layers) {
             val features = parseObject(res("na_$id.json"))!!["features"] as JsonArray
             val held = features.flatMap { ((it as JsonObject)["attributes"] as JsonObject).keys }.toSet()
-            assertEquals(id, (layer.textFields + layer.dateField + listOfNotNull(layer.hourField)).toSet(), held)
+            assertEquals(id, (layer.labelFields + layer.dateField + listOfNotNull(layer.hourField)).toSet(), held)
         }
     }
 

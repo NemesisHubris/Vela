@@ -65,13 +65,14 @@ internal fun sumByCategory(counts: List<Pair<SafetyCategory, Int>?>): Map<Safety
  * One Socrata table of offences with point coordinates. [textFields] are joined and run through [OffenceMapper];
  * [locationField] is the point column `within_circle` reads (null when the table only has text latitude/longitude
  * columns, then a bounding box compared as text is used, exact because the digits before the point have a fixed
- * length within one city and a city's box never straddles the equator or the prime meridian; the scorer applies the exact distance); [lagMonths] is how far behind today the table's newest rows run; [timeField] is a separate "HH:MM:SS" column when the
+ * length within one city and a city's box never straddles the equator or the prime meridian; the scorer applies the exact distance); [timeField] is a separate "HH:MM:SS" column when the
  * date column has no time of day (otherwise the hour comes from the date's own time); [numericBox] is true when the
  * latitude/longitude columns are Socrata numbers (then the box compares numerically, low <= high, instead of the
  * text comparison text columns need for negative longitudes); [pointCoords] is true when the coordinates live
  * only inside the point column itself (then that column is asked for and each row's point object is read, {"latitude","longitude"} or
  * GeoJSON {"coordinates":[lng,lat]}, instead of the [latField]/[lngField] columns); [reportField] is the report number of a table
- * with a row for every person in a report: a report then counts once per category.
+ * with a row for every person or offense in a report: a report then counts once per category; [codeField] is a NIBRS offense code column, which
+ * decides the category before the words do ([OffenceMapper.map]).
  */
 class SocrataTable(
     val domain: String,
@@ -82,11 +83,16 @@ class SocrataTable(
     val locationField: String?,
     val textFields: List<String>,
     val timeField: String? = null,
-    val lagMonths: Int = 0,
     val numericBox: Boolean = false,
     val pointCoords: Boolean = false,
     val reportField: String? = null,
-)
+    val codeField: String? = null,
+) {
+    /** The columns that decide a row's category. */
+    val labelFields get() = listOfNotNull(codeField) + textFields
+
+    fun offence(o: JsonObject): MappedOffence? = OffenceMapper.map(codeField?.let { o.s(it) }, textFields.mapNotNull { o.s(it) }.joinToString(" "))
+}
 
 /**
  * Socrata open-data portals (NYC, Chicago, San Francisco, Seattle): `within_circle` over the 24 months before the
@@ -103,11 +109,10 @@ class SocrataSource(
     private val tables: List<SocrataTable>,
     private val tracked: Set<SafetyCategory> = ALL_CATEGORIES,
 ) : SafetySource {
-    fun url(t: SocrataTable, req: SafetyRequest, from: LocalDate = req.firstDay.minusMonths(t.lagMonths.toLong())): String {
+    fun url(t: SocrataTable, req: SafetyRequest, from: LocalDate = req.firstDay): String {
         val coordinates = if (t.pointCoords) listOfNotNull(t.locationField) else listOf(t.latField, t.lngField)
-        val sel = (listOf(t.dateField) + coordinates + t.textFields + listOfNotNull(t.timeField, t.reportField)).distinct().joinToString(",")
-        val end = req.window.end.minusMonths(t.lagMonths.toLong())
-        val where = spatial(t, req) + " AND ${t.dateField} >= '${from}T00:00:00' AND ${t.dateField} <= '${end}T23:59:59'"
+        val sel = (listOf(t.dateField) + coordinates + t.labelFields + listOfNotNull(t.timeField, t.reportField)).distinct().joinToString(",")
+        val where = spatial(t, req) + " AND ${t.dateField} >= '${from}T00:00:00' AND ${t.dateField} <= '${req.window.end}T23:59:59'"
         return "https://${t.domain}/resource/${t.id}.json?\$select=${enc(sel)}&\$where=${enc(where)}&\$order=${enc(t.dateField + " DESC")}&\$limit=$LIMIT"
     }
 
@@ -136,8 +141,9 @@ class SocrataSource(
             val day = isoDay(o.s(t.dateField)) ?: continue
             oldestDay = minOf(day, oldestDay ?: day)
             val (lat, lng) = pointOf(o, t) ?: continue
-            val m = OffenceMapper.map(t.textFields.mapNotNull { o.s(it) }.joinToString(" ")) ?: continue
-            if (t.reportField != null && !counted.add((o.s(t.reportField) ?: continue) to m.category)) continue
+            val m = t.offence(o) ?: continue
+            val report = t.reportField?.let { o.s(it) }
+            if (report != null && !counted.add(report to m.category)) continue
             val hour = t.timeField?.let { clockHour(o.s(it)) } ?: isoHour(o.s(t.dateField))
             records += CrimeRecord(lat, lng, m.category, day, hour, m.weapon)
         }
@@ -146,12 +152,31 @@ class SocrataSource(
 
     override suspend fun load(req: SafetyRequest) = (loadResult(req) as? SafetyResult.Data)?.value
 
-    override suspend fun loadResult(req: SafetyRequest): SafetyResult<SafetyData> {
+    private val spans = FeedSpans(
+        newest = { upTo ->
+            tables.asReversed().firstNotNullOfOrNull { t ->
+                val rows = fetcher.get(question(t, "max(${t.dateField}) as d", "${t.dateField} <= '${upTo}T23:59:59'"))?.let { parseArray(it) }
+                isoDay((rows?.firstOrNull() as? JsonObject)?.s("d"))?.let { LocalDate.ofEpochDay(it) }
+            }
+        },
+        count = { from, to -> tables.map { rowsIn(it, from, to) }.let { n -> if (null in n) null else n.sumOf { it!! } } },
+    )
+
+    private fun question(t: SocrataTable, select: String, where: String) =
+        "https://${t.domain}/resource/${t.id}.json?\$select=${enc(select)}&\$where=${enc(where)}"
+
+    private suspend fun rowsIn(t: SocrataTable, from: LocalDate, to: LocalDate): Int? {
+        val rows = fetcher.get(question(t, "count(*) as n", "${t.dateField} >= '${from}T00:00:00' AND ${t.dateField} <= '${to}T23:59:59'"))?.let { parseArray(it) }
+        return (rows?.firstOrNull() as? JsonObject)?.get("n").dbl()?.toInt()
+    }
+
+    override suspend fun loadResult(req: SafetyRequest) = spans.load(req, ::ask)
+
+    private suspend fun ask(req: SafetyRequest): SafetyResult<SafetyData> {
         val records = ArrayList<CrimeRecord>()
-        val lag = tables.maxOf { it.lagMonths }.toLong()
         var cutDay: Long? = null
         for (t in tables.asReversed()) {
-            val from = cutDay?.let { LocalDate.ofEpochDay(it) } ?: req.firstDay.minusMonths(t.lagMonths.toLong())
+            val from = cutDay?.let { LocalDate.ofEpochDay(it) } ?: req.firstDay
             val rows = fetcher.stream(url(t, req, from)) { read(t, it) } ?: return SafetyResult.Failed
             records += rows.records
             if (rows.size >= LIMIT) cutDay = rows.oldestDay ?: cutDay
@@ -161,26 +186,26 @@ class SocrataSource(
         val truncated = cutDay != null
         return SafetyResult.Data(
             PointData(
-                id, records, req.window.periodLabel(lag),
-                monthsCovered = 12, priorYearCovered = !truncated && !req.isMapView, truncated = truncated,
-                currentFromDay = req.window.currentStart.minusMonths(lag).toEpochDay(), tracked = tracked,
+                id, records, req.window.periodLabel(),
+                monthsCovered = 12, priorYearCovered = !truncated && !req.isMapView, truncated = truncated, tracked = tracked,
             ),
         )
     }
 
-    override suspend fun cityTotals(window: SafetyWindow): Map<SafetyCategory, Int>? {
+    override suspend fun cityTotals(window: SafetyWindow) = spans.totals(window, ::totalsIn)
+
+    private suspend fun totalsIn(window: SafetyWindow): Map<SafetyCategory, Int>? {
         val totals = HashMap<SafetyCategory, Int>()
         for (t in tables) {
-            val grp = t.textFields.joinToString(",")
-            val lag = t.lagMonths.toLong()
-            val where = "${t.dateField} >= '${window.currentStart.minusMonths(lag)}T00:00:00' AND ${t.dateField} <= '${window.end.minusMonths(lag)}T23:59:59'"
+            val grp = t.labelFields.joinToString(",")
+            val where = "${t.dateField} >= '${window.currentStart}T00:00:00' AND ${t.dateField} <= '${window.end}T23:59:59'"
             val count = t.reportField?.let { "count(distinct $it)" } ?: "count(*)"
             val url = "https://${t.domain}/resource/${t.id}.json?\$select=${enc("$grp,$count as n")}&\$where=${enc(where)}&\$group=${enc(grp)}&\$limit=$LIMIT"
             val rows = fetcher.get(url)?.let { parseArray(it) } ?: return null
             for (e in rows) {
                 val o = e as? JsonObject ?: continue
                 val n = o["n"].dbl()?.toInt() ?: continue
-                val m = OffenceMapper.map(t.textFields.mapNotNull { o.s(it) }.joinToString(" ")) ?: continue
+                val m = t.offence(o) ?: continue
                 totals.merge(m.category, n, Int::plus)
             }
         }
@@ -192,7 +217,7 @@ class SocrataSource(
     }
 }
 
-/** One ArcGIS feature layer: the date is epoch milliseconds, [hourField] a string/number hour column when the layer has one, [extraWhere] a server-side filter that drops offence kinds no category uses (keeps the paged download small). [hhmmHour] is true when a numeric hour column is HHMM (Ottawa Occurred_Hour, Minneapolis reportedTime: 15 means 00:15, 0 is a placeholder); [priorYearSupported] is false when the layer never holds the prior year (Tampa's rolling-365-day layer); [pageSize] is the row cap of a server that counts rows without a point and then leaves them out, so the next page starts a full page on (null: it starts after the rows that came back); [year] is the one year the layer holds. */
+/** One ArcGIS feature layer: the date is epoch milliseconds, [hourField] a string/number hour column when the layer has one, [extraWhere] a server-side filter that drops offence kinds no category uses (keeps the paged download small). [hhmmHour] is true when a numeric hour column is HHMM (Ottawa Occurred_Hour, Minneapolis reportedTime: 15 means 00:15, 0 is a placeholder); [priorYearSupported] is false when the layer never holds the prior year (Tampa's rolling-365-day layer); [pageSize] is the row cap of a server that counts rows without a point and then leaves them out, so the next page starts a full page on (null: it starts after the rows that came back); [year] is the one year the layer holds; [reportField] and [codeField] are the ones of [SocrataTable]: with a report number, the first label column alone must decide the category. */
 class ArcGisLayer(
     val url: String,
     val dateField: String,
@@ -204,7 +229,13 @@ class ArcGisLayer(
     val priorYearSupported: Boolean = true,
     val pageSize: Int? = null,
     val year: Int? = null,
-)
+    val reportField: String? = null,
+    val codeField: String? = null,
+) {
+    val labelFields get() = listOfNotNull(codeField) + textFields
+
+    fun offence(a: JsonObject): MappedOffence? = OffenceMapper.map(codeField?.let { a.s(it) }, textFields.mapNotNull { a.s(it) }.joinToString(" "))
+}
 
 /**
  * ArcGIS FeatureServer layers (Toronto, Denver): `query` with a point + distance filter and a date `where`, paged by
@@ -225,7 +256,26 @@ class ArcGisSource(
 
     override suspend fun load(req: SafetyRequest) = (loadResult(req) as? SafetyResult.Data)?.value
 
-    override suspend fun loadResult(req: SafetyRequest): SafetyResult<SafetyData> {
+    private val spans = FeedSpans(
+        newest = { upTo ->
+            val stats = """[{"statisticType":"max","onStatisticField":"${layer.dateField}","outStatisticFieldName":"d"}]"""
+            val where = "${layer.dateField} <= timestamp '$upTo 23:59:59'"
+            val a = fetcher.get("${layer.url}/query?where=${enc(where)}&outStatistics=${enc(stats)}&returnGeometry=false&f=json")?.let { parseObject(it) }
+                ?.let { (it["features"] as? JsonArray)?.firstOrNull() as? JsonObject }?.get("attributes") as? JsonObject
+            (a?.get("d") ?: a?.get("D")).dbl()?.let { LocalDate.ofEpochDay((it / DAY_MS).toLong()) }
+        },
+        count = { from, to -> countOf(dateWhereIn(layer, from, to)) },
+    )
+
+    private suspend fun countOf(where: String, distinct: String? = null): Int? {
+        val what = distinct?.let { "&outFields=${enc(it)}&returnDistinctValues=true" } ?: ""
+        return fetcher.get("${layer.url}/query?where=${enc(where)}$what&returnGeometry=false&returnCountOnly=true&f=json")
+            ?.let { parseObject(it) }?.get("count").dbl()?.toInt()
+    }
+
+    override suspend fun loadResult(req: SafetyRequest) = spans.load(req, ::ask)
+
+    private suspend fun ask(req: SafetyRequest): SafetyResult<SafetyData> {
         val (records, truncated) = pageLayer(layer, req.firstDay, req.window.end, req) ?: return SafetyResult.Failed
         if (records.isEmpty()) return SafetyResult.Empty
         return SafetyResult.Data(
@@ -241,20 +291,23 @@ class ArcGisSource(
     private class Page<T>(val features: List<T>? = null, val exceededTransferLimit: Boolean = false)
 
     @OptIn(ExperimentalSerializationApi::class)
-    private suspend fun page(layer: ArcGisLayer, from: LocalDate, to: LocalDate, req: SafetyRequest, offset: Int): Page<CrimeRecord?>? {
+    private suspend fun page(layer: ArcGisLayer, from: LocalDate, to: LocalDate, req: SafetyRequest, offset: Int): Page<Row?>? {
         val serializer = Page.serializer(EachObject { recordOf(layer, it) })
         return fetcher.stream(urlIn(layer, req, from, to, offset)) { SAFETY_JSON.decodeFromStream(serializer, it.inputStream()) }?.takeIf { it.features != null }
     }
 
-    private fun recordOf(layer: ArcGisLayer, o: JsonObject): CrimeRecord? {
+    /** A report with its number, when the layer counts by report. */
+    private class Row(val record: CrimeRecord, val report: String?)
+
+    private fun recordOf(layer: ArcGisLayer, o: JsonObject): Row? {
         val a = o["attributes"] as? JsonObject ?: return null
         val g = o["geometry"] as? JsonObject ?: return null
         val ms = a[layer.dateField].dbl() ?: return null
         val lng = g["x"].dbl() ?: return null
         val lat = g["y"].dbl() ?: return null
-        val m = OffenceMapper.map(layer.textFields.mapNotNull { a.s(it) }.joinToString(" ")) ?: return null
+        val m = layer.offence(a) ?: return null
         val hour = layer.hourField?.let { parseHour(a[it], layer.hhmmHour) }
-        return CrimeRecord(lat, lng, m.category, (ms / 86_400_000.0).toLong(), hour, m.weapon)
+        return Row(CrimeRecord(lat, lng, m.category, (ms / DAY_MS).toLong(), hour, m.weapon), layer.reportField?.let { a.s(it) })
     }
 
     /**
@@ -265,7 +318,12 @@ class ArcGisSource(
         layer: ArcGisLayer, from: LocalDate, to: LocalDate, req: SafetyRequest,
     ): Pair<List<CrimeRecord>, Boolean>? {
         val first = page(layer, from, to, req, 0) ?: return null
-        val records = ArrayList(first.features.orEmpty().filterNotNull())
+        val records = ArrayList<CrimeRecord>()
+        val counted = HashSet<Pair<String, SafetyCategory>>()
+        fun add(rows: List<Row?>) {
+            for (r in rows) if (r != null && (r.report == null || counted.add(r.report to r.record.category))) records += r.record
+        }
+        add(first.features.orEmpty())
         val step = layer.pageSize ?: first.features.orEmpty().size
         val maxPages = MAX_ROWS / (layer.pageSize ?: PAGE)
         var more = first.exceededTransferLimit && step > 0
@@ -275,7 +333,7 @@ class ArcGisSource(
             val pages = coroutineScope { numbers.map { async { page(layer, from, to, req, it * step) } }.awaitAll() }
             for (p in pages) {
                 if (p == null) return records to true
-                p.features.orEmpty().filterNotNullTo(records)
+                add(p.features.orEmpty())
                 more = p.exceededTransferLimit && !p.features.isNullOrEmpty()
                 if (!more) break
             }
@@ -285,7 +343,7 @@ class ArcGisSource(
     }
 
     private fun urlIn(layer: ArcGisLayer, req: SafetyRequest, from: LocalDate, to: LocalDate, offset: Int): String {
-        val fields = (listOf(layer.dateField) + layer.textFields + listOfNotNull(layer.hourField)).distinct().joinToString(",")
+        val fields = (listOf(layer.dateField) + layer.labelFields + listOfNotNull(layer.hourField, layer.reportField)).distinct().joinToString(",")
         return "${layer.url}/query?where=${enc(dateWhereIn(layer, from, to))}&geometry=${f(req.center.lng)},${f(req.center.lat)}" +
             "&geometryType=esriGeometryPoint&inSR=4326&distance=${req.radiusM}&units=esriSRUnit_Meter&spatialRel=esriSpatialRelIntersects" +
             "&outFields=${enc(fields)}&returnGeometry=true&outSR=4326&resultOffset=$offset&resultRecordCount=${layer.pageSize ?: PAGE}&resultType=standard&orderByFields=${enc(layer.dateField + " DESC")}&f=json"
@@ -295,30 +353,48 @@ class ArcGisSource(
         "${layer.dateField} >= timestamp '$from 00:00:00' AND ${layer.dateField} <= timestamp '$to 23:59:59'" +
             (layer.extraWhere?.let { " AND ($it)" } ?: "")
 
-    override suspend fun cityTotals(window: SafetyWindow): Map<SafetyCategory, Int>? = totalsOf(layer, window)?.ifEmpty { null }
+    override suspend fun cityTotals(window: SafetyWindow): Map<SafetyCategory, Int>? =
+        spans.totals(window) { w -> if (layer.reportField == null) totalsOf(layer, w) else reportsOf(layer.reportField, w) }?.ifEmpty { null }
+
+    /** The 12-month number of reports of every category: the server counts the different report numbers under the labels of each. */
+    private suspend fun reportsOf(reportField: String, window: SafetyWindow): Map<SafetyCategory, Int>? {
+        val field = layer.labelFields.first()
+        val labels = HashMap<SafetyCategory, MutableSet<String>>()
+        for ((a, _) in labelCounts(layer, window) ?: return null) labels.getOrPut((layer.offence(a) ?: continue).category) { sortedSetOf() } += a.s(field) ?: continue
+        return coroutineScope {
+            labels.map { (category, values) ->
+                val where = dateWhereIn(layer, window.currentStart, window.end) + " AND $field IN (${values.joinToString(",") { "'${it.replace("'", "''")}'" }})"
+                async { countOf(where, reportField)?.let { category to it } }
+            }.awaitAll()
+        }.let { counts -> if (null in counts) null else counts.filterNotNull().toMap() }
+    }
 
     /** The 12-month count of every category in one layer, counted by the server; null when the request fails. */
     internal suspend fun totalsOf(layer: ArcGisLayer, window: SafetyWindow): Map<SafetyCategory, Int>? {
-        val grp = layer.textFields.joinToString(",")
+        val totals = LinkedHashMap<SafetyCategory, Int>()
+        for ((a, n) in labelCounts(layer, window) ?: return null) totals.merge((layer.offence(a) ?: continue).category, n, Int::plus)
+        return totals
+    }
+
+    /** Every combination of labels in the layer over 12 months with its number of rows; null when the request fails. */
+    private suspend fun labelCounts(layer: ArcGisLayer, window: SafetyWindow): List<Pair<JsonObject, Int>>? {
+        val grp = layer.labelFields.joinToString(",")
         val stats = """[{"statisticType":"count","onStatisticField":"${layer.dateField}","outStatisticFieldName":"n"}]"""
         val url = "${layer.url}/query?where=${enc(dateWhereIn(layer, window.currentStart, window.end))}&outStatistics=${enc(stats)}" +
             "&groupByFieldsForStatistics=${enc(grp)}&returnGeometry=false&f=json"
         val root = fetcher.get(url)?.let { parseObject(it) } ?: return null
         val feats = root["features"] as? JsonArray ?: return null
-        val totals = HashMap<SafetyCategory, Int>()
-        for (e in feats) {
-            val a = (e as? JsonObject)?.get("attributes") as? JsonObject ?: continue
-            val n = (a["n"] ?: a["N"]).dbl()?.toInt() ?: continue
-            val m = OffenceMapper.map(layer.textFields.mapNotNull { a.s(it) }.joinToString(" ")) ?: continue
-            totals.merge(m.category, n, Int::plus)
+        return feats.mapNotNull { e ->
+            val a = (e as? JsonObject)?.get("attributes") as? JsonObject ?: return@mapNotNull null
+            a to ((a["n"] ?: a["N"]).dbl()?.toInt() ?: return@mapNotNull null)
         }
-        return totals
     }
 
     companion object {
         const val PAGE = 16_000
         const val MAX_ROWS = 64_000
         const val PARALLEL = 3
+        private const val DAY_MS = 86_400_000.0
     }
 }
 
