@@ -93,7 +93,7 @@ object SafetyOverview {
 
     /** The items inside the view box (a box that crosses the antimeridian has west greater than east). */
     fun items(tier: OverviewTier, south: Double, west: Double, north: Double, east: Double): List<OverviewItem> {
-        fun inView(lat: Double, lng: Double) = lat in south..north && SafetyRepository.lngInBox(lng, west, east)
+        fun inView(lat: Double, lng: Double) = lat in south..north && Longitudes.inBox(lng, west, east)
         val out = ArrayList<OverviewItem>()
         when (tier) {
             OverviewTier.COUNTRY -> {
@@ -109,7 +109,7 @@ object SafetyOverview {
                 val peer = SaoPauloData.peer()
                 for (m in SaoPauloData.table.munis) {
                     if (m.north < south || m.south > north) continue
-                    if (if (west <= east) m.east < west || m.west > east else !SafetyRepository.lngInBox(m.lng, west, east)) continue
+                    if (if (west <= east) m.east < west || m.west > east else !Longitudes.inBox(m.lng, west, east)) continue
                     val cls = SafetyClassifier.city(SaoPauloData.row(m), peer) ?: continue
                     out += item(cls, m.lat, m.lng, 0.0, m.rings, SaoPauloData.table.year.toString())
                 }
@@ -149,7 +149,7 @@ object SafetyOverview {
     /** The country holding the view center as one dot at the center: the last level before the pill, so a regional view with no bundled city still shows the country figure. */
     fun centerCountryItem(south: Double, west: Double, north: Double, east: Double): OverviewItem? {
         val lat = (south + north) / 2
-        val lng = SafetyRepository.centerLng(west, east)
+        val lng = Longitudes.center(west, east)
         val iso = SafetyWorld.countryIsoAt(LatLng(lat, lng)) ?: return null
         val w = SafetyWorld.countries()[iso]
         val cls = SafetyClassifier.country(iso, w?.name ?: iso, w?.year) ?: return null

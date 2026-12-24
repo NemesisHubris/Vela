@@ -2,9 +2,7 @@ package app.vela.core.safety
 
 import app.vela.core.model.LatLng
 import app.vela.core.model.LatLngBounds
-import app.vela.core.util.AtomicFiles
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -17,15 +15,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonArray
-import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import java.io.File
-import java.io.IOException
-import java.security.MessageDigest
 import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
@@ -33,113 +23,6 @@ import java.time.ZoneOffset
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.floor
-
-/** Where assessments and city baselines are kept between launches. Entries older than the repository's TTL are ignored. */
-interface SafetyStore {
-    fun get(key: String): Pair<Long, String>?
-    fun put(key: String, atMs: Long, json: String)
-
-    /** Forgets every entry. */
-    fun clear()
-}
-
-/** Keeps the [maxEntries] most recently used entries. */
-class MemorySafetyStore(private val maxEntries: Int = 500) : SafetyStore {
-    private val map = object : LinkedHashMap<String, Pair<Long, String>>(16, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<Long, String>>) = size > maxEntries
-    }
-    @Synchronized override fun get(key: String) = map[key]
-    @Synchronized override fun put(key: String, atMs: Long, json: String) { map[key] = atMs to json }
-    @Synchronized override fun clear() = map.clear()
-
-    /** Stores [entry] only when [key] has none, and returns the entry that is kept. */
-    @Synchronized internal fun putIfAbsent(key: String, entry: Pair<Long, String>): Pair<Long, String> = map.getOrPut(key) { entry }
-}
-
-/**
- * One small file per key in [dir], named by a hash of the key, behind a [MemorySafetyStore]. A [put] shows in [get] at once and is written
- * on [writer], one write at a time. Past [maxBytes] the oldest files go. The name hides the place, the contents do not: an answer holds the
- * center of its grid cell. The first [get] of a key reads its file, so call it off the main thread.
- */
-class FileSafetyStore(
-    private val dir: File,
-    private val maxBytes: Long = 4L * 1024 * 1024,
-    writer: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1),
-) : SafetyStore {
-    private val memory = MemorySafetyStore()
-    private val writes = CoroutineScope(SupervisorJob() + writer)
-
-    /** The first line of a file is the time, the rest is the JSON. */
-    override fun get(key: String): Pair<Long, String>? {
-        memory.get(key)?.let { return it }
-        val text = try { fileFor(key).readText() } catch (e: IOException) { return null }
-        val at = text.substringBefore('\n').toLongOrNull() ?: return null
-        val json = text.substringAfter('\n')
-        return memory.putIfAbsent(key, at to json) // a put since the read above is newer than the file
-    }
-
-    override fun put(key: String, atMs: Long, json: String) {
-        memory.put(key, atMs, json)
-        writes.launch {
-            try {
-                dir.mkdirs()
-                val file = fileFor(key)
-                val replaced = file.length()
-                AtomicFiles.writeText(file, "$atMs\n$json")
-                bytes = if (bytes < 0) folderBytes() else bytes + file.length() - replaced
-                if (bytes > maxBytes) trim()
-            } catch (e: IOException) {
-                // A cache that cannot be written is only a cache miss next time.
-            }
-        }
-    }
-
-    /** Deletes the files on the calling thread, and again after the writes that were already waiting. Call it off the main thread. */
-    override fun clear() {
-        deleteFiles()
-        memory.clear()
-        writes.launch {
-            deleteFiles()
-            bytes = -1L
-        }
-    }
-
-    private fun deleteFiles() = dir.listFiles().orEmpty().forEach { it.delete() }
-
-    /** The size of the folder, -1 until a write lists it. Only [writer] touches it. */
-    private var bytes = -1L
-
-    private fun folderBytes(): Long = dir.listFiles().orEmpty().sumOf { it.length() }
-
-    /** Deletes the files last written more than [maxAgeMs] ago, on [writer]. */
-    fun deleteExpired(maxAgeMs: Long = MAX_AGE_MS, nowMs: Long = System.currentTimeMillis()) {
-        writes.launch {
-            dir.listFiles().orEmpty().filter { nowMs - it.lastModified() > maxAgeMs }.forEach { it.delete() }
-            bytes = -1L
-        }
-    }
-
-    /** Leaves an eighth free, so a full store does not list its folder on every write. */
-    private fun trim() {
-        val limit = maxBytes - maxBytes / 8
-        var kept = 0L
-        for (f in dir.listFiles().orEmpty().sortedByDescending { it.lastModified() }) {
-            val size = f.length()
-            if (kept + size <= limit) kept += size else f.delete()
-        }
-        bytes = kept
-    }
-
-    private fun fileFor(key: String): File {
-        val hash = MessageDigest.getInstance("SHA-256").digest(key.toByteArray())
-        return File(dir, hash.joinToString("") { "%02x".format(Locale.ROOT, it) })
-    }
-
-    companion object {
-        /** No answer is used after 30 days, so no file is kept longer. */
-        const val MAX_AGE_MS = 30L * 24 * 3_600_000
-    }
-}
 
 /**
  * The seam the app calls (BUILD B draws from it). Nothing here runs on a timer: a lookup happens when a place sheet,
@@ -422,10 +305,10 @@ class SafetyRepository(
         val around = answering(grid?.squares(wide).orEmpty())
         val squares = around.filter { s -> boxMeetsView(doubleArrayOf(s.bounds.south, s.bounds.west, s.bounds.north, s.bounds.east), south, west, north, east) }
         val recent = squares.filter(::isCurrent)
-        val probes = listOf(LatLng((south + north) / 2, centerLng(west, east)), LatLng(south, west), LatLng(south, east), LatLng(north, west), LatLng(north, east))
+        val probes = listOf(LatLng((south + north) / 2, Longitudes.center(west, east)), LatLng(south, west), LatLng(south, east), LatLng(north, west), LatLng(north, east))
         val current = squares.isNotEmpty() && probes.mapNotNull { p -> layerProfile(p)?.takeIf { it.listsReports }?.let { it.sourceId to p } }
             .distinctBy { it.first }
-            .all { (_, p) -> recent.any { abs(it.bounds.south - p.lat) <= BAKED_NEAR_DEG && lngDelta(it.bounds.west, p.lng) <= BAKED_NEAR_DEG } }
+            .all { (_, p) -> recent.any { abs(it.bounds.south - p.lat) <= BAKED_NEAR_DEG && Longitudes.distance(it.bounds.west, p.lng) <= BAKED_NEAR_DEG } }
         return BakedView(squares, current, ReportSquares.ofBaked(squares, around))
     }
 
@@ -712,7 +595,7 @@ class SafetyRepository(
      * back for its own places.
      */
     suspend fun layerData(south: Double, west: Double, north: Double, east: Double): SafetyResult<LayerData> {
-        val center = LatLng((south + north) / 2, centerLng(west, east))
+        val center = LatLng((south + north) / 2, Longitudes.center(west, east))
         val main = layerProfile(center) ?: return SafetyResult.Empty
         val eastU = if (west > east) east + 360.0 else east
         val halfDiagM = SafetyScorer.distanceM(center.lat, (west + eastU) / 2, north, eastU).toInt()
@@ -747,7 +630,7 @@ class SafetyRepository(
         fun add(data: PointData) {
             val from = startOf(data)
             val added = data.records.filter {
-                it.lat in south..north && lngInBox(it.lng, west, east) && it.epochDay in from..to && !takeSame(seen, it)
+                it.lat in south..north && Longitudes.inBox(it.lng, west, east) && it.epochDay in from..to && !takeSame(seen, it)
             }
             added.forEach { seen.getOrPut(sameKey(it)) { ArrayList() } += it } // after the filter: two like reports of one source are two crimes
             records += added
@@ -797,7 +680,7 @@ class SafetyRepository(
     }
 
     private fun centerAndCorners(south: Double, west: Double, north: Double, east: Double): List<LatLng> =
-        listOf(LatLng((south + north) / 2, centerLng(west, east)), LatLng(south, west), LatLng(south, east), LatLng(north, west), LatLng(north, east))
+        listOf(LatLng((south + north) / 2, Longitudes.center(west, east)), LatLng(south, west), LatLng(south, east), LatLng(north, west), LatLng(north, east))
 
     /** The profile whose source answers the map layer at [p]. */
     private fun layerProfile(p: LatLng): SafetyProfile? = SafetyProfiles.matching(snap(p)).firstOrNull { it.sourceId in sources }
@@ -912,128 +795,10 @@ class SafetyRepository(
         /** Exposure never blocks a fresh answer longer than this; a late reading refines the stored answer. */
         const val EXPOSURE_TIMEOUT_MS = 8_000L
 
-        /** Longitude helpers for boxes that may cross the antimeridian (west > east). */
-        fun normLng(lng: Double): Double {
-            var x = lng
-            while (x > 180.0) x -= 360.0
-            while (x < -180.0) x += 360.0
-            return x
-        }
+        /** [Longitudes.center], for the map layer. */
+        fun centerLng(west: Double, east: Double): Double = Longitudes.center(west, east)
 
-        /** The wrapped distance between two longitudes, in degrees (0..180). */
-        fun lngDelta(a: Double, b: Double): Double {
-            var d = a - b
-            while (d > 180.0) d -= 360.0
-            while (d < -180.0) d += 360.0
-            return kotlin.math.abs(d)
-        }
-
-        /** Center longitude of a box, unwrapping a box that crosses the antimeridian. */
-        fun centerLng(west: Double, east: Double): Double {
-            val e = if (west > east) east + 360.0 else east
-            return normLng((west + e) / 2)
-        }
-
-        /** True when [lng] lies in a box that may cross the antimeridian. */
-        fun lngInBox(lng: Double, west: Double, east: Double): Boolean =
-            if (west <= east) lng in west..east else lng >= west || lng <= east
-
-        /** Width of a box in degrees, unwrapping a box that crosses the antimeridian. */
-        fun boxWidthDeg(west: Double, east: Double): Double =
-            if (west <= east) east - west else east + 360.0 - west
-    }
-}
-
-/** JSON for the stored assessment and baseline. */
-internal object SafetyCodec {
-    fun encode(a: SafetyAssessment, monthsCovered: Int? = null): String = buildJsonObject {
-        put("lat", a.center.lat); put("lng", a.center.lng); put("src", a.sourceId); put("attr", a.attribution)
-        put("period", a.periodLabel); put("unit", a.unitPhrase); put("city", a.cityName)
-        if (a.usualFor != a.cityName) put("usual", a.usualFor)
-        put("exp", a.exposureAdjusted); put("trunc", a.truncated); put("at", a.computedAtMs)
-        if (a.generalTheft) put("gt", true)
-        a.areaSource?.let { d ->
-            put("ad", buildJsonObject {
-                put("n", d.areaName); put("u", d.unit.name); put("res", d.residents ?: 0); put("ref", d.referenceName); put("per", d.period); put("gt", d.generalTheft)
-                put("c", buildJsonObject { d.counts.forEach { (c, n) -> put(c.key, n) } })
-                put("r", buildJsonObject { d.referencePer1000.forEach { (c, v) -> put(c.key, v) } })
-            })
-        }
-        put("tier", a.tier.name); put("tierLabel", a.tierLabel); put("area", a.areaName); a.dataYear?.let { put("year", it) }
-        if (monthsCovered != null) put("mc", monthsCovered)
-        put("rates", buildJsonObject { a.ratesPer100k.forEach { (c, v) -> put(c.key, v) } })
-        a.busiest?.let { put("busyStart", it.startHour); put("busyShare", it.share) }
-        put("counts", buildJsonObject { a.counts.forEach { (c, n) -> put(c.key, n) } })
-        put(
-            "notices",
-            buildJsonArray {
-                a.notices.forEach { n ->
-                    add(
-                        buildJsonObject {
-                            put("cat", n.category.key); put("lvl", n.level.name); put("n", n.count); put("exp", n.expected)
-                            put("ratio", n.ratio); put("w", n.weaponCount); n.trendPct?.let { put("trend", it) }
-                            put("unit", n.unitPhrase); put("head", n.headline); put("text", n.text)
-                        },
-                    )
-                }
-            },
-        )
-    }.toString()
-
-    fun decode(json: String): SafetyAssessment? = try {
-        val o = parseObject(json)!!
-        val notices = (o["notices"] as JsonArray).map { e ->
-            val n = e as JsonObject
-            SafetyNotice(
-                category = cat(n.s("cat")!!), level = SafetyLevel.valueOf(n.s("lvl")!!), count = n["n"].dbl()!!.toInt(),
-                expected = n["exp"].dbl()!!, ratio = n["ratio"].dbl()!!, weaponCount = n["w"].dbl()!!.toInt(),
-                trendPct = n["trend"].dbl()?.toInt(), unitPhrase = n.s("unit")!!, headline = n.s("head")!!, text = n.s("text")!!,
-            )
-        }
-        val counts = o["counts"] as JsonObject
-        SafetyAssessment(
-            center = LatLng(o["lat"].dbl()!!, o["lng"].dbl()!!), sourceId = o.s("src")!!, attribution = o.s("attr")!!,
-            periodLabel = o.s("period")!!, unitPhrase = o.s("unit")!!, cityName = o.s("city")!!, notices = notices,
-            counts = SafetyCategory.entries.mapNotNull { c -> counts[c.key].dbl()?.toInt()?.let { c to it } }.toMap(),
-            busiest = o["busyStart"].dbl()?.let { BusiestHours(it.toInt(), o["busyShare"].dbl() ?: 0.0) },
-            exposureAdjusted = (o["exp"] as JsonPrimitive).content == "true", truncated = (o["trunc"] as JsonPrimitive).content == "true",
-            computedAtMs = o["at"].dbl()!!.toLong(),
-            tier = o.s("tier")?.let { SafetyTier.valueOf(it) } ?: SafetyTier.POINT,
-            tierLabel = o.s("tierLabel") ?: (o.s("tier")?.let { SafetyTier.valueOf(it) } ?: SafetyTier.POINT).label,
-            areaName = o.s("area") ?: o.s("city")!!, dataYear = o["year"].dbl()?.toInt(),
-            ratesPer100k = (o["rates"] as? JsonObject)?.let { r -> SafetyCategory.entries.mapNotNull { c -> r[c.key].dbl()?.let { c to it } }.toMap() } ?: emptyMap(),
-            generalTheft = (o["gt"] as? JsonPrimitive)?.content == "true",
-            areaSource = (o["ad"] as? JsonObject)?.let { ad ->
-                val cs = ad["c"] as JsonObject; val rs = ad["r"] as JsonObject
-                val counts = SafetyCategory.entries.mapNotNull { c -> cs[c.key].dbl()?.toInt()?.let { c to it } }.toMap()
-                AreaData(
-                    o.s("src")!!, ad.s("n")!!, AreaUnit.valueOf(ad.s("u")!!), counts, ad["res"].dbl()?.toInt(),
-                    SafetyCategory.entries.mapNotNull { c -> rs[c.key].dbl()?.let { c to it } }.toMap(), ad.s("ref")!!, ad.s("per")!!,
-                    counts.keys, (ad["gt"] as? JsonPrimitive)?.content == "true", compare = true,
-                )
-            },
-            usualFor = o.s("usual") ?: o.s("city")!!,
-        )
-    } catch (e: Exception) {
-        null
-    }
-
-    private fun cat(key: String): SafetyCategory = SafetyCategory.entries.first { it.key == key }
-
-    /** The stored month count for the store-hit log (null when an older entry has none). */
-    fun monthsOf(json: String): Int? = try {
-        parseObject(json)?.get("mc").dbl()?.toInt()
-    } catch (e: Exception) {
-        null
-    }
-
-    fun encodeBaseline(b: CityBaseline): String = buildJsonObject { put("_name", b.cityName); put("_usual", b.usualFor); b.scale.forEach { (c, v) -> put(c.key, v) } }.toString()
-
-    fun decodeBaseline(cityName: String, json: String): CityBaseline? = try {
-        val o = parseObject(json)!!
-        val name = o.s("_name") ?: cityName
-        CityBaseline(name, SafetyCategory.entries.mapNotNull { c -> o[c.key].dbl()?.let { c to it } }.toMap(), o.s("_usual") ?: name)
-    } catch (e: Exception) {
-        null
+        /** [Longitudes.inBox], for the map layer. */
+        fun lngInBox(lng: Double, west: Double, east: Double): Boolean = Longitudes.inBox(lng, west, east)
     }
 }

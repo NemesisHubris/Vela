@@ -31,7 +31,7 @@ class SafetyProfile(
     /** True when a circle of [radiusM] around [p] reaches one of the [boxes]. */
     fun within(radiusM: Int, p: LatLng): Boolean = boxes.any { b ->
         val lat = p.lat.coerceIn(b.south, b.north)
-        val dLng = if (p.lng in b.west..b.east) 0.0 else minOf(SafetyRepository.lngDelta(p.lng, b.west), SafetyRepository.lngDelta(p.lng, b.east))
+        val dLng = if (p.lng in b.west..b.east) 0.0 else minOf(Longitudes.distance(p.lng, b.west), Longitudes.distance(p.lng, b.east))
         SafetyScorer.distanceM(p.lat, 0.0, lat, dLng) <= radiusM
     }
 

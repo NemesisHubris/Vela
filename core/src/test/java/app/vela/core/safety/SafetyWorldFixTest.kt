@@ -41,11 +41,10 @@ class SafetyWorldFixTest {
     }
 
     @Test fun `antimeridian box helpers wrap instead of crossing the world`() {
-        assertEquals(180.0, SafetyRepository.centerLng(179.5, -179.5), 1e-9)
-        assertTrue(SafetyRepository.lngInBox(179.8, 179.5, -179.5))
-        assertTrue(SafetyRepository.lngInBox(-179.8, 179.5, -179.5))
-        assertFalse(SafetyRepository.lngInBox(0.0, 179.5, -179.5))
-        assertEquals(1.0, SafetyRepository.boxWidthDeg(179.5, -179.5), 1e-9)
-        assertEquals(180.0, SafetyRepository.normLng(180.0), 1e-9)
+        assertEquals(180.0, Longitudes.center(179.5, -179.5), 1e-9)
+        assertTrue(Longitudes.inBox(179.8, 179.5, -179.5))
+        assertTrue(Longitudes.inBox(-179.8, 179.5, -179.5))
+        assertFalse(Longitudes.inBox(0.0, 179.5, -179.5))
+        assertEquals(180.0, Longitudes.normalize(180.0), 1e-9)
     }
 }
