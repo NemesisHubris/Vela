@@ -94,7 +94,9 @@ import app.vela.ui.dpadHighlight
 import app.vela.ui.icons.Sym
 import app.vela.ui.icons.SymOutlined
 import app.vela.ui.theme.isAppInDarkTheme
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
@@ -140,13 +142,14 @@ object SafetyNotes {
 
     fun init(context: Context) {
         on.value = prefs(context).getBoolean(KEY, true)
-        folder = File(context.cacheDir, "safety")
+        folder = File(context.cacheDir, "safety").also { FileSafetyStore(it).deleteExpired() }
         grid = app.vela.data.CrimeGridFiles.store(context.applicationContext)
     }
 
     fun set(context: Context, value: Boolean) {
         on.value = value
         prefs(context).edit().putBoolean(KEY, value).apply()
+        if (!value) CoroutineScope(Dispatchers.IO).launch { repository.clear() } // off keeps no record of the places looked at
     }
 
     private fun prefs(c: Context) = c.getSharedPreferences("vela_settings", Context.MODE_PRIVATE)

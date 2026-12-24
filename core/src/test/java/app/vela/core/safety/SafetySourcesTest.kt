@@ -221,6 +221,25 @@ class SafetyExtrasTest {
         assertTrue(CityAlertSource(SafetyFetcher(FakeHttp { null })).url(38.5449, -121.7405, 1000).contains("days=7&limit=300&bbox=-121.75"))
     }
 
+    @Test fun `cityalert is asked about the grid cell, and the phone measures from the place`() = runBlocking {
+        // North edge of the place's cell: 40.0449 lies in 40.0425..40.0450.
+        val body = """{"incidents":[
+            {"source":"city-police","type":"robbery","title":"Near","lat":40.0535,"lon":-101.7405,"time":"2026-11-28T10:00:00Z"},
+            {"source":"city-police","type":"robbery","title":"South","lat":40.0355,"lon":-101.7405,"time":"2026-11-27T10:00:00Z"}]}"""
+        val http = FakeHttp { ok(body) }
+        val fetcher = SafetyFetcher(http)
+        val repo = SafetyRepository(emptyMap(), cityAlert = CityAlertSource(fetcher))
+        val north = repo.recentIncidents(LatLng(40.0449, -101.7405))
+        val south = repo.recentIncidents(LatLng(40.0426, -101.7424))
+        assertEquals(listOf("Near"), north.map { it.title })
+        assertEquals(listOf("South"), south.map { it.title })
+        assertTrue(north[0].distanceM in 940..970)
+        assertEquals(1, http.urls.size) // both places share the cell, so the host cannot tell them apart
+        val box = http.urls[0].substringAfter("bbox=").split(",").map { it.toDouble() }
+        assertEquals(-101.74125, (box[0] + box[2]) / 2, 1e-5)
+        assertEquals(40.04375, (box[1] + box[3]) / 2, 1e-5)
+    }
+
     @Test fun `the fetcher backs a refusing host off without touching the network`() = runBlocking {
         var now = 0L
         val http = FakeHttp { SafetyReply(429, null) }
