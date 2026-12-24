@@ -42,11 +42,15 @@ class MemorySafetyStore(private val maxEntries: Int = 500) : SafetyStore {
     }
     @Synchronized override fun get(key: String) = map[key]
     @Synchronized override fun put(key: String, atMs: Long, json: String) { map[key] = atMs to json }
+
+    /** Stores [entry] only when [key] has none, and returns the entry that is kept. */
+    @Synchronized internal fun putIfAbsent(key: String, entry: Pair<Long, String>): Pair<Long, String> = map.getOrPut(key) { entry }
 }
 
 /**
  * One small file per key in [dir], named by a hash of the key, behind a [MemorySafetyStore]. A [put] shows in [get] at once and is written
- * on [writer], one write at a time. Past [maxBytes] the oldest files go. The first [get] of a key reads its file, so call it off the main thread.
+ * on [writer], one write at a time. Past [maxBytes] the oldest files go. The name hides the place, the contents do not: an answer holds the
+ * center of its grid cell. The first [get] of a key reads its file, so call it off the main thread.
  */
 class FileSafetyStore(
     private val dir: File,
@@ -62,8 +66,7 @@ class FileSafetyStore(
         val text = try { fileFor(key).readText() } catch (e: IOException) { return null }
         val at = text.substringBefore('\n').toLongOrNull() ?: return null
         val json = text.substringAfter('\n')
-        memory.put(key, at, json)
-        return at to json
+        return memory.putIfAbsent(key, at to json) // a put since the read above is newer than the file
     }
 
     override fun put(key: String, atMs: Long, json: String) {
@@ -71,21 +74,31 @@ class FileSafetyStore(
         writes.launch {
             try {
                 dir.mkdirs()
-                AtomicFiles.writeText(fileFor(key), "$atMs\n$json")
-                trim()
+                val file = fileFor(key)
+                val replaced = file.length()
+                AtomicFiles.writeText(file, "$atMs\n$json")
+                bytes = if (bytes < 0) folderBytes() else bytes + file.length() - replaced
+                if (bytes > maxBytes) trim()
             } catch (e: IOException) {
                 // A cache that cannot be written is only a cache miss next time.
             }
         }
     }
 
+    /** The size of the folder, -1 until the first write lists it. Only [writer] touches it. */
+    private var bytes = -1L
+
+    private fun folderBytes(): Long = dir.listFiles().orEmpty().sumOf { it.length() }
+
+    /** Leaves an eighth free, so a full store does not list its folder on every write. */
     private fun trim() {
-        val files = dir.listFiles().orEmpty().sortedByDescending { it.lastModified() }
-        var bytes = 0L
-        for (f in files) {
-            bytes += f.length()
-            if (bytes > maxBytes) f.delete()
+        val limit = maxBytes - maxBytes / 8
+        var kept = 0L
+        for (f in dir.listFiles().orEmpty().sortedByDescending { it.lastModified() }) {
+            val size = f.length()
+            if (kept + size <= limit) kept += size else f.delete()
         }
+        bytes = kept
     }
 
     private fun fileFor(key: String): File {
