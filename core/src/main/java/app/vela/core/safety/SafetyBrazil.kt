@@ -1,6 +1,7 @@
 package app.vela.core.safety
 
 import app.vela.core.model.LatLng
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import java.util.Locale
@@ -129,7 +130,8 @@ class SaoPauloSource(
             id, m.name, AreaUnit.MUNICIPALITY, place, m.residents, ref, "the Sao Paulo state rate",
             String.format(Locale.US, "%d", year), place.keys.toSet(),
         )
-        synchronized(cache) { cache[m.sspId] = clock() to data }
+        // The bundled figures read while nothing may be asked do not stand in for the live ones later.
+        if (live != null || currentCoroutineContext()[NoRequestsKey] == null) synchronized(cache) { cache[m.sspId] = clock() to data }
         return SafetyResult.Data(data)
     }
 

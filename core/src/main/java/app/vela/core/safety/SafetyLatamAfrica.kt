@@ -3,6 +3,7 @@ package app.vela.core.safety
 import app.vela.core.model.LatLng
 import app.vela.core.model.LatLngBounds
 import app.vela.core.util.scan
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonObject
@@ -408,7 +409,8 @@ class MexicoSource(
                 return@withLock url to slim
             }
             // A file that does not parse is not fetched and parsed again on every place open.
-            failedAtMs = clock()
+            // A read while nothing may be asked is not a failure.
+            if (currentCoroutineContext()[NoRequestsKey] == null) failedAtMs = clock()
             null
         }
     }

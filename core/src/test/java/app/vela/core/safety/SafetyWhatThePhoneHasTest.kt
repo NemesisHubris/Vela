@@ -54,6 +54,19 @@ class SafetyWhatThePhoneHasTest {
         assertEquals(1, http.asked.size)
     }
 
+    @Test fun `a source read offline still asks once it can`() = runBlocking {
+        val saoPaulo = LatLng(-23.5505, -46.6333)
+        val tijuana = LatLng(32.5149, -117.0382)
+        for ((source, p) in listOf(SaoPauloSource(SafetyFetcher(http)) to saoPaulo, MexicoSource(SafetyFetcher(http)) to tijuana)) {
+            http.asked.clear()
+            val req = SafetyRequest(p, SafetyWindow(day))
+            kotlinx.coroutines.withContext(NoRequests) { source.load(req) }
+            assertEquals(0, http.asked.size)
+            source.load(req)
+            assertTrue(source.id, http.asked.isNotEmpty())
+        }
+    }
+
     @Test fun `a region is credited to the source that answered`() = runBlocking {
         for (p in listOf(athens, reykjavik)) {
             val a = repository().local(p)!!
