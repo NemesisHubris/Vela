@@ -44,5 +44,8 @@ class UsTownFeedsLiveTest {
         assertTrue("no report from ${silent.map { it.id }}", silent.isEmpty())
     }
 
+    /** Every eighth town, because the service is one company's. */
+    @Test fun cityProtect() = probeAll(CityProtectSource.profiles.filterIndexed { i, _ -> i % 8 == 0 }, 500)
+
     @Test fun official() = probeAll(OfficialUsFeeds.profiles, 500)
 }

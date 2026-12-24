@@ -410,6 +410,12 @@ In the code behind a switch that is off for everyone, so no one sees it. Each sa
 Each of these passed its unit tests and has not been seen or heard on a phone where it matters.
 Each says what a check would look at. Take one off the list when it has been seen.
 
+#### Crime layer, US town feeds
+
+- The official US feeds and CityProtect (SPEC 5.10): unit tests, and each feed asked for real from a
+  computer (`UsTownFeedsLiveTest`). Not yet seen on a phone: turn on the Safety layer over one of
+  the towns and look for pins within a few seconds, and open a place there for its Safety page.
+
 #### Leaving a lot, and re-checks
 
 - A re-check that only has better street names or lanes keeps the drive on its roads, and one that

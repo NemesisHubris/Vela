@@ -24,6 +24,14 @@ disclaimer. A route card shows the same warning for its destination. **Settings 
   `crimemapping.com`, which stays behind them. 15 of the 29 could be compared with the FBI's robbery count for the same agency, and are
   within 30% of it. Portland maps no assault, so violence is not tracked there. Feeds that start again each January, and feeds that put every
   report on the middle of a reporting area, are left out.
+- **CityProtect.** 113 US towns and counties (10.7 million residents, Houston and Indianapolis the largest) read the map call of
+  `cityprotect.com`, which police agencies publish through: assaults, sexual offenses, homicides, kidnappings, robberies and vehicle
+  crime of the last 12 months, asked live and never bundled. The map also lists traffic stops, patrols, medical calls and fires. Those have
+  types of their own and are not asked for; rows filed under a crime type whose text says otherwise (a disturbance, a check on a registered
+  offender, a burglary under robbery) are dropped, and a call and the report made from it count once. A town is listed when at least 50
+  reports and 2 per 1,000 residents lie inside its outline, over a full year and up to the last 30 days. 40 towns leave out one group or
+  two, mostly robbery or vehicle crime, and it reads as not tracked there. Vehicle thefts have a median ratio of 1.0 to the FBI's count
+  over 44 towns, with a wide spread (0 to 5). Times come in UTC without the agency's zone, so there are no busiest hours.
 - **Areas of the US feeds.** `us_towns_<name>.tsv` lists each town with its residents and its outline as rectangles on a grid of
   0.01 to 0.1 degree, at most 30 to an outline. They follow the town's own border, so they come before the older city boxes, which reach
   into the next town. `tools/us-feed-towns.py` writes them from Census outlines.

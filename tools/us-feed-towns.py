@@ -5,18 +5,21 @@
 # ///
 """Writes the town tables of the US feeds (core/safety/us_towns_<name>.tsv, read by UsTownAreas).
 
-    uv run tools/us-feed-towns.py <work folder> official
+    uv run tools/us-feed-towns.py <work folder> official|cityprotect
 
-The work folder keeps the Census files.
+A feed of many agencies is asked one request at a time, with a pause. The work folder keeps the Census files and the replies, so a second
+run only writes the table. Five refusals in a row end the run. A town is listed when enough reports for its residents lie inside its own
+Census outline: a neighbor's reports fall outside it, and a feed with only a campus or a transit police there is too thin.
 Outlines and residents: US Census Bureau, public domain.
 """
-import csv, datetime as dt, io, math, pathlib, re, sys, urllib.request, zipfile
+import collections, csv, datetime as dt, io, json, math, pathlib, re, sys, time, urllib.request, zipfile
 
 import shapefile
 from shapely import STRtree, box, contains, points, prepare, unary_union
 from shapely.geometry import shape
 
 OUT = pathlib.Path(__file__).resolve().parent.parent / "core/src/main/resources/app/vela/core/safety"
+KOTLIN = pathlib.Path(__file__).resolve().parent.parent / "core/src/main/java/app/vela/core/safety"
 CENSUS = {
     "place.zip": "https://www2.census.gov/geo/tiger/GENZ2024/shp/cb_2024_us_place_500k.zip",
     "county.zip": "https://www2.census.gov/geo/tiger/GENZ2024/shp/cb_2024_us_county_500k.zip",
@@ -111,14 +114,14 @@ def rectangles(g, most=30):
     return " ".join(",".join(str(v * step) for v in r) for r in sorted(done))
 
 
-def write(towns, name, keys, source):
+def write(towns, name, keys, source, tracked=None):
     areas = keys if isinstance(keys, dict) else {towns.slug(k): [k] for k in keys}
     rows, everyone = [], 0
     for town, parts in sorted(areas.items()):
         residents = sum(towns.residents[k] for k in parts)
         everyone += residents
         label = re.sub(r" unified government$", "", towns.name[parts[0]])
-        rows.append(f"{town}\t{label}\t{residents}\t{rectangles(unary_union([towns.outline(k) for k in parts]))}")
+        rows.append(f"{town}\t{label}\t{residents}\t{rectangles(unary_union([towns.outline(k) for k in parts]))}" + (f"\t{tracked[parts[0]]}" if tracked else ""))
     (OUT / f"us_towns_{name}.tsv").write_text(f"# {source}, asked {TODAY}; outlines and residents: US Census Bureau (public domain). Written by tools/us-feed-towns.py\n" + "\n".join(rows) + "\n")
     print(name, len(rows), "towns,", f"{everyone:,}", "residents")
 
@@ -144,9 +147,108 @@ def official(towns, work, _):
     return OFFICIAL, "Areas of the feeds in OfficialUsFeeds.kt"
 
 
+def ask_all(cache, items, ask, pause):
+    """ask(item) for each, kept in the cache file; a refusal is skipped and five in a row end the run."""
+    got = json.loads(cache.read_text()) if cache.exists() else {}
+    bad = 0
+    for key, item in items:
+        if key in got:
+            continue
+        try:
+            got[key], bad = ask(item), 0
+        except Exception as e:
+            bad += 1
+            print("failed", key, e, flush=True)
+            if bad == 5:
+                print("stopped after five failures in a row")
+                break
+        time.sleep(pause)
+    cache.write_text(json.dumps(got))
+    return got
+
+
+# Cities with a feed of their own in SafetyProfiles, which these tables come before: a town listed here is left out of them.
+OWN_FEED = (
+    "new-york-", "chicago-", "san-francisco-", "seattle-", "denver-", "los-angeles-ca", "nashville-", "detroit-", "dallas-tx", "kansas-city-mo", "cincinnati-",
+    "baton-rouge-", "minneapolis-", "charlotte-nc", "las-vegas-nv", "clark-county-nv", "philadelphia-pa", "sacramento-ca", "columbus-oh", "omaha-", "tampa-",
+    "raleigh-", "cleveland-oh", "memphis-tn", "baltimore-md", "washington-dc", "boston-ma",
+)
+
+
+def without_own_feed(towns, keys):
+    official = {k for parts in OFFICIAL.values() for k in parts}
+    return [k for k in keys if k not in official and not towns.slug(k).startswith(OWN_FEED)]
+
+
+# CityProtect: every listed agency's reports of the last year, then counted by the town they lie in.
+
+CITYPROTECT = "https://ce-portal-service.commandcentral.com/api/v1.0/public/"
+
+
+def cityprotect(towns, work, _):
+    source = (KOTLIN / "CityProtectSource.kt").read_text()
+    types = {int(t) for t in re.findall(r"(\d+) to SafetyCategory", source)} | {150}
+    not_a_crime, burglary = (re.compile(re.search(name + r' = Regex\(\s*"""(.*?)"""', source, re.S)[1], re.I) for name in ("NOT_A_CRIME", "BURGLARY"))
+
+    group = {98: "robbery", 99: "vehicle", 101: "vehicle"}
+
+    def post(what, body):
+        return json.loads(fetch(CITYPROTECT + what, json.dumps(body).encode(), **{"Content-Type": "application/json"}))["result"]["list"]
+
+    def reports(w, s, e, n):
+        """The rows of a box and whether some are missing. Each reply holds 2,000 rows more than its offset."""
+        rows, offset = [], 0
+        for _ in range(5):
+            page = post("incidents", {"limit": 2000, "offset": offset, "geoJson": {"type": "Polygon", "coordinates": [[[w, s], [e, s], [e, n], [w, n], [w, s]]]}, "projection": False, "propertyMap": {
+                "fromDate": f"{TODAY - dt.timedelta(364)}T00:00:00.000Z", "toDate": f"{TODAY}T23:59:59.999Z", "pageSize": "2000",
+                "parentIncidentTypeIds": ",".join(map(str, sorted(types))), "zoomLevel": "13", "latitude": str((s + n) / 2), "longitude": str((w + e) / 2),
+                "days": "1,2,3,4,5,6,7", "startHour": "0", "endHour": "24", "timezone": "+00:00", "relativeDate": "custom"}})["incidents"]
+            rows += [(r["ccn"], [round(c, 5) for c in r["location"]["coordinates"]], r["date"][:10], r["parentIncidentTypeId"], r["incidentType"]) for r in page if r.get("location")]
+            offset += len(page)
+            if len(page) < 2000:
+                return {"rows": rows, "cut": False}
+            time.sleep(.5)
+        return {"rows": rows, "cut": True}
+
+    def around(agency):
+        lng, lat = agency["center"]["coordinates"]
+        return reports(lng - .4, lat - .4, lng + .4, lat + .4)
+
+    def by_town(got):
+        """town -> (date, group). A report counts once: agencies' boxes overlap, and a call and its report share a number."""
+        rows = {(r[0], r[3], *r[1]): r for g in got for r in g["rows"] if not not_a_crime.search(r[4] or "") and not (r[3] == 98 and burglary.search(r[4] or ""))}.values()
+        days = collections.defaultdict(list)
+        for key, r in zip(towns.holding([r[1] for r in rows]), rows):
+            days[key].append((r[2], group.get(r[3], "violence")))
+        return days
+
+    def code(agency):
+        return agency.get("customerId") or str(agency["crapiId"])
+
+    half = [[[-180, 90], [0, 90], [0, -90], [-180, -90], [-180, 90]]]
+    world = {"type": "MultiPolygon", "coordinates": [half, [[[x + 180, y] for x, y in half[0]]]]}
+    agencies = post("agencies", {"limit": 3000, "offset": 0, "geoJson": world, "projection": False, "propertyMap": {}})
+    got = ask_all(work / "cityprotect.json", [(code(a), a) for a in agencies], around, .5)
+    days = by_town(got.values())
+    # A crowded box loses its oldest reports, so its towns are asked one by one.
+    crowded = [k for k in by_town([g for g in got.values() if g["cut"]]) if k and len(days[k]) >= 20]
+    alone = ask_all(work / "cityprotect_towns.json", [(k, towns.shape[k].bounds) for k in crowded], lambda b: reports(*b), .5)
+    for k, g in alone.items():
+        days[k] = by_town([g])[k]
+    recent, early = str(TODAY - dt.timedelta(30)), str(TODAY - dt.timedelta(330))
+    keep = [k for k, d in days.items() if k and len(d) >= 50 and len(d) * 1000 >= 2 * towns.residents[k] and max(d)[0] >= recent and min(d)[0] <= early]
+
+    def tracked(key):
+        """The groups the town's agency publishes: a group that is close to nothing is one it leaves out."""
+        n = collections.Counter(g for _, g in days[key])
+        least = .3 * towns.residents[key] / 1000
+        return ",".join(g for g, few in (("violence", least), ("robbery", 1), ("vehicle", least)) if n[g] >= max(few, 1))
+
+    return without_own_feed(towns, keep), "CityProtect", {k: tracked(k) for k in keep}
+
+
 if __name__ == "__main__":
     work, name = pathlib.Path(sys.argv[1]), sys.argv[2]
     work.mkdir(parents=True, exist_ok=True)
     towns = Towns(work)
-    keys, source = globals()[name](towns, work, sys.argv[3:])
-    write(towns, name, keys, source)
+    write(towns, name, *globals()[name](towns, work, sys.argv[3:]))
