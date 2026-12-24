@@ -266,6 +266,8 @@ different source happened to answer.
   break-ins, theft, all crime); a low area where one kind still stands out on its own says which.
 
 ## Requests
+- **What the page says.** The page has one level at the top. Under it each kind of crime says how it compares with the average of the city
+  or the country, or its own level where there is no comparison. When the two point different ways, one sentence says what each compares with.
 
 Every live request passes `SafetyFetcher`: a 25 second limit, a pause per host after three failures in a row, and `openDataUrls`
 from the remote settings, which can move or stop any address here without a release (SPEC 11, Community services). The place is

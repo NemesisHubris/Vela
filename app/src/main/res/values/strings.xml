@@ -1864,7 +1864,7 @@
     <!-- %1$s is an area, %2$s one of the safety_ref texts (the national average). -->
     <string name="safety_scale_area">The level uses one scale for every country. The lines below compare %1$s with %2$s.</string>
     <string name="safety_basis_country">The rating for %1$s uses its homicide rate: %2$s per 100,000 people. The middle value for all countries is %3$s.</string>
-    <string name="safety_basis_area">Every place is rated on one scale from Low to High, the same one the map uses. The line under each rating compares %1$s with %2$s. A kind of crime can be rated Low and still be above that average.</string>
+    <string name="safety_basis_area">Every place is rated on one scale from Low to High, the same one the map uses. The line under each kind of crime compares %1$s with %2$s. A place can be rated Low and still be above that average.</string>
     <string name="safety_around_spot">Around this spot</string>
     <!-- %1$s is a kind of area (City), %2$s its name. -->
     <string name="safety_heading">%1$s: %2$s</string>

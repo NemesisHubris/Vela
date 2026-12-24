@@ -394,4 +394,14 @@ class SafetyPageModelTest {
         assertTrue(m.scaleNote!!, m.scaleNote!!.startsWith("The level uses one scale for every country."))
         assertEquals(null, of(emptyList()).scaleNote)
     }
+
+    @Test fun `a page rated Moderate with a kind above its average says what each compares with`() {
+        fun note(ratio: Double): String? {
+            val f = CrimeCategoryFigure("violence", "Violent crime", "assaults", SeverityClass.VIOLENT, 400, 500.0, CrimeLabel.MODERATE, true, 1.0, 1.0, ratio, 500.0 / ratio)
+            val cls = CrimeClassification("Davis", "Davis", SafetyTier.CITY, "2025", CrimeLabel.MODERATE, listOf(f), listOf(f), "", null, Denominator.RESIDENTS, 1.0, null, 1.0, "FBI", "the US average")
+            return SafetyPageModels.of(assessment(SafetyTier.CITY, cls))!!.scaleNote
+        }
+        assertEquals("The level uses one scale for every country. The lines below compare Davis with the US average.", note(1.4))
+        assertEquals(null, note(1.0))
+    }
 }

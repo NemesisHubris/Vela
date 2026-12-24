@@ -662,10 +662,11 @@ private fun SafetyFigureRow(f: SafetyFigure, periodPhrase: String, dark: Boolean
         Icon(categoryIcon(f.key, f.category), contentDescription = null, tint = dim, modifier = Modifier.size(24.dp))
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
+                // A row with a comparison leaves its level out: "Moderate" over "above the average" reads as two answers to one question.
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(f.name ?: f.category?.let { SafetyTexts.current().kindTitle(it.key, it.headline) }.orEmpty(), style = t.bodyLarge, color = ink, modifier = Modifier.weight(1f))
                 // The level word at body size in Google's status color: no dot, no bold, no oversized colored word.
-                f.level?.let { l -> Text(stringResource(l.wordRes), style = t.bodyLarge, color = Color(SafetyUiLogic.levelTintArgb(l, dark)), modifier = Modifier.padding(start = 12.dp)) }
+                f.level?.takeIf { f.comparison == null }?.let { l -> Text(stringResource(l.wordRes), style = t.bodyLarge, color = Color(SafetyUiLogic.levelTintArgb(l, dark)), modifier = Modifier.padding(start = 12.dp)) }
                 if (expandable) {
                     Icon(
                         if (open) Sym.ExpandLess else Sym.ExpandMore,
@@ -692,7 +693,7 @@ private fun SafetyFigureRow(f: SafetyFigure, periodPhrase: String, dark: Boolean
 
 /**
  * The safety page: a full-height page in the "Your visits" style (title bar with back, scrolling body): the area name,
- * one row per category with data (worst first, each with its own label), the busiest hours, the parking note, recent
+ * one row per category with data (worst first, each with its comparison, or its level where there is none), the busiest hours, the parking note, recent
  * incidents and a dim caption with the source and the months covered. Categories the source does not record are absent,
  * never a placeholder; those it records but leaves out of the level sit under "Not used in the rating".
  */

@@ -76,8 +76,8 @@ interface SafetyWords {
     fun basisCountry(area: String, rate: String, median: String): String =
         "The rating for $area uses its homicide rate: $rate per 100,000 people. The middle value for all countries is $median."
     fun basisArea(area: String, ref: String): String =
-        "Every place is rated on one scale from Low to High, the same one the map uses. The line under each rating compares $area with $ref. " +
-            "A kind of crime can be rated Low and still be above that average."
+        "Every place is rated on one scale from Low to High, the same one the map uses. The line under each kind of crime compares $area with $ref. " +
+            "A place can be rated Low and still be above that average."
 
     fun busiest(start: Int, end: Int, percent: Int): String = "${hour(start)} to ${hour(end)} ($percent% of reports that give a time)"
     fun hour(h: Int): String = BusiestHours.hour12(h)
