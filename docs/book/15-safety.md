@@ -91,6 +91,11 @@ disclaimer. A route card shows the same warning for its destination. **Settings 
   States fallback is worded by what it is: "city level", "county level" or "state level". Each step is logged.
 - **Map views.** The source at the center of a close view decides what is drawn. When it has reports, the report sources at the
   view's corners add theirs, so a view across a city limit is filled on both sides, and a report near the border is drawn once.
+- **Neighborhood shading.** An area view paints up to 36 blocks, each from the 275 m cell in its corner. In a zoom 11 view of
+  Sacramento 67% of the cells get their own label that way, and 70% of the High ones do not read High. `SafetyHoods.shapesIn`
+  gives the neighborhoods' own outlines and labels instead: every cell inside an outline is right, which is 83% of the cells
+  that have a neighborhood reading. The other 17% lie in no outline (parks, water, the city's edge), where the place sheet
+  reads the nearest neighborhood and the map would stay clear. The layer does not draw the outlines yet.
 
 ## The label: low, moderate or high
 

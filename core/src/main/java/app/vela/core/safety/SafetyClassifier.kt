@@ -66,7 +66,11 @@ class CrimeClassification(
     val sourceName: String = "",
     /** What [CrimeCategoryFigure.ratio] compares with: "the US average" for a city row, "the Davis average" for a neighborhood; blank = no comparison. */
     val refName: String = "",
-)
+) {
+    /** The label of each kind that counts toward the level, by the category a map chip filters on. */
+    fun labelsByCategory(): Map<SafetyCategory, CrimeLabel> =
+        categories.filter { it.included }.mapNotNull { f -> SafetyClassifier.kind(f.key)?.category?.let { it to f.label } }.toMap()
+}
 
 /**
  * The common scale (see the safety chapter of SPEC):

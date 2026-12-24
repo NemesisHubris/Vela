@@ -128,14 +128,8 @@ object SafetyOverview {
         return if (out.size > MAX_ITEMS) out.sortedByDescending { it.label.ordinal }.take(MAX_ITEMS) else out
     }
 
-    private fun item(cls: CrimeClassification, lat: Double, lng: Double, radiusKm: Double, rings: List<DoubleArray>, year: String): OverviewItem {
-        val by = HashMap<SafetyCategory, CrimeLabel>()
-        for (f in cls.categories) {
-            val cat = SafetyClassifier.kind(f.key)?.category ?: continue
-            if (f.included) by[cat] = f.label
-        }
-        return OverviewItem(cls.areaName, lat, lng, radiusKm, rings, cls.label, by, year)
-    }
+    private fun item(cls: CrimeClassification, lat: Double, lng: Double, radiusKm: Double, rings: List<DoubleArray>, year: String) =
+        OverviewItem(cls.areaName, lat, lng, radiusKm, rings, cls.label, cls.labelsByCategory(), year)
 
     /** The categories at least one item publishes (a chip with none of them is shown disabled). */
     fun categoriesIn(items: List<OverviewItem>): Set<SafetyCategory> = items.flatMapTo(HashSet()) { it.byCategory.keys }

@@ -30,6 +30,19 @@ class HoodUnit(
 }
 
 /**
+ * One neighborhood as the map shades it: the label its place sheet shows, the label of each kind a chip can pick, and its
+ * outline. Each polygon is its outer ring followed by its holes (flat lat, lng pairs).
+ */
+class HoodShape(
+    val name: String,
+    val label: CrimeLabel,
+    val byCategory: Map<SafetyCategory, CrimeLabel>,
+    val period: String,
+    val polygons: List<List<DoubleArray>>,
+    internal val box: DoubleArray,
+)
+
+/**
  * One city's neighborhood table (`hoods/<id>.json`, built by the generator in the job folder from the city's own open
  * data). [tracked] lists the kind keys the source publishes; a kind it does not publish is absent, never zero.
  */
@@ -97,8 +110,30 @@ class HoodCity(
 
     fun unitAt(lat: Double, lng: Double): HoodUnit? = units.firstOrNull { it.contains(lat, lng) }
 
+    /** Every unit that has a label, for the map. Labels do not depend on the view, so they are worked out once. */
+    val shapes: List<HoodShape> by lazy {
+        units.mapNotNull { u ->
+            SafetyClassifier.unit(this, u)?.let { HoodShape(u.name, it.label, it.labelsByCategory(), monthsLabel, polygonsOf(u.rings), u.box) }
+        }
+    }
+
     companion object {
         private val MONTHS = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+        /** Sorts a unit's rings into polygons: a ring inside an odd number of others is a hole in the ring just around it. */
+        internal fun polygonsOf(rings: List<DoubleArray>): List<List<DoubleArray>> {
+            if (rings.size == 1) return listOf(rings)
+            val around = rings.associateWith { ring -> rings.filter { it !== ring && surrounds(it, ring) } }
+            val (holes, outers) = rings.partition { around.getValue(it).size % 2 == 1 }
+            return outers.map { outer ->
+                val depth = around.getValue(outer).size + 1
+                listOf(outer) + holes.filter { around.getValue(it).size == depth && outer in around.getValue(it) }
+            }
+        }
+
+        /** True when most corners of [inner] lie in [outer]; simplified outlines can leave a few of them just outside. */
+        private fun surrounds(outer: DoubleArray, inner: DoubleArray): Boolean =
+            (inner.indices step 2).count { SafetyCities.inRing(outer, inner[it], inner[it + 1]) } > inner.size / 4
 
         /** "2025-11" -> "Nov 2025"; anything else is returned as given. */
         fun monthText(ym: String): String {
@@ -134,7 +169,7 @@ class HoodCity(
 
 /**
  * The bundled neighborhood tables. Only the small index (city, country, bounding box) is read up front; a city's units
- * are parsed the first time a point falls in its box and kept for the process. Outlines are never handed to the map.
+ * are parsed the first time a point or a map view falls in its box and kept for the process.
  */
 object SafetyHoods {
     private const val DIR = "/app/vela/core/safety/hoods/"
@@ -193,6 +228,17 @@ object SafetyHoods {
         val c = gapCity ?: return null
         (surroundingUnit(c, p) ?: nearbyUnit(c, p))?.let { return c to it }
         return null
+    }
+
+    /**
+     * The neighborhoods whose box meets the view, from every city table it touches: what the map shades, so a color never
+     * reaches past the outline it belongs to. Empty where no table covers the view. A box that crosses the antimeridian has
+     * west greater than east. The first view of a city parses its table, so never call it on the main thread.
+     */
+    fun shapesIn(south: Double, west: Double, north: Double, east: Double): List<HoodShape> {
+        fun meets(b: DoubleArray) =
+            b[0] <= north && b[2] >= south && if (west <= east) b[1] <= east && b[3] >= west else b[1] <= east || b[3] >= west
+        return index().filter { meets(it.box) }.flatMap { city(it.id)?.shapes.orEmpty() }.filter { meets(it.box) }
     }
 
     /** A point this close to a unit outside every outline (a city's edge, where simplified outlines stop short and nothing surrounds the point) reads that unit. */

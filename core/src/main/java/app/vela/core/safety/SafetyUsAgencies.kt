@@ -186,11 +186,7 @@ object SafetyUsLocal {
         val place = UsAgencies.at(p) ?: return null
         val row = place.row
         val cls = SafetyClassifier.city(row, SafetyWorld.peers["US"]) ?: return null
-        val by = HashMap<SafetyCategory, CrimeLabel>()
-        for (f in cls.categories) {
-            val cat = SafetyClassifier.kind(f.key)?.category ?: continue
-            if (f.included) by[cat] = f.label
-        }
+        val by = cls.labelsByCategory()
         // A state figure has no outline: a soft disc around the view center stands in for it.
         val (lat, lng, radius) = if (place.scope == UsScope.STATE) Triple(p.lat, p.lng, STATE_DISC_KM) else Triple(row.lat, row.lng, row.radiusKm)
         val item = OverviewItem(place.name, lat, lng, radius, emptyList(), cls.label, by, row.year?.toString() ?: "", local = true)
