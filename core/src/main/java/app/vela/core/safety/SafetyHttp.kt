@@ -13,6 +13,11 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import okio.Buffer
+import okio.BufferedSource
+import okio.ForwardingSource
+import okio.Source
+import okio.buffer
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
@@ -34,23 +39,50 @@ fun interface SafetyHttp {
 
     /** The raw body of a GET (zip files, protobuf); null on any failure. Transports that cannot do binary leave this null. */
     suspend fun getBytes(url: String, headers: Map<String, String>): ByteArray? = null
+
+    /**
+     * Hands a 2xx body to [parse] as it arrives, so a large reply is never held whole. Null on any failure, [parse] throwing included.
+     * This default reads the body first; a transport with a real stream overrides it.
+     */
+    suspend fun <T : Any> stream(url: String, headers: Map<String, String>, body: String?, parse: (BufferedSource) -> T): T? =
+        get(url, headers, body)?.body?.let { parse(Buffer().writeUtf8(it)) }
 }
 
-/** OkHttp transport: GET (POST only for a [SafetyHttp.get] with a body), no cookies, no key; cancelling the coroutine cancels the call; a body over [maxBytes] is dropped. */
+/** OkHttp transport: GET (POST only for a [SafetyHttp.get] with a body), no cookies, no key; cancelling the coroutine cancels the call; a body over [maxBytes], or over [maxStreamBytes] when it is streamed, is dropped. */
 class OkHttpSafetyHttp(
     private val client: OkHttpClient = defaultClient(),
     private val maxBytes: Long = 8L * 1024 * 1024,
+    private val maxStreamBytes: Long = 32L * 1024 * 1024,
 ) : SafetyHttp {
-    override suspend fun get(url: String, headers: Map<String, String>, body: String?): SafetyReply? = suspendCancellableCoroutine { cont ->
-        val req = try {
-            val b = Request.Builder().url(url).header("User-Agent", SAFETY_UA)
-                .header("Accept", "application/json, text/csv;q=0.9, */*;q=0.5").header("Accept-Language", "en-US,en;q=0.9")
-            // A POST is JSON unless the caller names another content type (the crimemapping.com form post).
-            val contentType = headers.entries.firstOrNull { it.key.equals("Content-Type", ignoreCase = true) }?.value ?: "application/json"
-            headers.forEach { (k, v) -> if (!k.equals("Content-Type", ignoreCase = true)) b.header(k, v) }
-            if (body != null) b.post(body.toRequestBody(contentType.toMediaType()))
-            b.build()
-        } catch (e: IllegalArgumentException) {
+    /** A streamed body can take longer than the client's call timeout; the caller's own deadline ends it. */
+    private val streamClient by lazy { client.newBuilder().callTimeout(0, TimeUnit.SECONDS).build() }
+
+    override suspend fun get(url: String, headers: Map<String, String>, body: String?): SafetyReply? =
+        exchange(client, request(url, headers, body)) { r ->
+            val text = if (r.isSuccessful) buffered(r)?.readUtf8() else null
+            SafetyReply(r.code, text, retryAfterMs(r.header("Retry-After")))
+        }
+
+    override suspend fun <T : Any> stream(url: String, headers: Map<String, String>, body: String?, parse: (BufferedSource) -> T): T? =
+        exchange(streamClient, request(url, headers, body)) { r ->
+            r.body?.takeIf { r.isSuccessful }?.source()?.let { parse(CappedSource(it, maxStreamBytes).buffer()) }
+        }
+
+    private fun request(url: String, headers: Map<String, String>, body: String?): Request? = try {
+        val b = Request.Builder().url(url).header("User-Agent", SAFETY_UA)
+            .header("Accept", "application/json, text/csv;q=0.9, */*;q=0.5").header("Accept-Language", "en-US,en;q=0.9")
+        // A POST is JSON unless the caller names another content type (the crimemapping.com form post).
+        val contentType = headers.entries.firstOrNull { it.key.equals("Content-Type", ignoreCase = true) }?.value ?: "application/json"
+        headers.forEach { (k, v) -> if (!k.equals("Content-Type", ignoreCase = true)) b.header(k, v) }
+        if (body != null) b.post(body.toRequestBody(contentType.toMediaType()))
+        b.build()
+    } catch (e: IllegalArgumentException) {
+        null
+    }
+
+    /** Runs [req] and hands the response to [read] on the call's own thread. Null when there is no request, the socket fails or [read] throws. */
+    private suspend fun <T : Any> exchange(client: OkHttpClient, req: Request?, read: (Response) -> T?): T? = suspendCancellableCoroutine { cont ->
+        if (req == null) {
             cont.resume(null)
             return@suspendCancellableCoroutine
         }
@@ -62,62 +94,63 @@ class OkHttpSafetyHttp(
                 if (cont.isActive) cont.resume(null)
             }
             override fun onResponse(call: Call, response: Response) {
-                val reply = try {
-                    response.use { r ->
-                        val src = r.body?.source()
-                        val text = if (src == null || !r.isSuccessful || refused(req.url.host, r.body?.contentLength() ?: -1)) null else {
-                            src.request(maxBytes + 1)
-                            if (refused(req.url.host, src.buffer.size)) null else src.readUtf8()
-                        }
-                        SafetyReply(r.code, text, retryAfterMs(r.header("Retry-After")))
-                    }
+                val result = try {
+                    response.use(read)
                 } catch (e: IOException) {
-                    if (!isCancelledFailure(call.isCanceled(), e)) runCatching { android.util.Log.i("VelaSafety", "http body read failed exc=${e.javaClass.simpleName}") }
+                    if (!isCancelledFailure(call.isCanceled(), e)) logReadFailure(e)
+                    null
+                } catch (e: RuntimeException) { // a streamed body that does not parse
+                    logReadFailure(e)
                     null
                 } catch (e: OutOfMemoryError) {
-                    runCatching { android.util.Log.i("VelaSafety", "http body read failed exc=OutOfMemoryError") }
+                    logReadFailure(e)
                     null
                 }
-                if (cont.isActive) cont.resume(reply)
+                if (cont.isActive) cont.resume(result)
             }
         })
     }
 
+    private fun logReadFailure(e: Throwable) {
+        runCatching { android.util.Log.i("VelaSafety", "http body read failed exc=${e.javaClass.simpleName}") }
+    }
+
+    /** The whole body, read into memory; null when it is over [maxBytes]. */
+    private fun buffered(r: Response): BufferedSource? {
+        val body = r.body ?: return null
+        if (refused(body.contentLength())) return null
+        val src = body.source()
+        src.request(maxBytes + 1)
+        return if (refused(src.buffer.size)) null else src
+    }
+
+    /** Fails once more than [maxBytes] have been read, so a parser never takes a cut body for a whole one. */
+    private class CappedSource(source: Source, private val maxBytes: Long) : ForwardingSource(source) {
+        private var total = 0L
+        override fun read(sink: Buffer, byteCount: Long): Long {
+            val n = super.read(sink, byteCount)
+            if (n > 0) total += n
+            if (total > maxBytes) throw IOException("body over the cap")
+            return n
+        }
+    }
+
     /** True (with a VelaSafety warning) when a body of [size] bytes is over the cap; -1 means the size is not known yet. */
-    private fun refused(host: String, size: Long): Boolean {
+    private fun refused(size: Long): Boolean {
         if (size <= maxBytes) return false
         runCatching { android.util.Log.w("VelaSafety", "body refused, over the ${maxBytes / (1024 * 1024)} MB cap") }
         return true
     }
 
-    override suspend fun getBytes(url: String, headers: Map<String, String>): ByteArray? = suspendCancellableCoroutine { cont ->
+    override suspend fun getBytes(url: String, headers: Map<String, String>): ByteArray? {
         val req = try {
             val b = Request.Builder().url(url).header("User-Agent", SAFETY_UA).header("Accept", "*/*")
             headers.forEach { (k, v) -> b.header(k, v) }
             b.build()
         } catch (e: IllegalArgumentException) {
-            cont.resume(null)
-            return@suspendCancellableCoroutine
+            null
         }
-        val call = client.newCall(req)
-        cont.invokeOnCancellation { call.cancel() }
-        call.enqueue(object : Callback {
-            override fun onFailure(call: Call, e: IOException) { if (cont.isActive) cont.resume(null) }
-            override fun onResponse(call: Call, response: Response) {
-                val bytes = try {
-                    response.use { r ->
-                        val src = r.body?.source()
-                        if (src == null || !r.isSuccessful || refused(req.url.host, r.body?.contentLength() ?: -1)) null else {
-                            src.request(maxBytes + 1)
-                            if (refused(req.url.host, src.buffer.size)) null else src.readByteArray()
-                        }
-                    }
-                } catch (e: IOException) {
-                    null
-                }
-                if (cont.isActive) cont.resume(bytes)
-            }
-        })
+        return exchange(client, req) { r -> if (r.isSuccessful) buffered(r)?.readByteArray() else null }
     }
 
     companion object {
@@ -214,21 +247,43 @@ class SafetyFetcher(
         } catch (e: Exception) {
             null
         }
-        val h = host(at)
-        synchronized(this) {
-            val b = backoffs.getOrPut(h) { Backoff() }
-            if (reply != null && reply.status in 200..299) {
-                b.runs = 0
-            } else if (!countThrottle && reply != null && (reply.status == 429 || reply.status == 503)) {
-                // A month's throttled retry: only the month that gives up counts toward the host backoff.
-            } else {
-                b.runs++
-                if (b.runs >= CONSECUTIVE_FAILURES) {
-                    b.until = clock() + min(backoffBaseMs shl min(b.runs - CONSECUTIVE_FAILURES, 4), 60 * 60_000L)
-                }
-            }
-        }
+        // A month's throttled retry: only the month that gives up counts toward the host backoff.
+        val throttled = !countThrottle && (reply?.status == 429 || reply?.status == 503)
+        if (!throttled) countAttempt(at, ok = reply != null && reply.status in 200..299)
         return reply
+    }
+
+    @Synchronized private fun countAttempt(url: String, ok: Boolean) {
+        val b = backoffs.getOrPut(host(url)) { Backoff() }
+        if (ok) {
+            b.runs = 0
+            return
+        }
+        b.runs++
+        if (b.runs >= CONSECUTIVE_FAILURES) {
+            b.until = clock() + min(backoffBaseMs shl min(b.runs - CONSECUTIVE_FAILURES, 4), 60 * 60_000L)
+        }
+    }
+
+    /**
+     * [get] for a large reply: [parse] reads the body as it arrives (`SAFETY_JSON.decodeFromStream` into a small class, never a string or a
+     * [kotlinx.serialization.json.JsonElement] tree). It runs on the network thread. Null on any failure, a body that does not parse included.
+     */
+    suspend fun <T : Any> stream(
+        url: String, headers: Map<String, String> = emptyMap(), body: String? = null, timeoutMs: Long = STREAM_TIMEOUT_MS, parse: (BufferedSource) -> T,
+    ): T? {
+        val at = OpenServiceDials.openDataUrl(url) ?: return null
+        if (backingOff(at)) return null
+        synchronized(this) { requests++ }
+        val value = try {
+            withTimeoutOrNull(timeoutMs) { http.stream(at, headers, body, parse) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+        countAttempt(at, ok = value != null)
+        return value
     }
 
     /** [get] for binary bodies, with the same timeout and per-host backoff (a null answer cannot tell a 403 from a dead socket, so it only starts a short backoff after a failure). */
@@ -258,5 +313,8 @@ class SafetyFetcher(
     companion object {
         /** A host backs off only after this many consecutive failed requests. */
         const val CONSECUTIVE_FAILURES = 3
+
+        /** How long a streamed reply may take; the slowest feeds need 20 seconds for a page. */
+        const val STREAM_TIMEOUT_MS = 60_000L
     }
 }

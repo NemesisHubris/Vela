@@ -124,6 +124,9 @@ figure is wanted (24 US cities with no neighborhood table or police feed), keeps
 refuses it. The service answers 503 to about half of the questions nobody asked lately, so a 503 is asked again up to three times. The script is about 3 MB. Queensland's crime map worked the same way, but its page has closed, so Queensland
 answers from the city and country tables. Low data mode asks for nothing live.
 
+A large reply can be read as it arrives (`SafetyFetcher.stream`, up to 32 MB and 60 seconds) instead of being held as text (up to 8 MB).
+A reply over the cap counts as failed, so a cut list never passes for a whole one.
+
 ## Limits
 
 - Police-recorded counts are reports, not risk; places people visit but few live in score high on per-resident sources, which
