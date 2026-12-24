@@ -45,7 +45,7 @@ class SafetyWorldTest {
             assertFalse(n.text, n.text.contains(" here"))
             assertFalse(n.headline, n.headline.contains(" here"))
         }
-        assertEquals(SafetyLevel.VERY_HIGH, a.topLevel)
+        assertEquals(SafetyLevel.VERY_HIGH, a.notices.maxOf { it.level })
     }
 
     @Test fun `city wording names the city and compares with the national rate`() {
@@ -55,7 +55,7 @@ class SafetyWorldTest {
             mapOf(SafetyCategory.ROBBERY to 10.0), "the national rate in Thailand", 0L,
         )
         assertEquals(SafetyTier.CITY, a.tier)
-        assertEquals(SafetyLevel.HIGH, a.topLevel)
+        assertEquals(SafetyLevel.HIGH, a.notices.maxOf { it.level })
         assertTrue(a.notices.single().text.contains("Bangkok"))
         assertFalse(a.notices.single().text.contains(" here"))
     }

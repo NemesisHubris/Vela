@@ -145,17 +145,4 @@ object SafetyOverview {
     /** The label an item shows under a chip: the whole-place label for All, else the highest label among the chip's kinds; null = it has none of them (hidden). */
     fun labelUnder(item: OverviewItem, cats: Set<SafetyCategory>?): CrimeLabel? =
         if (cats == null) item.label else cats.mapNotNull { item.byCategory[it] }.maxByOrNull { it.ordinal }
-
-    /** The country holding the view center as one dot at the center: the last level before the pill, so a regional view with no bundled city still shows the country figure. */
-    fun centerCountryItem(south: Double, west: Double, north: Double, east: Double): OverviewItem? {
-        val lat = (south + north) / 2
-        val lng = Longitudes.center(west, east)
-        val iso = SafetyWorld.countryIsoAt(LatLng(lat, lng)) ?: return null
-        val w = SafetyWorld.countries()[iso]
-        val cls = SafetyClassifier.country(iso, w?.name ?: iso, w?.year) ?: return null
-        return OverviewItem(cls.areaName, lat, lng, 0.0, emptyList(), cls.label, mapOf(SafetyCategory.VIOLENCE to cls.label), cls.monthsLabel, dot = true)
-    }
-
-    /** The country the view center is in, for the "country figures" pill when a close view has no finer source. */
-    fun countryNameAt(p: LatLng): String? = SafetyWorld.countryIsoAt(p)?.let { SafetyWorld.countries()[it]?.name }
 }

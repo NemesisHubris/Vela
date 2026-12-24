@@ -22,7 +22,6 @@ import java.time.LocalDate
  * Every other source below returns a location for every mapped row it publishes (checked in a
  * 1,500-row window sample per source).
  */
-private const val NA_VR = "VIOLENCE,ROBBERY,VEHICLE"
 private val TRACKED_VRV = setOf(SafetyCategory.VIOLENCE, SafetyCategory.ROBBERY, SafetyCategory.VEHICLE)
 
 /** One Socrata table per US city point feed. */
