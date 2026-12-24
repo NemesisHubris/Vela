@@ -412,7 +412,7 @@ Each says what a check would look at. Take one off the list when it has been see
 
 #### Crime layer, US town feeds
 
-- The official US feeds and CityProtect (SPEC 5.10): unit tests, and each feed asked for real from a
+- The official US feeds, CityProtect and crimemapping.com (SPEC 5.10): unit tests, and each feed asked for real from a
   computer (`UsTownFeedsLiveTest`). Not yet seen on a phone: turn on the Safety layer over one of
   the towns and look for pins within a few seconds, and open a place there for its Safety page.
 

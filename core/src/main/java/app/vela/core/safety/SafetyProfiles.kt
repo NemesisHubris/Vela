@@ -35,6 +35,7 @@ object SafetyProfiles {
         // US areas that follow a town's own border come before the city boxes, which reach into the next town.
         *OfficialUsFeeds.profiles.toTypedArray(),
         *CityProtectSource.profiles.toTypedArray(),
+        *CrimeMappingSource.profiles.toTypedArray(),
         SafetyProfile("nyc", "New York City", 8_260_000, listOf(b(40.49, -74.27, 40.92, -73.68)), "nyc"),
         SafetyProfile("chicago", "Chicago", 2_660_000, listOf(b(41.64, -87.94, 42.02, -87.52)), "chicago"),
         SafetyProfile("sf", "San Francisco", 810_000, listOf(b(37.70, -122.52, 37.83, -122.35)), "sf"),

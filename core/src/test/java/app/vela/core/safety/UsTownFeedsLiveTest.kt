@@ -47,5 +47,7 @@ class UsTownFeedsLiveTest {
     /** Every eighth town, because the service is one company's. */
     @Test fun cityProtect() = probeAll(CityProtectSource.profiles.filterIndexed { i, _ -> i % 8 == 0 }, 500)
 
+    @Test fun crimeMapping() = probeAll(CrimeMappingSource.profiles.filterIndexed { i, _ -> i % 10 == 0 }, 500)
+
     @Test fun official() = probeAll(OfficialUsFeeds.profiles, 500)
 }

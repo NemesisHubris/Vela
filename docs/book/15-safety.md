@@ -19,7 +19,7 @@ disclaimer. A route card shows the same warning for its destination. **Settings 
   street-level answer.
 - **Other point and district sources.** Open city and national datasets, each wired to the area it covers
   (`SafetyProfiles`), several in North America, Europe, Asia-Pacific and Latin America.
-- **Official US feeds.** 29 more cities and counties (10.3 million residents) read their own police open data (`OfficialUsFeeds`): dated
+- **Official US feeds.** 29 cities and counties (10.3 million residents) read their own police open data (`OfficialUsFeeds`): dated
   reports with a point, newest first, checked live in December 2026. San Diego, Oakland and Fort Worth read theirs before
   `crimemapping.com`, which stays behind them. 15 of the 29 could be compared with the FBI's robbery count for the same agency, and are
   within 30% of it. Portland maps no assault, so violence is not tracked there. Feeds that start again each January, and feeds that put every
@@ -32,6 +32,11 @@ disclaimer. A route card shows the same warning for its destination. **Settings 
   reports and 2 per 1,000 residents lie inside its outline, over a full year and up to the last 30 days. 40 towns leave out one group or
   two, mostly robbery or vehicle crime, and it reads as not tracked there. Vehicle thefts have a median ratio of 1.0 to the FBI's count
   over 44 towns, with a wide spread (0 to 5). Times come in UTC without the agency's zone, so there are no busiest hours.
+- **crimemapping.com.** 150 US towns of 20,000 or more (12.9 million residents) besides the eight cities wired by hand. Every
+  incorporated place of that size was asked once. A town is listed when at least 10 pins, and 2 a year per 1,000 residents, lie inside its
+  own outline, and the reply names the town's police or a county's: pins of a campus, a transit police or the town next door are not
+  enough. The service gives no pins for a view with 1,000 reports or more, so a busy view takes the last month, week or day in place of
+  five months, and says so.
 - **Areas of the US feeds.** `us_towns_<name>.tsv` lists each town with its residents and its outline as rectangles on a grid of
   0.01 to 0.1 degree, at most 30 to an outline. They follow the town's own border, so they come before the older city boxes, which reach
   into the next town. `tools/us-feed-towns.py` writes them from Census outlines.

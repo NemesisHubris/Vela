@@ -5,14 +5,14 @@
 # ///
 """Writes the town tables of the US feeds (core/safety/us_towns_<name>.tsv, read by UsTownAreas).
 
-    uv run tools/us-feed-towns.py <work folder> official|cityprotect
+    uv run tools/us-feed-towns.py <work folder> official|cityprotect|crimemapping
 
 A feed of many agencies is asked one request at a time, with a pause. The work folder keeps the Census files and the replies, so a second
 run only writes the table. Five refusals in a row end the run. A town is listed when enough reports for its residents lie inside its own
 Census outline: a neighbor's reports fall outside it, and a feed with only a campus or a transit police there is too thin.
 Outlines and residents: US Census Bureau, public domain.
 """
-import collections, csv, datetime as dt, io, json, math, pathlib, re, sys, time, urllib.request, zipfile
+import collections, csv, datetime as dt, io, json, math, pathlib, re, sys, time, urllib.parse, urllib.request, zipfile
 
 import shapefile
 from shapely import STRtree, box, contains, points, prepare, unary_union
@@ -245,6 +245,45 @@ def cityprotect(towns, work, _):
         return ",".join(g for g, few in (("violence", least), ("robbery", 1), ("vehicle", least)) if n[g] >= max(few, 1))
 
     return without_own_feed(towns, keep), "CityProtect", {k: tracked(k) for k in keep}
+
+
+# crimemapping.com: the pins inside each town's outline, for every incorporated place of 20,000 residents or more.
+
+
+def crimemapping(towns, work, _):
+    def merc(lat, lng):
+        return lng * 20037508.34 / 180, math.log(math.tan((90 + lat) * math.pi / 360)) / math.pi * 20037508.34
+
+    def pins(key):
+        w, s, e, n = towns.shape[key].bounds
+        (x0, y0), (x1, y1) = merc(s, w), merc(n, e)
+        ring = json.dumps({"rings": [[[x0, y0], [x0, y1], [x1, y1], [x1, y0], [x0, y0]]], "spatialReference": {"wkid": 102100}})
+        for days in (60, 14, 3, 1):  # a reply over 1,000 reports comes back without pins
+            asked = json.dumps({
+                "SelectedCategories": ["2", "8", "9", "10", "11", "14", "15"], "SpatialFilter": {"FilterType": 2, "Filter": ring}, "AgencyFilter": [],
+                "TemporalFilter": {"FilterType": "Explicit", "ExplicitStartDate": f"{TODAY - dt.timedelta(days):%Y%m%d}", "ExplicitEndDate": f"{TODAY:%Y%m%d}"}})
+            form = urllib.parse.urlencode({"filterdata": asked, "shareMapID": "", "shareMapExtent": "", "alertID": "", "spatfilter": ring}).encode()
+            r = json.loads(fetch("https://www.crimemapping.com/map/MapUpdated", form, **{"X-Requested-With": "XMLHttpRequest", "Referer": "https://www.crimemapping.com/map"}))["result"]
+            if (r.get("nr") or 0) < 1000:
+                break
+            time.sleep(.5)
+        at = [(p["x"] * 180 / 20037508.34, math.atan(math.exp(p["y"] * math.pi / 20037508.34)) * 360 / math.pi - 90) for p in r["rs"]]
+        inside = contains(towns.shape[key], points(at)) if at else []
+        return {"days": days, "inside": sum(len(p.get("i") or [1]) for p, i in zip(r["rs"], inside) if i), "agencies": [a["na"] for a in r["or"]]}
+
+    items = sorted((k for k in towns.places if towns.residents[k] >= 20_000), key=lambda k: -towns.residents[k])
+    got = ask_all(work / "crimemapping.json", [(k, k) for k in items], pins, .5)
+
+    def plain(text):
+        return re.sub(r"[^a-z]+", " ", text.lower())
+
+    def served(key, r):
+        """The agencies in the reply have to be the town's own, or a county's that polices it: a neighbor's pins are not enough."""
+        return any(plain(towns.name[key]) in plain(a) or "sheriff" in a.lower() or "county" in a.lower() for a in r["agencies"])
+
+    keep = [k for k, r in got.items() if r["inside"] >= 10 and r["inside"] * 365 / r["days"] * 1000 >= 2 * towns.residents[k] and served(k, r)]
+    listed = {line.split("\t")[0] for line in (OUT / "us_towns_cityprotect.tsv").read_text().splitlines()}
+    return [k for k in without_own_feed(towns, keep) if towns.slug(k) not in listed], "crimemapping.com"
 
 
 if __name__ == "__main__":

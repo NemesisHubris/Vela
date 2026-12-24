@@ -264,7 +264,7 @@ class CrimeMappingSourceTest {
         val b = src.localBaseline(center, window, null)!!
         assertEquals(9, http.urls.size)
         assertEquals("the surrounding area", b.cityName)
-        val wideRadius = (CrimeMappingSource.WIDE_HALF * 2 * 110_574.0 / Math.sqrt(PI)).toInt()
+        val wideRadius = (SurroundingArea.HALF * 2 * 110_574.0 / Math.sqrt(PI)).toInt()
         val expected = SafetyModel.expected(SafetyCategory.VIOLENCE, 1.0, null, CrimeMappingSource.MONTHS, wideRadius)
         assertEquals(90 / expected, b.scaleFor(SafetyCategory.VIOLENCE), 1e-9)
         assertEquals(0.05, b.scaleFor(SafetyCategory.WEAPONS), 0.0) // nothing reported in the wide square
@@ -279,15 +279,25 @@ class CrimeMappingSourceTest {
         val busy = ExposureSource { _, _, _ -> Exposure(buildings = 20000, pois = 5000, stops = 100) }
         val adjusted = src.localBaseline(center, window, busy)!!
         assertTrue(adjusted.scaleFor(SafetyCategory.VIOLENCE) < plain.scaleFor(SafetyCategory.VIOLENCE))
-        val wideRadius = (CrimeMappingSource.WIDE_HALF * 2 * 110_574.0 / Math.sqrt(PI)).toInt()
+        val wideRadius = (SurroundingArea.HALF * 2 * 110_574.0 / Math.sqrt(PI)).toInt()
         val units = Exposure(buildings = 20000, pois = 5000, stops = 100).units
         val expected = SafetyModel.expected(SafetyCategory.VIOLENCE, 1.0, units, CrimeMappingSource.MONTHS, wideRadius)
         assertEquals(90 / expected, adjusted.scaleFor(SafetyCategory.VIOLENCE), 1e-9)
     }
 
-    @Test fun `a wide square without any incident is no baseline`() = runBlocking {
+    @Test fun `a wide square without any incident has the lowest baseline, so the town is not held back`() = runBlocking {
         val http = WireHttp(text = { _, _ -> reply(0) })
-        assertNull(CrimeMappingSource(SafetyFetcher(http)).localBaseline(center, window, null))
+        val source = CrimeMappingSource(SafetyFetcher(http))
+        assertEquals(setOf(0.05), source.localBaseline(center, window, null)!!.scale.values.toSet())
+        assertEquals(SafetyResult.Empty, source.loadResult(SafetyRequest(center, window)))
+    }
+
+    @Test fun `a view with too many reports takes a shorter span`() = runBlocking {
+        val http = WireHttp(text = { _, body -> if (java.net.URLDecoder.decode(body, "UTF-8").contains("\"ExplicitStartDate\":\"${window.end.minusDays(7).toString().replace("-", "")}\"")) reply(1, pin(38.54, -121.74, 2, 1)) else reply(1000) })
+        val data = (CrimeMappingSource(SafetyFetcher(http)).loadResult(SafetyRequest(center, window, 12_000)) as SafetyResult.Data).value as PointData
+        assertEquals(3, http.urls.size)
+        assertEquals(window.end.minusDays(7).toEpochDay(), data.currentFromDay)
+        assertTrue(data.partial)
     }
 
     @Test fun `a rectangle at the cap is split once and a rectangle still capped makes the baseline unknown`() = runBlocking {
