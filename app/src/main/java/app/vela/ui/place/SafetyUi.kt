@@ -94,7 +94,9 @@ import app.vela.ui.dpadHighlight
 import app.vela.ui.icons.Sym
 import app.vela.ui.icons.SymOutlined
 import app.vela.ui.theme.isAppInDarkTheme
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
@@ -117,7 +119,7 @@ object SafetyNotes {
         SafetyRepository(
             SafetySources.default(fetcher),
             exposure = OverpassExposure(),
-            cityAlert = CityAlertSource(fetcher),
+            cityAlert = CityAlertSource(SafetyFetcher(timeoutMs = 8_000)),
             store = folder?.let { FileSafetyStore(it) } ?: MemorySafetyStore(),
             world = SafetyWorldSource(fetcher),
             grid = grid,
@@ -140,13 +142,14 @@ object SafetyNotes {
 
     fun init(context: Context) {
         on.value = prefs(context).getBoolean(KEY, true)
-        folder = File(context.cacheDir, "safety")
+        folder = File(context.cacheDir, "safety").also { FileSafetyStore(it).deleteExpired() }
         grid = app.vela.data.CrimeGridFiles.store(context.applicationContext)
     }
 
     fun set(context: Context, value: Boolean) {
         on.value = value
         prefs(context).edit().putBoolean(KEY, value).apply()
+        if (!value) CoroutineScope(Dispatchers.IO).launch { repository.clear() } // off keeps no record of the places looked at
     }
 
     private fun prefs(c: Context) = c.getSharedPreferences("vela_settings", Context.MODE_PRIVATE)
@@ -177,6 +180,12 @@ object SafetyNotes {
             val shown = if (area == null) here else SafetyArea.apply(here, area.kind, loc, area.name, placeIso)
             shown?.let { a -> SafetyUiLogic.view(a)?.let { SafetyReading(a, it) } }
         }
+    }
+
+    /** [shown] with the busiest hours, trend and weapon counts of the live feed; null when gated or there is nothing to add. */
+    suspend fun details(shown: SafetyAssessment, loc: LatLng, placeIso: String?): SafetyAssessment? {
+        if (!allowed()) return null
+        return withContext(Dispatchers.IO) { repository.details(shown, loc, placeIso) }
     }
 
     /** Recent incidents for the safety page; empty when gated or none. */
@@ -437,10 +446,10 @@ object SafetyUiLogic {
 
 /** The open safety page's request: set by the place row or the route warning, drawn by [SafetyHost]. */
 object SafetyOverlay {
-    class Req(val assessment: SafetyAssessment, val placeName: String, val loc: LatLng)
+    class Req(val assessment: SafetyAssessment, val placeName: String, val loc: LatLng, val placeIso: String? = null)
     var req by mutableStateOf<Req?>(null)
         private set
-    fun show(a: SafetyAssessment, placeName: String, loc: LatLng) { req = Req(a, placeName, loc) }
+    fun show(a: SafetyAssessment, placeName: String, loc: LatLng, placeIso: String? = null) { req = Req(a, placeName, loc, placeIso) }
     fun dismiss() { req = null }
 }
 
@@ -562,12 +571,15 @@ internal fun SafetyPlaceRow(place: Place, dark: Boolean, ink: Color, dim: Color,
     // Only an area's row reads the title, so a business whose name resolves a moment later is not looked up again.
     val area = if (scope == SafetyArea.Scope.PLACE) null else SheetArea(kind, place.name)
     val reading = rememberSafety(place.location, placeIso, SafetyArea.prefersHood(kind, place.category), area) ?: return
+    // The row is up already. The live feed's details are fetched behind it and stored, so the safety page has them or waits less.
+    val live = SafetyNotes.allowed()
+    androidx.compose.runtime.LaunchedEffect(reading, live) { if (live) SafetyNotes.details(reading.assessment, place.location, placeIso) }
     val v = reading.view
     val level = v.level ?: return
     val title = stringResource(if (v.leveled) level.titleRes else R.string.safety_level_none)
     val sub = SafetyUiLogic.secondLine(v, place.name.takeIf { scope in AREA_WHOLE })
     SafetyLevelRow(level, title, sub, dark, ink, dim, Modifier.padding(horizontal = 4.dp).padding(top = 12.dp), card = true, neutral = !v.leveled) {
-        SafetyOverlay.show(reading.assessment, place.name, place.location)
+        SafetyOverlay.show(reading.assessment, place.name, place.location, placeIso)
     }
 }
 
@@ -694,7 +706,9 @@ private fun SafetyPage(req: SafetyOverlay.Req, onClose: () -> Unit) {
     val dim = if (dark) SheetPalette.DimDark else SheetPalette.PageDimLight
     val bg = if (dark) SheetPalette.Dark else SheetPalette.Light
     val sub = dim
-    val a = req.assessment
+    var a by androidx.compose.runtime.remember(req) { mutableStateOf(req.assessment) }
+    val live = SafetyNotes.allowed()
+    androidx.compose.runtime.LaunchedEffect(req, live) { if (live) SafetyNotes.details(req.assessment, req.loc, req.placeIso)?.let { a = it } }
     val v = androidx.compose.runtime.remember(a) { SafetyUiLogic.view(a) }
     var recent by androidx.compose.runtime.remember(req.loc.lat, req.loc.lng) { mutableStateOf<List<RecentIncident>>(emptyList()) }
     var aboutOpen by androidx.compose.runtime.remember { mutableStateOf(false) }

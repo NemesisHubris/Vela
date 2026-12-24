@@ -35,7 +35,7 @@ class WorldCity(
  * read as the neighbor); they never answer at sea because no box covers open water away from a coast.
  */
 object SafetyWorld {
-    const val WORLD_URL = "https://www.crimewatches.com/api/v2/world"
+    const val WORLD_URL = "https://crimewatches.com/api/v2/world"
     const val ATTRIBUTION = "UNODC and Eurostat figures via crimewatches.com"
 
     private val bundled: Map<String, WorldCountry> by lazy { parse(loadBundled()) }
@@ -128,12 +128,12 @@ object SafetyWorld {
 
     fun cityAt(p: LatLng): WorldCity? = cityHitAt(p)?.row
 
-    /** The row holding [p] and, for a United States fallback row, the scale it was taken at (city agency, county sheriff or state); null for a bundled city row. */
+    /** The row holding [p] and, in the United States, the scale it was taken at (city, county sheriff or state). */
     internal class CityHit(val row: WorldCity, val usScope: UsScope?)
 
     internal fun cityHitAt(p: LatLng): CityHit? =
-        SafetyCities.match(cities, p)?.let { CityHit(it, null) }
-            ?: if (countryIsoAt(p) == "US") UsAgencies.at(p)?.let { CityHit(it.row, it.scope) } else null
+        if (countryIsoAt(p) == "US") UsAgencies.at(p)?.let { CityHit(it.row, it.scope) }
+        else SafetyCities.match(cities, p)?.let { CityHit(it, null) }
 
     // Coarse land boxes (south, west, north, east), most specific first; open sea is in no box.
     private val BOXES: List<Triple<String, DoubleArray, Unit>> = listOf(

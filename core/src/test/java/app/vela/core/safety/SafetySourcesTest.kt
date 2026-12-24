@@ -16,14 +16,20 @@ import org.junit.Test
 import java.net.URLDecoder
 import java.time.LocalDate
 
-/** Scripted transport: answers by URL, records every request. */
-internal class FakeHttp(val answer: (String) -> SafetyReply?) : SafetyHttp {
+/** Scripted transport: answers by URL, records every request. The questions about a feed's dates ([FeedSpans]) go to [spans]: unanswered unless a test gives them. */
+internal class FakeHttp(val spans: (String) -> SafetyReply? = { null }, val answer: (String) -> SafetyReply?) : SafetyHttp {
     val urls = java.util.concurrent.CopyOnWriteArrayList<String>()
     val bodies = java.util.concurrent.CopyOnWriteArrayList<String>()
     override suspend fun get(url: String, headers: Map<String, String>, body: String?): SafetyReply? {
+        val question = decoded(url) + body.orEmpty()
+        if (SPAN.containsMatchIn(question) && "returnDistinctValues" !in question) return spans(question)
         urls += url
         if (body != null) bodies += body
         return answer(url)
+    }
+
+    private companion object {
+        val SPAN = Regex("""max\(|"max"|select=count\(\*\) as n&|returnCountOnly|SELECT count\(\*\) AS n""")
     }
 }
 
@@ -73,27 +79,26 @@ class OpenDataSourcesTest {
     private val center = LatLng(40.7500, -73.9800)
     private val window = SafetyWindow(LocalDate.of(2026, 11, 29))
     private val req = SafetyRequest(center, window)
-    private val nyc = SocrataTable("data.example.org", "abcd-1234", "cmplnt_fr_dt", "latitude", "longitude", "lat_lon", listOf("ofns_desc", "pd_desc"), "cmplnt_fr_tm", 2)
+    private val nyc = SocrataTable("data.example.org", "abcd-1234", "cmplnt_fr_dt", "latitude", "longitude", "lat_lon", listOf("ofns_desc", "pd_desc"), "cmplnt_fr_tm")
 
     private fun row(date: String, time: String, off: String, desc: String, lat: String = "40.7500", lng: String = "-73.9800") =
         """{"cmplnt_fr_dt":"${date}T00:00:00.000","cmplnt_fr_tm":"$time","ofns_desc":"$off","pd_desc":"$desc","latitude":"$lat","longitude":"$lng"}"""
 
-    @Test fun `socrata queries a circle over 24 months behind the table lag and parses rows with the separate time column`() = runBlocking {
+    @Test fun `socrata queries a circle over 24 months and parses rows with the separate time column`() = runBlocking {
         val http = FakeHttp { ok("[" + row("2026-03-04", "21:12:00", "ROBBERY", "ROBBERY,OPEN AREA") + "," + row("2026-03-05", "00:00:00", "GRAND LARCENY", "LARCENY,GRAND FROM PERSON,PICKPOCKET") + "," + row("2026-03-06", "10:00:00", "FORGERY", "FORGERY") + "]") }
         val src = SocrataSource("t", "Test", SafetyFetcher(http), listOf(nyc))
         val d = src.load(req) as PointData
         val q = decoded(http.urls.single())
         assertTrue(q, q.contains("within_circle(lat_lon,40.750000,-73.980000,300)"))
-        assertTrue(q, q.contains("cmplnt_fr_dt >= '2024-09-29T00:00:00'")) // 24 months back, then the 2-month lag
-        assertTrue(q, q.contains("cmplnt_fr_dt <= '2026-09-29T23:59:59'"))
+        assertTrue(q, q.contains("cmplnt_fr_dt >= '2024-11-29T00:00:00'"))
+        assertTrue(q, q.contains("cmplnt_fr_dt <= '2026-11-29T23:59:59'"))
         assertTrue(q, q.contains("\$limit=50000"))
         assertEquals(2, d.records.size)
         assertEquals(SafetyCategory.ROBBERY, d.records[0].category)
         assertEquals(21, d.records[0].hour)
         assertNull(d.records[1].hour) // 00:00:00 is a date-only placeholder
         assertTrue(d.priorYearCovered)
-        assertEquals("Oct 2025 to Sep 2026", d.periodLabel)
-        assertEquals(LocalDate.of(2025, 9, 29).toEpochDay(), d.currentFromDay)
+        assertEquals("Dec 2025 to Nov 2026", d.periodLabel)
     }
 
     @Test fun `a table without a point column uses a text box with negative ranges reversed`() = runBlocking {
@@ -214,6 +219,25 @@ class SafetyExtrasTest {
         assertEquals(listOf("Assault", "Robbery - 100 BLOCK TEST ST"), list.map { it.title }) // newest first
         assertTrue(list[0].distanceM in 100..140)
         assertTrue(CityAlertSource(SafetyFetcher(FakeHttp { null })).url(38.5449, -121.7405, 1000).contains("days=7&limit=300&bbox=-121.75"))
+    }
+
+    @Test fun `cityalert is asked about the grid cell, and the phone measures from the place`() = runBlocking {
+        // North edge of the place's cell: 40.0449 lies in 40.0425..40.0450.
+        val body = """{"incidents":[
+            {"source":"city-police","type":"robbery","title":"Near","lat":40.0535,"lon":-101.7405,"time":"2026-11-28T10:00:00Z"},
+            {"source":"city-police","type":"robbery","title":"South","lat":40.0355,"lon":-101.7405,"time":"2026-11-27T10:00:00Z"}]}"""
+        val http = FakeHttp { ok(body) }
+        val fetcher = SafetyFetcher(http)
+        val repo = SafetyRepository(emptyMap(), cityAlert = CityAlertSource(fetcher))
+        val north = repo.recentIncidents(LatLng(40.0449, -101.7405))
+        val south = repo.recentIncidents(LatLng(40.0426, -101.7424))
+        assertEquals(listOf("Near"), north.map { it.title })
+        assertEquals(listOf("South"), south.map { it.title })
+        assertTrue(north[0].distanceM in 940..970)
+        assertEquals(1, http.urls.size) // both places share the cell, so the host cannot tell them apart
+        val box = http.urls[0].substringAfter("bbox=").split(",").map { it.toDouble() }
+        assertEquals(-101.74125, (box[0] + box[2]) / 2, 1e-5)
+        assertEquals(40.04375, (box[1] + box[3]) / 2, 1e-5)
     }
 
     @Test fun `the fetcher backs a refusing host off without touching the network`() = runBlocking {

@@ -79,6 +79,9 @@ object SafetyModel {
 class CityBaseline(val cityName: String, val scale: Map<SafetyCategory, Double>) {
     fun scaleFor(c: SafetyCategory): Double = scale[c] ?: 1.0
 
+    /** False for a kind the city's own totals never had in a year: its feed does not publish it, so a place shows no figure and never "0". */
+    fun records(c: SafetyCategory): Boolean = scale.isEmpty() || c in scale
+
     companion object {
         /** From a city's 12-month totals and residents. A category without a total keeps 1.0. */
         fun fromTotals(cityName: String, totals: Map<SafetyCategory, Int>, residents: Int): CityBaseline {
@@ -148,8 +151,9 @@ object SafetyScorer {
             }
         }
         val notices = ArrayList<SafetyNotice>()
+        val recorded = data.tracked.filterTo(LinkedHashSet()) { baseline.records(it) || (cur[it] ?: 0) > 0 }
         for (c in SafetyCategory.entries) {
-            if (c !in data.tracked) continue
+            if (c !in recorded) continue
             val n = cur[c] ?: 0
             val expected = SafetyModel.expected(c, baseline.scaleFor(c), exposure?.units, data.monthsCovered, req.radiusM)
             val (level, ratio) = levelFor(n, expected, c, data.monthsCovered)
@@ -165,8 +169,29 @@ object SafetyScorer {
         return SafetyAssessment(
             center = req.center, sourceId = data.sourceId, attribution = attribution, periodLabel = data.periodLabel,
             unitPhrase = "within ${req.radiusM} m", cityName = baseline.cityName, notices = notices,
-            counts = SafetyCategory.entries.filter { it in data.tracked }.associateWith { cur[it] ?: 0 }, busiest = busiestHours(hours),
+            counts = SafetyCategory.entries.filter { it in recorded }.associateWith { cur[it] ?: 0 }, busiest = busiestHours(hours),
             exposureAdjusted = exposure != null, truncated = data.truncated, computedAtMs = nowMs, tier = SafetyTier.POINT,
+        )
+    }
+
+    /** [SafetyAssessment.sourceId] of an answer from a baked map square. */
+    const val SQUARE_SOURCE = "crime-grid"
+
+    /**
+     * [square] with what only single reports can tell, taken from the [live] answer for the same place: the busiest hours, and the trend
+     * and weapon count of each notice. Its counts, levels and period stay, so nothing already on screen changes.
+     */
+    fun withDetails(square: SafetyAssessment, live: SafetyAssessment): SafetyAssessment {
+        val notices = square.notices.map { n ->
+            val d = live.notices.firstOrNull { it.category == n.category } ?: return@map n
+            val made = notice(n.category, n.level, n.count, n.expected, n.ratio, 0, d.trendPct, n.unitPhrase, square.cityName, "from ${square.periodLabel}")
+            val weapons = if (d.weaponCount > 0) " ${d.weaponCount} reports ${d.unitPhrase} involved a weapon." else ""
+            SafetyNotice(n.category, n.level, n.count, n.expected, n.ratio, d.weaponCount, d.trendPct, n.unitPhrase, n.headline, made.text + weapons)
+        }
+        return SafetyAssessment(
+            square.center, square.sourceId, square.attribution, square.periodLabel, square.unitPhrase, square.cityName, notices, square.counts,
+            live.busiest, square.exposureAdjusted, square.truncated, square.computedAtMs, square.tier, square.areaName, square.dataYear,
+            square.ratesPer100k, square.tierLabel, square.classification, square.wholeScope, square.generalTheft, square.areaSource,
         )
     }
 
@@ -179,7 +204,7 @@ object SafetyScorer {
             else notice(c, level, n, square.expected(c), ratio, 0, null, unit, cityName, "from ${square.source.periodLabel}")
         }.sortedWith(compareByDescending<SafetyNotice> { it.level }.thenByDescending { it.ratio })
         return SafetyAssessment(
-            center = center, sourceId = "crime-grid", attribution = "Police reports, ${square.source.name}", periodLabel = square.source.periodLabel,
+            center = center, sourceId = SQUARE_SOURCE, attribution = "Police reports, ${square.source.name}", periodLabel = square.source.periodLabel,
             unitPhrase = unit, cityName = cityName, notices = notices, counts = square.counts, busiest = null,
             exposureAdjusted = false, truncated = false, computedAtMs = nowMs, tier = SafetyTier.POINT,
         )

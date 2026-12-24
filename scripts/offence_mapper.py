@@ -40,7 +40,9 @@ def kind_of(label):
 
     if has("WEAPON_POSSESSION") and not has("VIOLENT_WORDS") and not has("ROBBERY"):
         return "weapons"
-    if has("BIKE") and has("THEFT_WORDS"):
+    if has("RECOVERED") or (has("THREAT") and not has("CONTACT")):
+        return None
+    if has("BIKE") and has("THEFT_WORDS") and not has("SCOOTER"):
         return "bike"
     if has("VEHICLE_WORDS") and has("ROBBERY_ES_PT") and not has("PERSON") and not has("VIOLENT_WORDS"):
         return "vehicle"

@@ -36,6 +36,6 @@ class SafetyProfileOrderTest {
 
     @Test fun `san diego and tijuana split at the 32 55 border`() {
         assertEquals("mx-tijuana", SafetyProfiles.at(LatLng(32.54, -117.03))?.id)
-        assertEquals("cm-san-diego", SafetyProfiles.at(LatLng(32.56, -117.03))?.id)
+        assertEquals("san-diego-ca", SafetyProfiles.at(LatLng(32.56, -117.03))?.id)
     }
 }

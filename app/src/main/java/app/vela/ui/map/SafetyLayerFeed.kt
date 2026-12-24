@@ -331,7 +331,7 @@ private object AppSafetyFigures : SafetyFigures {
         val center = LatLng(view.centerLat, view.centerLng)
         SafetyUsLocal.at(center)?.let { us ->
             val scope = when (us.scope) { UsScope.CITY -> FigureScope.CITY; UsScope.COUNTY -> FigureScope.COUNTY; UsScope.STATE -> FigureScope.STATE }
-            return AreaFigure(us.name, us.label, scope, us.year, us.item.byCategory.filterKeys { it in us.chipCategories }, us = us)
+            return AreaFigure(us.name, us.label, scope, us.year, us.item.byCategory.filterKeys { it in us.chipCategories }, us.item.rings, us)
         }
         val c = SafetyClassifier.at(center) ?: return null
         val country = c.tier == SafetyTier.COUNTRY

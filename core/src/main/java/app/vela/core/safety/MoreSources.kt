@@ -75,7 +75,14 @@ class MontrealSource(private val fetcher: SafetyFetcher, private val resourceId:
 
     override suspend fun load(req: SafetyRequest) = (loadResult(req) as? SafetyResult.Data)?.value
 
-    override suspend fun loadResult(req: SafetyRequest): SafetyResult<SafetyData> {
+    private val spans = FeedSpans(
+        newest = { upTo -> query("SELECT max(\"DATE\") AS d FROM \"$resourceId\" WHERE \"DATE\" <= '$upTo'") { isoDay(it.s("d")) }?.firstOrNull()?.let { LocalDate.ofEpochDay(it) } },
+        count = { from, to -> query("SELECT count(*) AS n FROM \"$resourceId\" WHERE ${dates(from, to)}") { it["n"].dbl()?.toInt() }?.firstOrNull() },
+    )
+
+    override suspend fun loadResult(req: SafetyRequest) = spans.load(req, ::ask)
+
+    private suspend fun ask(req: SafetyRequest): SafetyResult<SafetyData> {
         val rows = query(sql(req), ::recordOf) ?: return SafetyResult.Failed
         val records = rows.filterNotNull()
         if (records.isEmpty()) return SafetyResult.Empty
@@ -88,7 +95,9 @@ class MontrealSource(private val fetcher: SafetyFetcher, private val resourceId:
         )
     }
 
-    override suspend fun cityTotals(window: SafetyWindow): Map<SafetyCategory, Int>? {
+    override suspend fun cityTotals(window: SafetyWindow) = spans.totals(window, ::totalsIn)
+
+    private suspend fun totalsIn(window: SafetyWindow): Map<SafetyCategory, Int>? {
         val sql = "SELECT \"CATEGORIE\", count(*) AS n FROM \"$resourceId\" WHERE ${dates(window.currentStart, window.end)} AND \"LATITUDE\" >= '4' GROUP BY \"CATEGORIE\""
         return query(sql) { countOf(it, "CATEGORIE") }?.let(::sumByCategory)
     }

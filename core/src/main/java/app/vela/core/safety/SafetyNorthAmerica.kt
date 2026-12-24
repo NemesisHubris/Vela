@@ -29,27 +29,28 @@ private val TRACKED_VRV = setOf(SafetyCategory.VIOLENCE, SafetyCategory.ROBBERY,
 internal object NorthAmericaTables {
     fun lapd() = SocrataTable(
         "data.lacity.org", "k7nn-b2ep", "date_occ", "hndrdth_lat", "hndrdth_lon", null,
-        listOf("nibr_code", "nibr_description"), null, 0, numericBox = true,
+        listOf("nibr_description"), null, numericBox = true, codeField = "nibr_code",
     )
 
+    // The table's `signal` is what the caller reported ("MAJOR DIST (VIOLENCE)"), not the offense, so it is not read.
     fun dallas() = SocrataTable(
         "www.dallasopendata.com", "qv6i-rri7", "date1", "latitude", "longitude", "geocoded_column",
-        listOf("offincident", "signal", "nibrs_crime"), "time1", pointCoords = true,
+        listOf("offincident"), "time1", pointCoords = true, reportField = "incidentnum", codeField = "nibrs_code",
     )
 
     fun kcmo() = SocrataTable(
         "data.kcmo.org", "f7wj-ckmw", "from_date", "latitude", "longitude", "location",
-        listOf("offense", "description"), "from_time", pointCoords = true, reportField = "report",
+        listOf("offense", "description"), "from_time", pointCoords = true, reportField = "report", codeField = "ibrs",
     )
 
     fun cincinnati() = SocrataTable(
         "data.cincinnati-oh.gov", "t9kw-3jfx", "eventdate", "lat_x", "lon_x", null,
-        listOf("starscategory", "starscategorytype"), null, 0, numericBox = true,
+        listOf("starscategory", "starscategorytype"), null, numericBox = true, reportField = "reportnumber",
     )
 
     fun batonRouge() = SocrataTable(
         "data.brla.gov", "pbin-pcm7", "charge_date", "latitude", "longitude", "geolocation",
-        listOf("offense_description", "statute_description"),
+        listOf("offense_description", "statute_description"), reportField = "incident_number",
     )
 }
 
@@ -90,14 +91,14 @@ internal object NorthAmericaLayers {
 
     fun charlotte() = ArcGisLayer(
         "https://gis.charlottenc.gov/arcgis/rest/services/CMPD/CMPDIncidents/MapServer/0",
-        "DATE_INCIDENT_BEGAN", listOf("HIGHEST_NIBRS_CODE", "HIGHEST_NIBRS_DESCRIPTION"),
+        "DATE_INCIDENT_BEGAN", listOf("HIGHEST_NIBRS_DESCRIPTION"),
         // Only the offences with a category, a third of the rows: the server takes about ten seconds for a page of 2,500.
         extraWhere = "HIGHEST_NIBRS_CODE IN ('09A','09B','09C','100','11A','11B','11C','120','13A','13B','23A','23B','23F','23G','240','36B','520')",
         tracked = setOf(
             SafetyCategory.VIOLENCE, SafetyCategory.ROBBERY, SafetyCategory.VEHICLE,
             SafetyCategory.WEAPONS, SafetyCategory.THEFT_PERSON,
         ),
-        pageSize = 2_500,
+        pageSize = 2_500, codeField = "HIGHEST_NIBRS_CODE",
     )
 
     fun lasVegas() = ArcGisLayer(
@@ -117,7 +118,7 @@ internal object NorthAmericaLayers {
 
     fun sacramento() = ArcGisLayer(
         "https://services5.arcgis.com/54falWtcpty3V47Z/arcgis/rest/services/Police_Crime_3Years/FeatureServer/0",
-        "Occurrence_Date_UTC", listOf("Offense_Code", "Offense_Ext", "Offense_Category", "Description"), null,
+        "Occurrence_Date_UTC", listOf("Offense_Ext", "Offense_Category", "Description"), null,
         // The service hides locations for domestic-violence assaults (and publishes no location for
         // information reports): those rows are dropped here and in the city totals alike.
         "NOT (Description LIKE '%SPOUSE%' OR Description LIKE '%COHAB%' OR Description LIKE '%DOMESTIC VIOLENCE%' OR Description LIKE '%243(E)(1)%')",
@@ -125,6 +126,7 @@ internal object NorthAmericaLayers {
             SafetyCategory.VIOLENCE, SafetyCategory.ROBBERY, SafetyCategory.VEHICLE,
             SafetyCategory.WEAPONS, SafetyCategory.THEFT_PERSON,
         ),
+        codeField = "Offense_Code",
     )
 
     fun columbus() = ArcGisLayer(
@@ -142,16 +144,17 @@ internal object NorthAmericaLayers {
 
     fun nashville() = ArcGisLayer(
         "https://services2.arcgis.com/HdTo6HJqh92wn4D8/arcgis/rest/services/Metro_Nashville_Police_Department_Incidents_view/FeatureServer/0",
-        "Incident_Occurred", listOf("Offense_NIBRS", "Offense_Description", "Weapon_Description"),
-        tracked = setOf(SafetyCategory.VIOLENCE, SafetyCategory.ROBBERY, SafetyCategory.VEHICLE, SafetyCategory.WEAPONS),
+        "Incident_Occurred", listOf("Offense_Description", "Weapon_Description"),
+        tracked = setOf(SafetyCategory.VIOLENCE, SafetyCategory.ROBBERY, SafetyCategory.VEHICLE, SafetyCategory.WEAPONS, SafetyCategory.THEFT_PERSON),
+        reportField = "Incident_Number", codeField = "Offense_NIBRS",
     )
 
     fun tampa() = ArcGisLayer(
         "https://services1.arcgis.com/IbNXlmt2RVVRCZ6M/arcgis/rest/services/crimes_public_365days/FeatureServer/0",
-        "occurfrdate", listOf("nibrscode", "nibrsdesc"), "reporthour",
+        "occurfrdate", listOf("nibrsdesc"), "reporthour",
         tracked = setOf(
             SafetyCategory.VIOLENCE, SafetyCategory.ROBBERY, SafetyCategory.VEHICLE, SafetyCategory.THEFT_PERSON,
-        ), priorYearSupported = false,
+        ), priorYearSupported = false, codeField = "nibrscode",
     )
 
     fun raleigh() = ArcGisLayer(
@@ -180,11 +183,12 @@ internal object NorthAmericaLayers {
 
     fun baltimore() = ArcGisLayer(
         "https://services1.arcgis.com/UWYHeuuJISiGmgXx/arcgis/rest/services/NIBRS_GroupA_Crime_Data/FeatureServer/0",
-        "CrimeDateTime", listOf("CrimeCode", "Description"),
+        "CrimeDateTime", listOf("Description"),
         tracked = setOf(
             SafetyCategory.VIOLENCE, SafetyCategory.ROBBERY, SafetyCategory.VEHICLE,
             SafetyCategory.WEAPONS, SafetyCategory.THEFT_PERSON,
         ),
+        reportField = "CCNumber", codeField = "CrimeCode",
     )
 
     fun dc2025() = ArcGisLayer(
@@ -245,7 +249,14 @@ class BostonSource(
 
     override suspend fun load(req: SafetyRequest) = (loadResult(req) as? SafetyResult.Data)?.value
 
-    override suspend fun loadResult(req: SafetyRequest): SafetyResult<SafetyData> {
+    private val spans = FeedSpans(
+        newest = { upTo -> query("SELECT max(\"OCCURRED_ON_DATE\") AS d FROM \"$resourceId\" WHERE \"OCCURRED_ON_DATE\" < '${upTo.plusDays(1)}'") { isoDay(it.s("d")) }?.firstOrNull()?.let { LocalDate.ofEpochDay(it) } },
+        count = { from, to -> query("SELECT count(*) AS n FROM \"$resourceId\" WHERE ${dates(from, to)}") { it["n"].dbl()?.toInt() }?.firstOrNull() },
+    )
+
+    override suspend fun loadResult(req: SafetyRequest) = spans.load(req, ::ask)
+
+    private suspend fun ask(req: SafetyRequest): SafetyResult<SafetyData> {
         val rows = query(sql(req), ::recordOf) ?: return SafetyResult.Failed
         val records = rows.filterNotNull()
         if (records.isEmpty()) return SafetyResult.Empty
@@ -258,7 +269,9 @@ class BostonSource(
         )
     }
 
-    override suspend fun cityTotals(window: SafetyWindow): Map<SafetyCategory, Int>? {
+    override suspend fun cityTotals(window: SafetyWindow) = spans.totals(window, ::totalsIn)
+
+    private suspend fun totalsIn(window: SafetyWindow): Map<SafetyCategory, Int>? {
         val sql = "SELECT \"OFFENSE_DESCRIPTION\", count(*) AS n FROM \"$resourceId\" " +
             "WHERE ${dates(window.currentStart, window.end)} AND \"Lat\" IS NOT NULL AND \"Lat\" <> '' AND \"Lat\" <> '0' " +
             "GROUP BY \"OFFENSE_DESCRIPTION\" ORDER BY n DESC LIMIT $LIMIT"
@@ -314,7 +327,14 @@ class PhiladelphiaSource(private val fetcher: SafetyFetcher) : SafetySource {
 
     override suspend fun load(req: SafetyRequest) = (loadResult(req) as? SafetyResult.Data)?.value
 
-    override suspend fun loadResult(req: SafetyRequest): SafetyResult<SafetyData> {
+    private val spans = FeedSpans(
+        newest = { upTo -> query("SELECT max(dispatch_date) AS d FROM $TABLE WHERE dispatch_date <= '$upTo'") { isoDay(it.s("d")) }?.firstOrNull()?.let { LocalDate.ofEpochDay(it) } },
+        count = { from, to -> query("SELECT count(*) AS n FROM $TABLE WHERE ${where(from, to)}") { it["n"].dbl()?.toInt() }?.firstOrNull() },
+    )
+
+    override suspend fun loadResult(req: SafetyRequest) = spans.load(req, ::ask)
+
+    private suspend fun ask(req: SafetyRequest): SafetyResult<SafetyData> {
         val rows = query(sql(req), ::recordOf) ?: return SafetyResult.Failed
         val records = rows.filterNotNull()
         if (records.isEmpty()) return SafetyResult.Empty
@@ -327,7 +347,9 @@ class PhiladelphiaSource(private val fetcher: SafetyFetcher) : SafetySource {
         )
     }
 
-    override suspend fun cityTotals(window: SafetyWindow): Map<SafetyCategory, Int>? {
+    override suspend fun cityTotals(window: SafetyWindow) = spans.totals(window, ::totalsIn)
+
+    private suspend fun totalsIn(window: SafetyWindow): Map<SafetyCategory, Int>? {
         val sql = "SELECT text_general_code,count(*) AS n FROM $TABLE WHERE ${where(window.currentStart, window.end)} " +
             "AND the_geom IS NOT NULL GROUP BY text_general_code"
         return query(sql) { countOf(it, "text_general_code") }?.let(::sumByCategory)

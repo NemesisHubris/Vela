@@ -78,6 +78,42 @@ class BakedAnswerTest {
         assertEquals("live", r.assess(unionSquare)!!.periodLabel)
     }
 
+    private fun liveAnswer(c: LatLng, atMs: Long) = SafetyAssessment(
+        c, "sf", "live", "live", "within 300 m", "San Francisco",
+        listOf(SafetyNotice(SafetyCategory.VEHICLE, SafetyLevel.HIGH, 99, 9.0, 4.0, 3, -20, "within 300 m", "", "")),
+        mapOf(SafetyCategory.VEHICLE to 99), BusiestHours(18, 0.4), true, false, atMs,
+    )
+
+    @Test fun `the live details are added and nothing shown before changes`() = runBlocking {
+        val store = MemorySafetyStore()
+        val r = repository(store = store)
+        val c = r.snap(unionSquare)
+        val first = r.assess(unionSquare)!!
+        assertEquals(null, first.busiest)
+        val now = bakedOn.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        store.put("a:sf:%.4f:%.4f".format(java.util.Locale.ROOT, c.lat, c.lng), now, SafetyCodec.encode(liveAnswer(c, now)))
+        for (full in listOf(r.details(first, unionSquare)!!, r.assess(unionSquare)!!)) {
+            assertEquals(18, full.busiest!!.startHour)
+            assertEquals(first.counts, full.counts)
+            assertEquals(first.periodLabel, full.periodLabel)
+            assertEquals(first.classification!!.label, full.classification!!.label)
+            assertEquals(first.notices.map { it.category to it.level }, full.notices.map { it.category to it.level })
+            val vehicle = full.notices.first { it.category == SafetyCategory.VEHICLE }
+            assertEquals(3, vehicle.weaponCount)
+            assertEquals(-20, vehicle.trendPct)
+        }
+        assertEquals(emptyList<String>(), http.asked)
+    }
+
+    @Test fun `details ask the feed and a failure leaves the answer alone`() = runBlocking {
+        val r = repository()
+        assertEquals(null, r.details(r.assess(unionSquare)!!, unionSquare))
+        assertTrue(http.asked.isNotEmpty())
+        http.asked.clear()
+        assertEquals(null, r.details(liveAnswer(r.snap(unionSquare), 0), unionSquare))
+        assertEquals(emptyList<String>(), http.asked)
+    }
+
     @Test fun `offline the phone answers from the grid and asks nobody`() = runBlocking {
         val late = repository(bakedOn.plusDays(300))
         assertEquals("crime-grid", late.local(unionSquare)!!.sourceId)

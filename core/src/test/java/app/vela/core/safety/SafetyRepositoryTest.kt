@@ -117,13 +117,13 @@ class SafetyRepositoryTest {
         var up = false
         val http = FakeHttp { url -> if (up) ok(ukBody(40, url.substringAfter("date="), gridLondon)) else null }
         val r = repo(http, clock)
-        assertNull(r.assess(gridLondon))
+        assertEquals(UkDistricts.ID, r.assess(gridLondon)!!.sourceId) // the district table answers meanwhile
         val spent = http.urls.size
-        assertNull(r.assess(gridLondon))
+        assertEquals(UkDistricts.ID, r.assess(gridLondon)!!.sourceId) // the district table answers meanwhile
         assertEquals(spent, http.urls.size)
         up = true
         clock.now += 11 * 60_000L
-        assertNotNull(r.assess(gridLondon))
+        assertEquals("uk-police", r.assess(gridLondon)!!.sourceId)
     }
 
     @Test fun `places no source covers answer null with no request and covers says so`() = runBlocking {

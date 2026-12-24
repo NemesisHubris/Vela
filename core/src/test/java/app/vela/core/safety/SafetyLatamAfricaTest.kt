@@ -104,6 +104,21 @@ class LatamAfricaTest {
         assertEquals(2497.0 / 131_946_900.0 * 1000.0, data.referencePer1000.getValue(SafetyCategory.VEHICLE), 1e-9)
     }
 
+    @Test fun `the mexican file is found behind a link without a host`() = runBlocking {
+        val asked = ArrayList<String>()
+        val source = MexicoSource(
+            SafetyFetcher(
+                LatamHttp(
+                    text = { latamOk("<a href=\"/cms/uploads/attachment/file/7/RNID-Delitos_Estatal-2027-ene2027.xlsx\">x</a><a href=\"/cms/uploads/attachment/file/8/RNID-Delitos_Municipal-2027-ene2027.xlsx\">x</a>") },
+                    binary = { asked += it; resourceBytes("mx_benito_juarez.xlsx") },
+                ),
+            ),
+            minRows = 40,
+        )
+        assertEquals(947, (source.load(req(19.385, -99.158)) as AreaData).counts[SafetyCategory.VIOLENCE])
+        assertEquals(listOf("https://www.gob.mx/cms/uploads/attachment/file/8/RNID-Delitos_Municipal-2027-ene2027.xlsx"), asked)
+    }
+
     @Test fun `a malformed mexico reply gives no data without throwing`() = runBlocking {
         val bad = MexicoSource(SafetyFetcher(LatamHttp(text = { latamOk("<html>no file here</html>") })))
         assertNull(bad.load(req(19.385, -99.158)))

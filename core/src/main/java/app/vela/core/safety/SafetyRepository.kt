@@ -110,6 +110,14 @@ class FileSafetyStore(
 
     private fun folderBytes(): Long = dir.listFiles().orEmpty().sumOf { it.length() }
 
+    /** Deletes the files last written more than [maxAgeMs] ago, on [writer]. */
+    fun deleteExpired(maxAgeMs: Long = MAX_AGE_MS, nowMs: Long = System.currentTimeMillis()) {
+        writes.launch {
+            dir.listFiles().orEmpty().filter { nowMs - it.lastModified() > maxAgeMs }.forEach { it.delete() }
+            bytes = -1L
+        }
+    }
+
     /** Leaves an eighth free, so a full store does not list its folder on every write. */
     private fun trim() {
         val limit = maxBytes - maxBytes / 8
@@ -124,6 +132,11 @@ class FileSafetyStore(
     private fun fileFor(key: String): File {
         val hash = MessageDigest.getInstance("SHA-256").digest(key.toByteArray())
         return File(dir, hash.joinToString("") { "%02x".format(Locale.ROOT, it) })
+    }
+
+    companion object {
+        /** No answer is used after 30 days, so no file is kept longer. */
+        const val MAX_AGE_MS = 30L * 24 * 3_600_000
     }
 }
 
@@ -300,9 +313,8 @@ class SafetyRepository(
         val c = snap(p)
         val profiles = SafetyProfiles.matching(c, placeIso)
         bakedAt(profiles, c)?.let { (profile, square) ->
-            storedSince(square, profile, c)?.let { return it }
             if (!isCurrent(square)) refreshScope.launch { assessThrough(profiles, c, p, placeIso) }
-            return SafetyScorer.scoreSquare(square, c, profile.cityName, clock())
+            return bakedAnswer(square, profile, c)
         }
         return assessThrough(profiles, c, p, placeIso)
     }
@@ -312,7 +324,7 @@ class SafetyRepository(
         val c = snap(p)
         val hood = if (preferHood) hoodAssess(p) else null
         val a = hood ?: bakedAt(SafetyProfiles.matching(c, placeIso), c)?.let { (profile, square) ->
-            storedSince(square, profile, c) ?: SafetyScorer.scoreSquare(square, c, profile.cityName, clock())
+            bakedAnswer(square, profile, c)
         } ?: cachedRaw(p, placeIso)
         return classified(p, a, placeIso)
     }
@@ -324,10 +336,27 @@ class SafetyRepository(
         return profile to square
     }
 
-    /** The stored live answer for [c] when it was asked for after [square] was baked. */
-    private fun storedSince(square: CrimeSquare, profile: SafetyProfile, c: LatLng): SafetyAssessment? {
-        val bakedOn = square.bakedOn ?: return pointCachedQuiet(profile, c)
-        return pointCachedQuiet(profile, c)?.takeIf { Instant.ofEpochMilli(it.computedAtMs).atZone(ZoneOffset.UTC).toLocalDate() > bakedOn }
+    /** The answer from [square], with the details of a stored live answer; once the bake is old, a live answer from after it comes first. */
+    private fun bakedAnswer(square: CrimeSquare, profile: SafetyProfile, c: LatLng): SafetyAssessment {
+        val live = pointCachedQuiet(profile, c)
+        if (live != null && !isCurrent(square)) {
+            val bakedOn = square.bakedOn
+            if (bakedOn == null || Instant.ofEpochMilli(live.computedAtMs).atZone(ZoneOffset.UTC).toLocalDate() > bakedOn) return live
+        }
+        val baked = SafetyScorer.scoreSquare(square, c, profile.cityName, clock())
+        return if (live == null) baked else SafetyScorer.withDetails(baked, live)
+    }
+
+    /**
+     * [shown], an answer from a baked square, with the details only the live feed has ([SafetyScorer.withDetails]). Asks the feed unless its
+     * answer is stored. Null when [shown] is not from a square or the feed has no answer: what is on screen stays.
+     */
+    suspend fun details(shown: SafetyAssessment, p: LatLng, placeIso: String? = null): SafetyAssessment? {
+        if (shown.sourceId != SafetyScorer.SQUARE_SOURCE) return null
+        val c = snap(p)
+        val profile = SafetyProfiles.matching(c, placeIso).firstOrNull { it.sourceId in sources }?.takeIf { it.listsReports } ?: return null
+        if (pointCachedQuiet(profile, c) == null) assessThrough(listOf(profile), c, p, placeIso)
+        return pointCachedQuiet(profile, c)?.let { SafetyScorer.withDetails(shown, it) }
     }
 
     /** True while the feed behind [square] can hardly have a month the bake did not. */
@@ -733,20 +762,21 @@ class SafetyRepository(
         return i >= 0
     }
 
-    /** Last 7 days of exact-point police incidents near the place (CityAlert), kept 15 minutes; empty when none or on failure. */
+    /** Last 7 days of exact-point police incidents near the place (CityAlert), kept 15 minutes; empty when none or on failure.
+     * The host gets a box around the center of the place's grid cell, never the place; distances are measured here. */
     suspend fun recentIncidents(p: LatLng, radiusM: Int = 1000): List<RecentIncident> {
         val src = cityAlert ?: return emptyList()
-        // Keyed by the exact point (about 11 m): distances in the cached list are measured from it, so a neighbor must not reuse them.
-        val k = "r:${"%.4f".format(Locale.ROOT, p.lat)}:${"%.4f".format(Locale.ROOT, p.lng)}:$radiusM"
+        val c = snap(p)
+        val k = "r:${"%.4f".format(Locale.ROOT, c.lat)}:${"%.4f".format(Locale.ROOT, c.lng)}:$radiusM"
         fun fresh(): List<RecentIncident>? = synchronized(this) {
             if (recent.size > MAX_BOOKKEEPING) recent.entries.removeAll { clock() - it.value.first !in 0 until recentTtlMs }
             recent[k]?.takeIf { clock() - it.first in 0 until recentTtlMs }?.second
         }
-        fresh()?.let { return it }
-        return lockFor(k).withLock {
+        fresh()?.let { return src.within(it, p.lat, p.lng, radiusM) }
+        val cell = lockFor(k).withLock {
             fresh()?.let { return@withLock it }
             val list = try {
-                src.near(p.lat, p.lng, radiusM)
+                src.near(c.lat, c.lng, radiusM + CELL_REACH_M)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -755,11 +785,15 @@ class SafetyRepository(
             synchronized(this) { recent[k] = clock() to list }
             list
         }
+        return src.within(cell, p.lat, p.lng, radiusM)
     }
 
     companion object {
         /** About 275 m of latitude: finer than the 300 m radius so a cell's answer is a fair answer for any place in it. */
         const val CELL_DEG = 0.0025
+
+        /** No place in a cell is farther than this from its center (196 m at the equator). */
+        const val CELL_REACH_M = 200
 
         /** How long a source whose load or city totals failed is skipped by every cell and map-layer box. */
         const val SOURCE_WAIT_MS = 30L * 60_000
