@@ -9544,7 +9544,7 @@ published yet, so the app has the bundled files only.
   keep the first.
 - **Place.** Where the first source for a place lists single reports (`SafetyProfile.listsReports`),
   the square that holds its cell answers (`SafetyScorer.scoreSquare`). It has no busiest hours, trend
-  or weapon count: an open place sheet or safety page asks the live source for them behind the answer
+  or weapon count: an open safety page asks the live source for them behind the answer, and a place sheet asks nobody
   (`SafetyRepository.details`), and they are added to it. Counts, levels and period stay the
   square's. Nothing is asked while Safety notes is off, offline or in low data mode. The level of the place is the classifier's, as for a live answer. An area
   table keeps its place. With no square there, the live source is asked as before.

@@ -166,7 +166,7 @@ London, Philadelphia, Dallas or Chicago took 6.5 to 26 seconds from the feeds an
 install copies and opens the files, 0.3 seconds there. Phone times have not been measured.
 
 A square's figures cover the square and not a 300 m circle, so its counts differ a little from the feed's. The files hold no
-times, so the busiest hours come from the live feed: it is asked behind an open place sheet or safety page, and they appear when
+times, so the busiest hours come from the live feed: it is asked behind an open safety page, never for a place sheet alone, and they appear when
 it answers. The level and the counts stay as they were.
 
 To add a feed, add its line to `tools/crime-sources.json` with its license and the page that states it, then try it with

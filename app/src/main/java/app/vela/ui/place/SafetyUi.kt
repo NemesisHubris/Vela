@@ -92,6 +92,7 @@ import app.vela.core.safety.SafetySources
 import app.vela.core.safety.SafetyTier
 import app.vela.core.safety.SafetyWords
 import app.vela.core.safety.SafetyWorldSource
+import app.vela.ui.map.coversMap
 import app.vela.ui.SheetPalette
 import app.vela.ui.dpadHighlight
 import app.vela.ui.icons.Sym
@@ -570,9 +571,6 @@ internal fun SafetyPlaceRow(place: Place, dark: Boolean, ink: Color, dim: Color,
     // Only an area's row reads the title, so a business whose name resolves a moment later is not looked up again.
     val area = if (scope == SafetyArea.Scope.PLACE) null else SheetArea(kind, place.name)
     val reading = rememberSafety(place.location, placeIso, SafetyArea.prefersHood(kind, place.category), area) ?: return
-    // The row is up already. The live feed's details are fetched behind it and stored, so the safety page has them or waits less.
-    val live = SafetyNotes.allowed()
-    androidx.compose.runtime.LaunchedEffect(reading, live) { if (live) SafetyNotes.details(reading.assessment, place.location, placeIso) }
     val v = reading.view
     val level = v.level ?: return
     val title = stringResource(if (v.leveled) level.titleRes else R.string.safety_level_none)
@@ -700,6 +698,7 @@ private fun SafetyFigureRow(f: SafetyFigure, periodPhrase: String, dark: Boolean
 @Composable
 private fun SafetyPage(req: SafetyOverlay.Req, onClose: () -> Unit) {
     BackHandler(onBack = onClose)
+    app.vela.ui.map.CoversWholeMap() // docs/dpad.md, map keys
     val dark = isAppInDarkTheme()
     // #E3E3E3 / #ABABAB on #131314, #1F1F1F / #5E5E5E on white.
     val ink = if (dark) SheetPalette.InkDark else SheetPalette.PageInkLight
@@ -713,7 +712,7 @@ private fun SafetyPage(req: SafetyOverlay.Req, onClose: () -> Unit) {
     var recent by androidx.compose.runtime.remember(req.loc.lat, req.loc.lng) { mutableStateOf<List<RecentIncident>>(emptyList()) }
     var aboutOpen by androidx.compose.runtime.remember { mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(req.loc.lat, req.loc.lng) { recent = SafetyNotes.recent(req.loc) }
-    Surface(Modifier.fillMaxSize(), color = bg, contentColor = ink) {
+    Surface(Modifier.fillMaxSize().coversMap(), color = bg, contentColor = ink) {
         Column(Modifier.fillMaxSize()) {
             Row(
                 Modifier.fillMaxWidth().statusBarsPadding().padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
