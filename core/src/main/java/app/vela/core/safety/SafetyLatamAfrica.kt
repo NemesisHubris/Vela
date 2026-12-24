@@ -390,8 +390,9 @@ class MexicoSource(
             if (backingOff()) return@withLock null
             val page = fetcher.get(HISTORICO)
             val link = page?.let {
-                Regex("""https://www\.gob\.mx/cms/uploads/attachment/file/\d+/RNID-Delitos_Municipal-20\d\d-[a-z0-9]+\.xlsx""")
-                    .scan(it).map { m -> m.value }.lastOrNull()
+                // The page has linked its files both with and without the host.
+                Regex("""/cms/uploads/attachment/file/\d+/RNID-Delitos_Municipal-20\d\d-[a-z0-9]+\.xlsx""")
+                    .scan(it).lastOrNull()?.let { m -> "https://www.gob.mx" + m.value }
             }
             for (url in listOfNotNull(link, FALLBACK_URL).distinct()) {
                 val bytes = fetcher.getBytes(url) ?: continue
@@ -450,7 +451,7 @@ class MexicoSource(
 
     companion object {
         const val HISTORICO = "https://www.gob.mx/sesnsp/documentos/historico-de-incidencia-delictiva-del-fuero-comun?state=published"
-        const val FALLBACK_URL = "https://www.gob.mx/cms/uploads/attachment/file/1085040/RNID-Delitos_Municipal-2026-oct2026.xlsx"
+        const val FALLBACK_URL = "https://www.gob.mx/cms/uploads/attachment/file/1085040/RNID-Delitos_Municipal-2026-nov2026.xlsx"
         const val CACHE_MS = 7L * 24 * 3_600_000
         const val FAIL_RETRY_MS = 30L * 60_000
         const val MAX_BYTES = 5 * 1024 * 1024
