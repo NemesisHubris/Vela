@@ -66,7 +66,7 @@ disclaimer. A route card shows the same warning for its destination. **Settings 
   neighborhoods) and Toronto (158 neighborhoods) are typical.
 - **One table at a time.** The bundled area tables are found through a small index of their outline boxes
   (`area_index.bin`, 14,628 boxes, 236 KB). A place reads the index once, then only a table with a box over it, away from
-  the main thread. The last 4 tables stay in memory. Reading every table to route the first place took 300 to 500 ms and
+  the main thread. The last 4 tables stay in memory, as do the last 4 cities' neighborhood tables, and all of them go when the phone runs low on memory. Reading every table to route the first place took 300 to 500 ms and
   277 MB of allocations on a desktop JVM; with the index a place in Davis, which no bundled outline covers, takes under 30 ms
   and 5 MB, most of it the JVM loading classes. Reading the index itself is about 1 ms and 0.3 MB.
 - **Fallback tiers.** Where no finer source answers, a bundled table of published rates answers for the city, and below that
