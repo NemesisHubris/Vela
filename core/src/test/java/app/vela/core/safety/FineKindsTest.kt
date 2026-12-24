@@ -85,4 +85,21 @@ class FineKindsTest {
         assertNull(FineKinds.SCOTLAND.at(stornoway.lat, stornoway.lng))
         assertEquals("council area level", assess(stornoway.lat, stornoway.lng)!!.tierLabel)
     }
+
+    @Test fun `places in Berlin read their own neighborhood`() = check(
+        FineKinds.BERLIN,
+        listOf(
+            Place(52.52125, 13.40625, "011003", 62365, 1980, 217, 573, null, 790),
+            Place(52.49875, 13.41875, "021001", 40958, 995, 150, 565, null, 309),
+            Place(52.50625, 13.30375, "043006", 50863, 760, 79, 530, null, 419),
+            Place(52.45625, 13.57375, "095019", 12498, 213, 14, 70, null, 132),
+        ),
+    )
+
+    // The atlas counts up to seven percent of a kind for the city or a borough and no neighborhood.
+    @Test fun `the Berlin neighborhoods add up to the city and Potsdam reads its district`() {
+        checkSums(FineKinds.BERLIN, 143, 0.93)
+        assertNull(FineKinds.BERLIN.at(52.4000, 13.0500))
+        assertEquals("district level", assess(52.4000, 13.0500)!!.tierLabel)
+    }
 }

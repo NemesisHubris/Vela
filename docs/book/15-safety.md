@@ -83,6 +83,12 @@ disclaimer. A route card shows the same warning for its destination. **Settings 
   ward. Wards the police file names by older boundaries are joined. The Western Isles, whose wards were redrawn, read
   their council. License status: the counts are Police Scotland's open workbook, which states no license; only the
   residents and outlines are under the Open Government Licence. The council figures do not depend on this table.
+- **Berlin by neighborhood.** A place in Berlin reads its Bezirksregion (143, 4,500 to 64,000 residents) for 2025:
+  violence, robbery, vehicle crime and bike theft against the Berlin rate, from the police crime atlas. Residents are
+  the atlas's own, worked out from its counts and rates. Up to seven percent of a kind is recorded for the city or a
+  borough only and is in the Berlin rate, not in a neighborhood. The table is a file of its own, `de_berlin.json`,
+  because its figures are CC BY-SA and the file stays under that license; the outlines are CC BY 3.0 DE (Amt für
+  Statistik Berlin-Brandenburg).
 - **Small outlines.** The area tables keep their outlines as encoded polylines, about half the size of lists of numbers once
   packed. Every point reads back exactly as published in the table.
 - **Fallback tiers.** Where no finer source answers, a bundled table of published rates answers for the city, and below that

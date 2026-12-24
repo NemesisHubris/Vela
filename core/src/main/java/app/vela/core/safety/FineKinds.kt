@@ -49,5 +49,11 @@ internal class FineKinds(
             "Police Scotland, recorded crime by ward 2025; National Records of Scotland residents 2021 and Office for National Statistics ward outlines (Open Government Licence v3.0)",
             AreaUnit.NEIGHBOURHOOD, "ward level", "the Scottish rate",
         )
+
+        val BERLIN = FineKinds(
+            "de-kreis", "de_berlin.json",
+            "Berlin Police, crime atlas 2025 by neighborhood (CC BY-SA); neighborhood outlines Amt für Statistik Berlin-Brandenburg (CC BY 3.0 DE)",
+            AreaUnit.NEIGHBOURHOOD, "neighborhood level", "the Berlin rate",
+        )
     }
 }

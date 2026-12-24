@@ -183,6 +183,7 @@ object WorldAreaSources {
         FineFirstSource(buenosAiresComuna(fetcher), FineLevels2.BUENOS_AIRES_ATTRIBUTION, FineLevels2::buenosAires),
         FineKinds.NETHERLANDS.before(NetherlandsSource(fetcher)),
         FineKinds.SCOTLAND.before(ScotlandAreas.source(fetcher)),
+        FineKinds.BERLIN.before(EuropeMunicipal.sources(fetcher).first { it.id == "de-kreis" }),
     )
 
     /** Buenos Aires by comuna: the level a point outside every barrio outline still answers at. */
