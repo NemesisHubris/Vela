@@ -106,6 +106,14 @@ class FileSafetyStore(
 
     private fun folderBytes(): Long = dir.listFiles().orEmpty().sumOf { it.length() }
 
+    /** Deletes the files last written more than [maxAgeMs] ago, on [writer]. */
+    fun deleteExpired(maxAgeMs: Long = MAX_AGE_MS, nowMs: Long = System.currentTimeMillis()) {
+        writes.launch {
+            dir.listFiles().orEmpty().filter { nowMs - it.lastModified() > maxAgeMs }.forEach { it.delete() }
+            bytes = -1L
+        }
+    }
+
     /** Leaves an eighth free, so a full store does not list its folder on every write. */
     private fun trim() {
         val limit = maxBytes - maxBytes / 8
@@ -120,6 +128,11 @@ class FileSafetyStore(
     private fun fileFor(key: String): File {
         val hash = MessageDigest.getInstance("SHA-256").digest(key.toByteArray())
         return File(dir, hash.joinToString("") { "%02x".format(Locale.ROOT, it) })
+    }
+
+    companion object {
+        /** No answer is used after 30 days, so no file is kept longer. */
+        const val MAX_AGE_MS = 30L * 24 * 3_600_000
     }
 }
 
@@ -650,20 +663,21 @@ class SafetyRepository(
         return i >= 0
     }
 
-    /** Last 7 days of exact-point police incidents near the place (CityAlert), kept 15 minutes; empty when none or on failure. */
+    /** Last 7 days of exact-point police incidents near the place (CityAlert), kept 15 minutes; empty when none or on failure.
+     * The host gets a box around the center of the place's grid cell, never the place; distances are measured here. */
     suspend fun recentIncidents(p: LatLng, radiusM: Int = 1000): List<RecentIncident> {
         val src = cityAlert ?: return emptyList()
-        // Keyed by the exact point (about 11 m): distances in the cached list are measured from it, so a neighbor must not reuse them.
-        val k = "r:${"%.4f".format(Locale.ROOT, p.lat)}:${"%.4f".format(Locale.ROOT, p.lng)}:$radiusM"
+        val c = snap(p)
+        val k = "r:${"%.4f".format(Locale.ROOT, c.lat)}:${"%.4f".format(Locale.ROOT, c.lng)}:$radiusM"
         fun fresh(): List<RecentIncident>? = synchronized(this) {
             if (recent.size > MAX_BOOKKEEPING) recent.entries.removeAll { clock() - it.value.first !in 0 until recentTtlMs }
             recent[k]?.takeIf { clock() - it.first in 0 until recentTtlMs }?.second
         }
-        fresh()?.let { return it }
-        return lockFor(k).withLock {
+        fresh()?.let { return src.within(it, p.lat, p.lng, radiusM) }
+        val cell = lockFor(k).withLock {
             fresh()?.let { return@withLock it }
             val list = try {
-                src.near(p.lat, p.lng, radiusM)
+                src.near(c.lat, c.lng, radiusM + CELL_REACH_M)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -672,11 +686,15 @@ class SafetyRepository(
             synchronized(this) { recent[k] = clock() to list }
             list
         }
+        return src.within(cell, p.lat, p.lng, radiusM)
     }
 
     companion object {
         /** About 275 m of latitude: finer than the 300 m radius so a cell's answer is a fair answer for any place in it. */
         const val CELL_DEG = 0.0025
+
+        /** No place in a cell is farther than this from its center (196 m at the equator). */
+        const val CELL_REACH_M = 200
 
         /** How long a source whose load or city totals failed is skipped by every cell and map-layer box. */
         const val SOURCE_WAIT_MS = 30L * 60_000

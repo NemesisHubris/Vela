@@ -45,6 +45,17 @@ class SafetyStoreTest {
         assertEquals(2L, fresh.get("k2")!!.first)
     }
 
+    @Test fun `expired files are deleted and newer ones stay`() {
+        val now = System.currentTimeMillis()
+        store().put("old", 1, "{}")
+        dir.listFiles()!!.single().setLastModified(now - FileSafetyStore.MAX_AGE_MS - 60_000)
+        store().put("new", 2, "{}")
+        store().deleteExpired(nowMs = now)
+        assertEquals(1, dir.listFiles()!!.size)
+        assertNull(store().get("old"))
+        assertEquals(2L, store().get("new")!!.first)
+    }
+
     @Test fun `a file that is not an entry is a miss`() {
         store().put("a", 1, "{}")
         dir.listFiles()!!.single().writeText("garbage")
