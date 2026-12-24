@@ -18,6 +18,7 @@ import java.time.LocalDate
  *
  * The Nashville, Baltimore and Tampa layers also publish the victim or the officer of a report, and
  * the Memphis one its street address. Their replies here hold only the fields the parser reads, with the day and the point rounded.
+ * The other replies listed in the test of the saved fields are cut down the same way.
  *
  * ArcGIS fakes answer only the first page: a real second page holds different rows, never the same
  * reply again.
@@ -234,7 +235,9 @@ class SafetyNorthAmericaTest {
     @Test fun `the saved replies of layers that describe people or addresses hold only what the parser reads`() {
         val layers = mapOf(
             "nashville" to NorthAmericaLayers.nashville(), "baltimore" to NorthAmericaLayers.baltimore(), "tampa" to NorthAmericaLayers.tampa(),
-            "memphis" to NorthAmericaLayers.memphis(),
+            "memphis" to NorthAmericaLayers.memphis(), "raleigh" to NorthAmericaLayers.raleigh(), "mpls" to NorthAmericaLayers.minneapolis(),
+            "cleveland" to NorthAmericaLayers.cleveland(), "omaha" to NorthAmericaLayers.omaha(), "windsor" to NorthAmericaLayers.windsor(),
+            "charlotte" to NorthAmericaLayers.charlotte(), "dc25" to NorthAmericaLayers.dc2025(), "dc26" to NorthAmericaLayers.dc2026(),
         )
         for ((id, layer) in layers) {
             val features = parseObject(res("na_$id.json"))!!["features"] as JsonArray
