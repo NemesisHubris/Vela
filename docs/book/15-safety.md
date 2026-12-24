@@ -28,9 +28,9 @@ are deleted when the app starts.
   to; a place there reads the national figure. `tools/safety/uk_districts.py` builds the table.
 - **Other point and district sources.** Open city and national datasets, each wired to the area it covers
   (`SafetyProfiles`), several in North America, Europe, Asia-Pacific and Latin America.
-- **Official US feeds.** 28 cities and counties (10.2 million residents) read their own police open data (`OfficialUsFeeds`): dated
+- **Official US feeds.** 29 cities and counties (10.3 million residents) read their own police open data (`OfficialUsFeeds`): dated
   reports with a point, newest first, checked live in December 2026. San Diego, Oakland and Fort Worth read theirs before
-  `crimemapping.com`, which stays behind them. Those that could be compared with the FBI's robbery count for the same agency are
+  `crimemapping.com`, which stays behind them. 15 of the 29 could be compared with the FBI's robbery count for the same agency, and are
   within 30% of it. Portland maps no assault, so violence is not tracked there. Feeds that start again each January, and feeds that put every
   report on the middle of a reporting area, are left out.
 - **CityProtect.** 113 US towns and counties (10.7 million residents, Houston and Indianapolis the largest) read the map call of
@@ -180,7 +180,7 @@ labels was counted. To drop a feed, delete its line; the next bake leaves it out
 
 These publish the data openly but name no license, so nothing states that a reworked copy may be shared. They are marked
 `none stated` in the list and sit in the `-unlicensed` files, apart from the rest. Delete a line to drop one, or set
-`BAKE_UNLICENSED = False` in the script to drop all of them: New York, NY; Los Angeles, CA; Chicago, IL; Houston, TX; Los Angeles County, CA; Las Vegas, NV; Philadelphia, PA; Fort Worth, TX; Mesa, AZ; Denver, CO; Nashville, TN; Colorado Springs, CO; Detroit, MI; Portland, OR; Memphis, TN; Douglas County, NE; Baltimore, MD; Grand Rapids, MI; Sacramento, CA; DeKalb County, GA; St. Louis County, MO; Miami, FL; Omaha, NE; King County, WA; Oakland, CA; Bakersfield, CA; Tampa, FL; Riverside, CA; Boise, ID; Des Moines, IA; Sonoma County, CA; Charleston, SC; Alameda County, CA; Dayton, OH; Columbia, MO; Athens, GA; Florence County, SC; Concord, CA; Independence, MO; Ventura, CA; Duluth, MN; Pittsburgh, PA; Ottawa Police Service; Hoyo de Crimen, Mexico City.
+`BAKE_UNLICENSED = False` in the script to drop all of them: New York, NY; Los Angeles, CA; Chicago, IL; Houston, TX; Los Angeles County, CA; Las Vegas, NV; Philadelphia, PA; Fort Worth, TX; Mesa, AZ; Denver, CO; Nashville, TN; Colorado Springs, CO; Detroit, MI; Portland, OR; Memphis, TN; Douglas County, NE; Baltimore, MD; Grand Rapids, MI; Sacramento, CA; DeKalb County, GA; St. Louis County, MO; Miami, FL; Omaha, NE; King County, WA; Oakland, CA; Bakersfield, CA; Tampa, FL; Riverside, CA; Boise, ID; Des Moines, IA; Sonoma County, CA; Charleston, SC; Alameda County, CA; Dayton, OH; Columbia, MO; Athens, GA; Florence County, SC; Concord, CA; Independence, MO; Ventura, CA; Woodland, CA; Duluth, MN; Pittsburgh, PA; Ottawa Police Service; Hoyo de Crimen, Mexico City.
 
 Left out because their terms rule a reworked copy out: Yakima, WA (no derivatives), Gresham, OR (no copying), York Region, ON
 (no commercial use). London's ward table is left out because data.police.uk already has the same reports by street.

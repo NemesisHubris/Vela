@@ -135,7 +135,7 @@ OFFICIAL = {
     "bakersfield-ca": ["P0603526"], "riverside-ca": ["P0662000"], "boise-city-id": ["P1608830"], "des-moines-ia": ["P1921000"],
     "tempe-az": ["P0473000"], "sonoma-county-ca": ["B06097", "P0685922", "P0672646"], "charleston-sc": ["P4513330"], "dayton-oh": ["P3921000"],
     "columbia-mo": ["P2915670"], "athens-clarke-county-ga": ["P1303440"], "concord-ca": ["P0616000"], "gresham-or": ["P4131250"],
-    "san-buenaventura-ca": ["P0665042"], "yakima-wa": ["P5380010"], "duluth-mn": ["P2717000"],
+    "san-buenaventura-ca": ["P0665042"], "yakima-wa": ["P5380010"], "duluth-mn": ["P2717000"], "woodland-ca": ["P0686328"],
     "montgomery-county-md": ["B24031", "P2467675", "P2431175"], "mesa-az": ["P0446000"], "colorado-springs-co": ["P0816000"],
     "oakland-ca": ["P0653000"], "buffalo-ny": ["P3611000"], "marin-county-ca": ["B06041", "P0668364"],
 }
