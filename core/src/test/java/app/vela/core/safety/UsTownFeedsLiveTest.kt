@@ -49,5 +49,8 @@ class UsTownFeedsLiveTest {
 
     @Test fun crimeMapping() = probeAll(CrimeMappingSource.profiles.filterIndexed { i, _ -> i % 10 == 0 }, 500)
 
+    /** One city: the site refuses after some 70 requests. */
+    @Test fun spotCrime() = probeAll(SpotCrimeSource.profiles.take(1), 0)
+
     @Test fun official() = probeAll(OfficialUsFeeds.profiles, 500)
 }

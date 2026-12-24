@@ -37,6 +37,11 @@ disclaimer. A route card shows the same warning for its destination. **Settings 
   own outline, and the reply names the town's police or a county's: pins of a campus, a transit police or the town next door are not
   enough. The service gives no pins for a view with 1,000 reports or more, so a busy view takes the last month, week or day in place of
   five months, and says so.
+- **SpotCrime, for gaps only.** 11 large US cities that no other feed covers (8.7 million residents, Phoenix, San Antonio and Austin the
+  largest) show the newest pins of `spotcrime.com` on the map layer. A reply holds 50 pins at most, which is a day to a few weeks in a city
+  that size, so the layer marks the view as partial and a place's page never uses them: it keeps the FBI figures. The site's map page
+  hands every visitor a key. The app reads it again for each view, sends it with that one request and does not store it. After any
+  refusal the app sends the site nothing for an hour. The site answers "too many requests" after some 70 in a few minutes.
 - **Areas of the US feeds.** `us_towns_<name>.tsv` lists each town with its residents and its outline as rectangles on a grid of
   0.01 to 0.1 degree, at most 30 to an outline. They follow the town's own border, so they come before the older city boxes, which reach
   into the next town. `tools/us-feed-towns.py` writes them from Census outlines.

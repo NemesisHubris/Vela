@@ -5,14 +5,14 @@
 # ///
 """Writes the town tables of the US feeds (core/safety/us_towns_<name>.tsv, read by UsTownAreas).
 
-    uv run tools/us-feed-towns.py <work folder> official|cityprotect|crimemapping
+    uv run tools/us-feed-towns.py <work folder> official|cityprotect|crimemapping|spotcrime
 
 A feed of many agencies is asked one request at a time, with a pause. The work folder keeps the Census files and the replies, so a second
 run only writes the table. Five refusals in a row end the run. A town is listed when enough reports for its residents lie inside its own
 Census outline: a neighbor's reports fall outside it, and a feed with only a campus or a transit police there is too thin.
 Outlines and residents: US Census Bureau, public domain.
 """
-import collections, csv, datetime as dt, io, json, math, pathlib, re, sys, time, urllib.parse, urllib.request, zipfile
+import collections, csv, datetime as dt, io, json, math, pathlib, re, sys, time, urllib.error, urllib.parse, urllib.request, zipfile
 
 import shapefile
 from shapely import STRtree, box, contains, points, prepare, unary_union
@@ -284,6 +284,33 @@ def crimemapping(towns, work, _):
     keep = [k for k, r in got.items() if r["inside"] >= 10 and r["inside"] * 365 / r["days"] * 1000 >= 2 * towns.residents[k] and served(k, r)]
     listed = {line.split("\t")[0] for line in (OUT / "us_towns_cityprotect.tsv").read_text().splitlines()}
     return [k for k in without_own_feed(towns, keep) if towns.slug(k) not in listed], "crimemapping.com"
+
+
+# SpotCrime: cities of 400,000 or more that no other table and no feed of their own covers. The site refuses after some 70 requests, which ends the run.
+
+
+def spotcrime(towns, work, _):
+    page = fetch("https://spotcrime.com/map").decode()
+    key = re.search(r'data-api-key="([^"]+)"', page)[1]  # the page gives one to every visitor; it stays in memory
+    scripts = [fetch(u).decode() for u in re.findall(r'src="(https://[^"]+cloudfront[^"]+\.js[^"]*)"', page)]
+    header = next(m[1] for m in (re.search(r'"(Spotcrime-API-\w+)":', s, re.I) for s in scripts) if m)
+    covered = {line.split("\t")[0] for t in ("cityprotect", "crimemapping") for line in (OUT / f"us_towns_{t}.tsv").read_text().splitlines()}
+
+    def pins(key_):
+        at = towns.shape[key_].representative_point()
+        try:
+            reply = json.loads(fetch(f"https://spotcrime.com/crimes.json?lat={at.y:.4f}&lon={at.x:.4f}&radius=0.050", **{header: key}))["crimes"]
+        except urllib.error.HTTPError as e:
+            sys.exit(f"refused ({e.code}), stopped")
+        inside = contains(towns.shape[key_], points([(float(c["lon"]), float(c["lat"])) for c in reply])) if reply else []
+        return [(c["type"], dt.datetime.strptime(c["date"][:10], "%m/%d/%Y").date().isoformat()) for c, i in zip(reply, inside) if i]
+
+    big = sorted((k for k in towns.places if towns.residents[k] >= 400_000), key=lambda k: -towns.residents[k])
+    gaps = [k for k in without_own_feed(towns, big) if towns.slug(k) not in covered]
+    got = ask_all(work / "spotcrime.json", [(k, k) for k in gaps], pins, 2)
+    recent = str(TODAY - dt.timedelta(14))
+    keep = [k for k in gaps if sum(t in ("Assault", "Robbery", "Shooting") and d >= recent for t, d in got.get(k, [])) >= 5]
+    return keep, "SpotCrime"
 
 
 if __name__ == "__main__":
