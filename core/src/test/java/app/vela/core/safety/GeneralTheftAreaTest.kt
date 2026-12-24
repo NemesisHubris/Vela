@@ -19,7 +19,7 @@ class GeneralTheftAreaTest {
         val text = a.notices.single().headline + a.notices.single().text
         assertTrue(text, "Theft is" in a.notices.single().headline)
         assertFalse(text.contains("Pickpocketing", ignoreCase = true) || text.contains("pickpocketing"))
-        val row = SafetyPageModels.assessFigures(a).single()
+        val row = PageFigures.ofAssessment(a).single()
         assertEquals("Theft", row.name)
         assertEquals("theft", row.noun)
     }
@@ -28,7 +28,7 @@ class GeneralTheftAreaTest {
         val a = SafetyScorer.scoreArea(area(false, 1_000), LatLng(0.0, 0.0), "x", 1L)
         assertFalse(a.generalTheft)
         assertEquals("Pickpocketing is higher than usual in Testville".substring(0, 11), a.notices.single().headline.substring(0, 11))
-        assertEquals("Pickpocketing", SafetyPageModels.assessFigures(a).single().name)
+        assertEquals("Pickpocketing", PageFigures.ofAssessment(a).single().name)
     }
 
     @Test fun `the flag survives the stored copy`() {

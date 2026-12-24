@@ -39,14 +39,14 @@ class SafetyUiTest {
     }
 
     @Test fun `no data draws nothing and the fallback labels follow the thresholds`() {
-        assertNull(SafetyUiLogic.shownLevel(null))
-        assertNull(SafetyUiLogic.shownLevel(assessment(emptyList(), mapOf(SafetyCategory.VIOLENCE to 4))))
+        assertNull(SafetyUiLogic.view(null))
+        assertNull(SafetyUiLogic.view(assessment(emptyList(), mapOf(SafetyCategory.VIOLENCE to 4)))?.level)
         assertEquals(ShownLevel.LOW, SafetyUiLogic.fallbackLevel(0.6))
         assertEquals(ShownLevel.MODERATE, SafetyUiLogic.fallbackLevel(0.61))
         assertEquals(ShownLevel.MODERATE, SafetyUiLogic.fallbackLevel(2.49))
         assertEquals(ShownLevel.HIGH, SafetyUiLogic.fallbackLevel(2.5))
         val a = assessment(listOf(notice(SafetyCategory.VIOLENCE, SafetyLevel.HIGH, 40, ratio = 3.0)), mapOf(SafetyCategory.VIOLENCE to 40))
-        assertEquals(ShownLevel.HIGH, SafetyUiLogic.shownLevel(a))
+        assertEquals(ShownLevel.HIGH, SafetyUiLogic.view(a)?.level)
     }
 
     @Test fun `two kinds read mostly A and B`() {

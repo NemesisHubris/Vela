@@ -1365,7 +1365,7 @@ fun PlaceSheet(
                 }
             }
 
-            // Safety row: one of three labels whenever the place has data (SafetyUi.kt); nothing without data.
+            // Safety row: one of three labels whenever the place has data (SafetyRows.kt); nothing without data.
             SafetyPlaceRow(place, dark, ink, dim)
 
             // Popular times sit BELOW the action buttons (Google's order). Lazily

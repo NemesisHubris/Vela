@@ -50,7 +50,7 @@ class SafetyLabelsTest {
     @Test fun `the per source counts path and the general theft path read clean`() {
         val counts = SafetyCategory.entries.associateWith { 100 }
         listOf(false, true).forEach { general ->
-            SafetyPageModels.assessFigures(assessment(null, counts, general)).forEach { f ->
+            PageFigures.ofAssessment(assessment(null, counts, general)).forEach { f ->
                 listOf(f.name, f.noun, f.line, f.comparison, f.detail).forEach { assertClean("count row ${f.key}", it) }
             }
         }
