@@ -249,12 +249,13 @@ class ArcGisSource(
     private fun recordOf(layer: ArcGisLayer, o: JsonObject): CrimeRecord? {
         val a = o["attributes"] as? JsonObject ?: return null
         val g = o["geometry"] as? JsonObject ?: return null
-        val ms = a[layer.dateField].dbl() ?: return null
+        // A date and time is a number of milliseconds, a date alone is "2026-11-30".
+        val day = a[layer.dateField].dbl()?.let { (it / 86_400_000.0).toLong() } ?: isoDay(a.s(layer.dateField)) ?: return null
         val lng = g["x"].dbl() ?: return null
         val lat = g["y"].dbl() ?: return null
         val m = OffenceMapper.map(layer.textFields.mapNotNull { a.s(it) }.joinToString(" ")) ?: return null
         val hour = layer.hourField?.let { parseHour(a[it], layer.hhmmHour) }
-        return CrimeRecord(lat, lng, m.category, (ms / 86_400_000.0).toLong(), hour, m.weapon)
+        return CrimeRecord(lat, lng, m.category, day, hour, m.weapon)
     }
 
     /**

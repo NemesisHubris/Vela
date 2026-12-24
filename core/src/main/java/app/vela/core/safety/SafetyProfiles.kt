@@ -32,6 +32,8 @@ object SafetyProfiles {
 
     val all: List<SafetyProfile> = listOf(
         SafetyProfile("london", "London", SafetyModel.LONDON_RESIDENTS, listOf(b(51.28, -0.52, 51.70, 0.34)), "uk-police", fixedBaseline = true),
+        // US areas that follow a town's own border come before the city boxes, which reach into the next town.
+        *OfficialUsFeeds.profiles.toTypedArray(),
         SafetyProfile("nyc", "New York City", 8_260_000, listOf(b(40.49, -74.27, 40.92, -73.68)), "nyc"),
         SafetyProfile("chicago", "Chicago", 2_660_000, listOf(b(41.64, -87.94, 42.02, -87.52)), "chicago"),
         SafetyProfile("sf", "San Francisco", 810_000, listOf(b(37.70, -122.52, 37.83, -122.35)), "sf"),
@@ -49,7 +51,7 @@ object SafetyProfiles {
         // crimemapping.com fallback that also covers them.
         SafetyProfile("lapd", "Los Angeles", 3_900_000, listOf(b(33.70, -118.67, 34.34, -118.15)), "lapd"),
         SafetyProfile("nashville-mnpd", "Nashville", 700_000, listOf(b(35.97, -87.06, 36.41, -86.52)), "nashville"),
-        // crimemapping.com agencies that publish there and have no open-data feed wired here; a spot no agency covers returns no pins (no data).
+        // crimemapping.com agencies, behind the open-data feed of the city where one is wired; a spot no agency covers returns no pins (no data).
         SafetyProfile("cm-los-angeles", "Los Angeles", 3_900_000, listOf(b(33.70, -118.67, 34.34, -118.15)), "crimemapping", fixedBaseline = true, placeBaseline = true),
         SafetyProfile("cm-san-diego", "San Diego", 1_390_000, listOf(b(32.55, -117.28, 33.11, -116.91)), "crimemapping", fixedBaseline = true, placeBaseline = true),
         SafetyProfile("cm-san-jose", "San Jose", 1_000_000, listOf(b(37.12, -122.05, 37.47, -121.58)), "crimemapping", fixedBaseline = true, placeBaseline = true),
@@ -292,6 +294,6 @@ object SafetySources {
                     tracked = setOf(SafetyCategory.VEHICLE, SafetyCategory.ROBBERY, SafetyCategory.VIOLENCE),
                 ),
             ),
-        ) + WorldAreaSources.all(fetcher)).associateBy { it.id }
+        ) + OfficialUsFeeds.sources(fetcher) + WorldAreaSources.all(fetcher)).associateBy { it.id }
     }
 }

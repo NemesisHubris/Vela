@@ -146,7 +146,8 @@ class SafetyProfilesA2Test {
         assertEquals("vancouver", SafetyProfiles.at(LatLng(49.28, -123.12))?.sourceId)
         assertNull(SafetyProfiles.at(LatLng(-27.47, 153.03))) // Brisbane: no live source, the bundled city row answers
         assertEquals("nl-cbs", SafetyProfiles.at(LatLng(52.37, 4.90))?.sourceId)
-        assertEquals("crimemapping", SafetyProfiles.at(LatLng(32.72, -117.16))?.sourceId)
+        assertEquals("san-diego-ca", SafetyProfiles.at(LatLng(32.72, -117.16))?.sourceId)
+        assertEquals("crimemapping", SafetyProfiles.at(LatLng(37.33, -121.89))?.sourceId)
         assertTrue(SafetyProfiles.byId("ewni")!!.placeBaseline)
         assertNull(SafetyProfiles.at(LatLng(-33.9, 18.4))?.takeIf { it.sourceId == "crimemapping" })
         val sources = SafetySources.default(SafetyFetcher(WireHttp()))
