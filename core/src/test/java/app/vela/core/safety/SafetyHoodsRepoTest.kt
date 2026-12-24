@@ -52,7 +52,7 @@ class SafetyHoodsRepoTest {
         val spent = http.urls.size
         assertTrue(spent > 0)
         assertNotNull(r.assess(LatLng(41.9500, -87.7000))) // another Chicago cell, same source
-        assertEquals(null, r.layerData(41.87, -87.64, 41.89, -87.62)) // the map layer waits too
+        assertEquals(SafetyResult.Failed, r.layerData(41.87, -87.64, 41.89, -87.62)) // the map layer waits too
         assertEquals(spent, http.urls.size)
         now += SafetyRepository.SOURCE_WAIT_MS + 1
         r.assess(LatLng(41.9000, -87.6500))

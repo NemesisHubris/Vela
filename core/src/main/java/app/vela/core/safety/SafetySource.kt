@@ -22,6 +22,12 @@ interface SafetySource {
     /** The data for the circle around the request's center, or null when the source failed or had nothing parseable. */
     suspend fun load(req: SafetyRequest): SafetyData?
 
+    /**
+     * [load] with a failure told apart from a place the source has nothing for. This default cannot tell, so it calls every null a failure;
+     * a source that can tell overrides it.
+     */
+    suspend fun loadResult(req: SafetyRequest): SafetyResult<SafetyData> = load(req)?.let { SafetyResult.Data(it) } ?: SafetyResult.Failed
+
     /** City-wide 12-month totals per category (one aggregate request per dataset) for the baseline; null when unsupported or failed. */
     suspend fun cityTotals(window: SafetyWindow): Map<SafetyCategory, Int>? = null
 

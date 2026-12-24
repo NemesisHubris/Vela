@@ -42,6 +42,7 @@ import app.vela.core.safety.SafetyCategory
 import app.vela.core.safety.SafetyLevel
 import app.vela.core.safety.SafetyOverview
 import app.vela.core.safety.SafetyRepository
+import app.vela.core.safety.SafetyResult
 import app.vela.core.safety.SafetyUsLocal
 import app.vela.core.safety.UsLocal
 import app.vela.core.safety.UsScope
@@ -494,8 +495,8 @@ object SafetyLayerFeed {
 
     /** Null when the load failed (or nothing covers the box): never cached, so the next settle retries. */
     private suspend fun fetch(box: DoubleArray): Pair<List<SafetyPoint>, List<SafetyCell>>? {
-        val data = withContext(Dispatchers.IO) { SafetyNotes.repository.layerData(box[0], box[1], box[2], box[3]) }
-            ?: return null
+        val result = withContext(Dispatchers.IO) { SafetyNotes.repository.layerData(box[0], box[1], box[2], box[3]) }
+        val data = (result as? SafetyResult.Data)?.value ?: return null
         return when (data) {
             is SafetyRepository.LayerData.Points -> data.records.map {
                 SafetyPoint(it.lat, it.lng, it.category, SafetyLayerLogic.weight(it.epochDay, data.windowEndDay))

@@ -1,0 +1,104 @@
+package app.vela.core.safety
+
+import app.vela.core.model.LatLng
+import app.vela.core.safety.SafetyRepository.LayerData
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+
+/** Failed, empty and partial answers, for the map layer and the place sheet. Synthetic points on the Sacramento and Toronto boxes. */
+class SafetyLayerDataTest {
+    private val today = LocalDate.of(2026, 11, 29)
+    private val yearStart = today.minusMonths(12).toEpochDay()
+    private val downtown = LatLng(38.5800, -121.4900)
+
+    private class FakeSource(override val id: String, val answer: (SafetyRequest) -> SafetyResult<SafetyData>) : SafetySource {
+        var asked = 0
+        override val attribution = "test"
+        override suspend fun loadResult(req: SafetyRequest): SafetyResult<SafetyData> { asked++; return answer(req) }
+        override suspend fun load(req: SafetyRequest): SafetyData? = (loadResult(req) as? SafetyResult.Data)?.value
+        override suspend fun cityTotals(window: SafetyWindow) = mapOf(SafetyCategory.ROBBERY to 1_000)
+    }
+
+    private fun robbery(at: LatLng, daysAgo: Long = 10) = CrimeRecord(at.lat, at.lng, SafetyCategory.ROBBERY, today.toEpochDay() - daysAgo)
+
+    private fun points(vararg records: CrimeRecord, truncated: Boolean = false, months: Int = 12) =
+        SafetyResult.Data(PointData("test", records.toList(), "p", monthsCovered = months, truncated = truncated))
+
+    private fun repo(vararg sources: FakeSource) = SafetyRepository(sources.associateBy { it.id }, clock = { 1_000_000_000L }, today = { today })
+
+    /** A view of about 2 by 2 km around [c]. */
+    private suspend fun SafetyRepository.view(c: LatLng, half: Double = 0.01) = layerData(c.lat - half, c.lng - half, c.lat + half, c.lng + half)
+
+    private fun SafetyResult<LayerData>.points() = (this as SafetyResult.Data).value as LayerData.Points
+
+    @Test fun `an empty place keeps its source in use for the rest of the city`() = runBlocking {
+        val suburb = LatLng(38.6500, -121.4900)
+        val source = FakeSource("sacramento") { if (it.center.lat > 38.62) SafetyResult.Empty else points(robbery(it.center)) }
+        val r = repo(source)
+        assertNull(r.assess(suburb))
+        assertEquals(SafetyResult.Empty, r.view(suburb))
+        assertNotNull(r.assess(downtown))
+        assertEquals(1, r.view(downtown).points().records.size)
+    }
+
+    @Test fun `a failed source is held back for the whole city`() = runBlocking {
+        val source = FakeSource("sacramento") { SafetyResult.Failed }
+        val r = repo(source)
+        assertEquals(SafetyResult.Failed, r.view(downtown))
+        assertEquals(SafetyResult.Failed, r.view(LatLng(38.6000, -121.4900)))
+        assertNull(r.assess(downtown))
+        assertEquals(1, source.asked)
+    }
+
+    @Test fun `a source that throws has failed`() = runBlocking {
+        assertEquals(SafetyResult.Failed, repo(FakeSource("sacramento") { error("bad reply") }).view(downtown))
+    }
+
+    @Test fun `a view no source holds is empty`() = runBlocking {
+        assertEquals(SafetyResult.Empty, repo().view(downtown))
+    }
+
+    @Test fun `a full year is not partial and starts a year ago`() = runBlocking {
+        val p = repo(FakeSource("sacramento") { points(robbery(downtown), robbery(downtown, daysAgo = 500)) }).view(downtown).points()
+        assertFalse(p.partial)
+        assertEquals(yearStart, p.fromDay)
+        assertEquals(1, p.records.size) // the older report is outside the year
+    }
+
+    @Test fun `a list that was cut is partial from its oldest report`() = runBlocking {
+        val p = repo(FakeSource("sacramento") { points(robbery(downtown), robbery(downtown, daysAgo = 40), truncated = true) }).view(downtown).points()
+        assertTrue(p.partial)
+        assertEquals(today.toEpochDay() - 40, p.fromDay)
+    }
+
+    @Test fun `a missing month and a view wider than the circle are partial`() = runBlocking {
+        assertTrue(repo(FakeSource("sacramento") { points(robbery(downtown), months = 11) }).view(downtown).points().partial)
+        assertTrue(repo(FakeSource("sacramento") { points(robbery(downtown)) }).view(downtown, half = 0.12).points().partial)
+    }
+
+    /** Just inside the north edge of the Toronto box: the north corners of a view here are in the York box. */
+    private val edge = LatLng(43.795, -79.4000)
+
+    @Test fun `a view across a border has the reports of both sides once`() = runBlocking {
+        val inToronto = LatLng(43.790, -79.4000)
+        val inYork = LatLng(43.803, -79.4000)
+        val toronto = FakeSource("toronto") { points(robbery(inToronto)) }
+        val york = FakeSource("york") { points(robbery(inToronto), robbery(inYork)) }
+        val p = repo(toronto, york).view(edge).points()
+        assertEquals(listOf(inToronto, inYork), p.records.map { LatLng(it.lat, it.lng) })
+        assertFalse(p.partial)
+        assertEquals(1, york.asked)
+    }
+
+    @Test fun `a second source that fails makes the view partial, not failed`() = runBlocking {
+        val p = repo(FakeSource("toronto") { points(robbery(edge)) }, FakeSource("york") { SafetyResult.Failed }).view(edge).points()
+        assertEquals(1, p.records.size)
+        assertTrue(p.partial)
+    }
+}

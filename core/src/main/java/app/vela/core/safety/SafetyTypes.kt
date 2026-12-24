@@ -71,6 +71,17 @@ const val SAFETY_RADIUS_M = 300
 /** The kinds a street-level source can track: every one but the all-offenses total, which only an area table carries (it has no London fit in [SafetyModel]). */
 internal val ALL_CATEGORIES: Set<SafetyCategory> = SafetyCategory.entries.filter { it != SafetyCategory.ALL_OFFENSES }.toSet()
 
+/** How a question to a source ended. */
+sealed interface SafetyResult<out T> {
+    /** No usable reply. The source is left alone for a while and asked again later. */
+    data object Failed : SafetyResult<Nothing>
+
+    /** The source answered and has nothing for this place. It stays in use everywhere else, and the place is "no data", never "quiet". */
+    data object Empty : SafetyResult<Nothing>
+
+    class Data<out T>(val value: T) : SafetyResult<T>
+}
+
 /** What a source returns: individual offences (point sources) or counts for the neighborhood that holds the place (area sources). */
 sealed interface SafetyData {
     val sourceId: String
@@ -93,7 +104,10 @@ class PointData(
     val truncated: Boolean = false,
     val currentFromDay: Long? = null,
     val tracked: Set<SafetyCategory> = ALL_CATEGORIES,
-) : SafetyData
+) : SafetyData {
+    /** True when the records are less than the full current year. */
+    val partial: Boolean get() = truncated || monthsCovered < 12
+}
 
 /** What an area source's unit is called in a notice ("in the neighborhood", "in the commune", ...). */
 enum class AreaUnit(val phrase: String) {

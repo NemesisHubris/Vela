@@ -85,8 +85,10 @@ disclaimer. A route card shows the same warning for its destination. **Settings 
   that holds it; a profile of a country-wide source is skipped when the place is in another country (the address country, else
   the outlines), so Barcelona and Milan reach the Spanish municipal table and the Italian region table, and Brussels the Belgian
   region table. A municipality-wide agency source gives way to the bundled neighborhood table, and a live source whose load
-  fails is skipped by every cell and map box for 30 minutes. A city row in the bundle is finer than a region row and answers first. The United
+  fails is skipped by every cell and map box for 30 minutes; one that says it has nothing at a place is skipped for that place only. A city row in the bundle is finer than a region row and answers first. The United
   States fallback is worded by what it is: "city level", "county level" or "state level". Each step is logged.
+- **Map views.** The source at the center of a close view decides what is drawn. When it has reports, the report sources at the
+  view's corners add theirs, so a view across a city limit is filled on both sides, and a report near the border is drawn once.
 
 ## The label: low, moderate or high
 

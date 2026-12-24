@@ -9,6 +9,8 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -308,10 +310,8 @@ class SafetyRepository(
                 Pair<SafetyAssessment?, String?>(null, "error")
             }
             if (out.first == null) synchronized(this) { failures[k] = clock() }
-            // A source that could not load or total at all is held back for every cell; an empty circle is a cell matter.
-            // A bundled table never goes down: its miss (a point in none of its units) is a cell matter too, and holding the profile back would blank every
-            // other cell of the country for 30 minutes (a cell answered by the finer table would read the coarser region or country row instead).
-            if (out.first == null && out.second != "no-local-data" && !(source is AreaTableSource && out.second == "no-data")) markSourceFailed(profile)
+            // A source that failed is held back for every cell; one with nothing here is a cell matter.
+            if (out.first == null && out.second != NO_LOCAL_DATA) markSourceFailed(profile)
             out
         }
         val (local, reason) = result
@@ -381,22 +381,35 @@ class SafetyRepository(
         }
     }
 
+    /**
+     * Asks [source]; an exception is a failure. A bundled table never goes down: its null is a point in none of its units, and holding the
+     * profile back for that would blank every other cell of the country.
+     */
+    private suspend fun load(source: SafetySource, req: SafetyRequest): SafetyResult<SafetyData> {
+        val result = try {
+            source.loadResult(req)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            SafetyResult.Failed
+        }
+        return if (result == SafetyResult.Failed && source is AreaTableSource) SafetyResult.Empty else result
+    }
+
     private suspend fun compute(profile: SafetyProfile, source: SafetySource, c: LatLng, k: String): Pair<SafetyAssessment?, String?> {
         val window = SafetyWindow(today())
         val baseline = (if (profile.placeBaseline) placeBaseline(source, c, window) else baselineFor(profile, source, window))
             ?: return Pair(null, "no-baseline")
         val req = SafetyRequest(c, window)
-        val data = try {
-            source.load(req)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            null
-        } ?: return Pair(null, "no-data")
+        val data = when (val result = load(source, req)) {
+            SafetyResult.Failed -> return Pair(null, "no-data")
+            SafetyResult.Empty -> return Pair(null, NO_LOCAL_DATA)
+            is SafetyResult.Data -> result.value
+        }
         val now = clock()
         val a = when (data) {
             is PointData -> {
-                if (!SafetyScorer.hasLocalData(data, req)) return Pair(null, "no-local-data")
+                if (!SafetyScorer.hasLocalData(data, req)) return Pair(null, NO_LOCAL_DATA)
                 val deferred = exposure?.let { ex ->
                     refreshScope.async {
                         try {
@@ -501,43 +514,77 @@ class SafetyRepository(
         }
     }
 
-    /** The map layer's raw data for one view box: the point records inside it, or the area answer for its center. Null = no data here. */
+    /** The map layer's data for one view box. */
     sealed interface LayerData {
-        class Points(val records: List<CrimeRecord>, val periodLabel: String, val windowEndDay: Long) : LayerData
+        /**
+         * The reports inside the box from [fromDay] to [windowEndDay]. [partial] is true when they are less than the last year of the box: a
+         * source was cut short or missed a month, a second source failed, or the box reaches past [LAYER_RADIUS_M]. [fromDay] is the first day
+         * that every source reaches.
+         */
+        class Points(val records: List<CrimeRecord>, val periodLabel: String, val fromDay: Long, val windowEndDay: Long, val partial: Boolean) : LayerData
+
+        /** The area source's answer for the box center. */
         class Area(val data: AreaData) : LayerData
     }
 
-    /** One load at the box center with the box's half-diagonal as radius (capped); point records are cut to the box and the current period. */
-    suspend fun layerData(south: Double, west: Double, north: Double, east: Double): LayerData? {
-        val eastU = if (west > east) east + 360.0 else east
+    /**
+     * The source at the box center decides what the view shows. When it has reports, the sources at the corners add theirs, so a view across a
+     * city limit is filled on both sides; a corner that has only area figures adds nothing. [SafetyResult.Empty] when no source holds the center
+     * or its source has nothing there.
+     */
+    suspend fun layerData(south: Double, west: Double, north: Double, east: Double): SafetyResult<LayerData> {
         val center = LatLng((south + north) / 2, centerLng(west, east))
-        val profile = SafetyProfiles.matching(snap(center)).firstOrNull { it.sourceId in sources } ?: return null
-        val source = sources[profile.sourceId] ?: return null
-        if (sourceWaiting(profile)) return null
-        val halfDiagM = SafetyScorer.distanceM(center.lat, (west + eastU) / 2, north, eastU).toInt().coerceIn(SAFETY_RADIUS_M, 12_000)
-        val window = SafetyWindow(today())
-        val data = try {
-            source.load(SafetyRequest(center, window, halfDiagM))
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            null
-        }
-        if (data == null) {
-            if (source !is AreaTableSource) markSourceFailed(profile)
-            return null
-        }
-        return when (data) {
-            is PointData -> {
-                val from = data.currentFromDay ?: window.currentStart.toEpochDay()
-                val to = window.end.toEpochDay()
-                LayerData.Points(
-                    data.records.filter { it.lat in south..north && lngInBox(it.lng, west, east) && it.epochDay in from..to },
-                    data.periodLabel, to,
-                )
+        val main = layerProfile(center) ?: return SafetyResult.Empty
+        val eastU = if (west > east) east + 360.0 else east
+        val halfDiagM = SafetyScorer.distanceM(center.lat, (west + eastU) / 2, north, eastU).toInt()
+        val req = SafetyRequest(center, SafetyWindow(today()), halfDiagM.coerceIn(SAFETY_RADIUS_M, LAYER_RADIUS_M))
+        val mainData = when (val result = loadForLayer(main, req)) {
+            SafetyResult.Failed -> return SafetyResult.Failed
+            SafetyResult.Empty -> return SafetyResult.Empty
+            is SafetyResult.Data -> when (val data = result.value) {
+                is AreaData -> return SafetyResult.Data(LayerData.Area(data))
+                is PointData -> data
             }
-            is AreaData -> LayerData.Area(data)
         }
+
+        val corners = listOf(LatLng(south, west), LatLng(south, east), LatLng(north, west), LatLng(north, east))
+        val others = corners.mapNotNull { layerProfile(it) }.distinctBy { it.sourceId }.filter { it.sourceId != main.sourceId }
+        val otherResults = coroutineScope { others.map { async { loadForLayer(it, req) } }.awaitAll() }
+
+        val windowStart = req.window.currentStart.toEpochDay()
+        val to = req.window.end.toEpochDay()
+        val records = ArrayList<CrimeRecord>()
+        val answered = ArrayList<SafetyProfile>()
+        var fromDay = Long.MIN_VALUE
+        var partial = halfDiagM > LAYER_RADIUS_M || SafetyResult.Failed in otherResults
+
+        fun add(profile: SafetyProfile, data: PointData) {
+            val yearStart = data.currentFromDay ?: windowStart
+            // The newest rows come first, so a list that was cut starts at its oldest record.
+            val from = if (data.truncated) maxOf(yearStart, data.records.minOfOrNull { it.epochDay } ?: yearStart) else yearStart
+            data.records.filterTo(records) {
+                it.lat in south..north && lngInBox(it.lng, west, east) && it.epochDay in from..to &&
+                    answered.none { p -> p.contains(LatLng(it.lat, it.lng)) } // two sources may both list a crime near their border
+            }
+            answered += profile
+            fromDay = maxOf(fromDay, from)
+            partial = partial || data.partial
+        }
+        add(main, mainData)
+        others.zip(otherResults).forEach { (profile, result) ->
+            ((result as? SafetyResult.Data)?.value as? PointData)?.let { add(profile, it) }
+        }
+        return SafetyResult.Data(LayerData.Points(records, mainData.periodLabel, fromDay, to, partial))
+    }
+
+    /** The profile whose source answers the map layer at [p]. */
+    private fun layerProfile(p: LatLng): SafetyProfile? = SafetyProfiles.matching(snap(p)).firstOrNull { it.sourceId in sources }
+
+    private suspend fun loadForLayer(profile: SafetyProfile, req: SafetyRequest): SafetyResult<SafetyData> {
+        if (sourceWaiting(profile)) return SafetyResult.Failed
+        val result = load(sources.getValue(profile.sourceId), req)
+        if (result == SafetyResult.Failed) markSourceFailed(profile)
+        return result
     }
 
     /** Last 7 days of exact-point police incidents near the place (CityAlert), kept 15 minutes; empty when none or on failure. */
@@ -570,6 +617,12 @@ class SafetyRepository(
 
         /** How long a source whose load or city totals failed is skipped by every cell and map-layer box. */
         const val SOURCE_WAIT_MS = 30L * 60_000
+
+        /** The widest circle a map view asks a source for. */
+        const val LAYER_RADIUS_M = 12_000
+
+        /** [compute]'s reason when the source answered and has nothing for the cell. */
+        private const val NO_LOCAL_DATA = "no-local-data"
 
         /** How long a failed street-level UK lookup is remembered (the other sources keep [failTtlMs]). */
         const val UK_FAIL_TTL_MS = 60_000L
