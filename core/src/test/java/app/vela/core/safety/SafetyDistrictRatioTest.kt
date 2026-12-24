@@ -50,18 +50,17 @@ class SafetyDistrictRatioTest {
             val m = a?.let { SafetyPageModels.of(it) }
             if (a == null || m == null) { println("SWEEP2|${c.city}|${c.kind}|no answer"); continue }
             val cls = a.classification
-            val oldWord = m.figures.filter { it.included }.mapNotNull { it.level }.maxByOrNull { it.ordinal }?.let { r -> if (cls != null && r.ordinal > cls.label.ordinal && m.relativeTitle == null) r else r } ?: cls?.label
             val res = SafetyPageModels.impliedResidents(m.figures)
-            println("SWEEP2|${c.city}|${c.kind}|area=${m.area}|scope=${m.scope}|abs=${cls?.label}/${cls?.tier}|oldHeadline=$oldWord|newHeadline=${if (m.leveled) m.level else "none"}|title=${m.relativeTitle ?: "-"}|kinds=${m.kinds}|residents=$res|rows=" +
+            println("SWEEP2|${c.city}|${c.kind}|area=${m.area}|scope=${m.scope}|abs=${cls?.label}/${cls?.tier}|headline=${m.level}|kinds=${m.kinds}|residents=$res|rows=" +
                 m.figures.filter { it.included }.joinToString(";") { "${it.name}:${it.count}:${it.comparison ?: "-"}" })
-            if (m.scope != FigureScope.COUNTRY && m.leveled && m.level == CrimeLabel.HIGH) assertEquals("${c.city} ${c.kind}", CrimeLabel.HIGH, cls?.label)
+            if (m.scope != FigureScope.COUNTRY && m.level == CrimeLabel.HIGH) assertEquals("${c.city} ${c.kind}", CrimeLabel.HIGH, cls?.label)
             if (res != null && res < SafetyPageModels.MIN_RATIO_RESIDENTS && m.scope in setOf(FigureScope.CITY, FigureScope.BOROUGH, FigureScope.MUNICIPALITY, FigureScope.REGION)) {
-                assertNull("${c.city} ${c.kind} multiplier", m.relativeTitle)
                 assertTrue("${c.city} ${c.kind} no row comparison", m.figures.all { it.comparison == null })
             }
         }
         val tokyo = SafetyPageModels.of(repo.assess(LatLng(35.6812, 139.7671))!!)!!
-        assertNull(tokyo.relativeTitle)
-        assertFalse(tokyo.leveled)
+        assertEquals(CrimeLabel.LOW, tokyo.level)
+        assertEquals(SafetyPageModels.FEW_RESIDENTS_NOTE, tokyo.basis)
+        assertTrue(tokyo.figures.all { it.comparison == null })
     }
 }

@@ -35,21 +35,21 @@ class SafetyHeadlineSweepTest {
             if (a == null || m == null) { println("SWEEP|${c.city}|${c.kind}|no answer"); continue }
             shown++
             val cls = a.classification
-            // The absolute rule: a red High headline only where the absolute (classifier) level is High; a higher-reading district is a comparison title.
-            if (m.leveled && m.scope != FigureScope.COUNTRY && cls != null) {
+            // The absolute rule: a red High headline only where the absolute (classifier) level is High.
+            if (m.scope != FigureScope.COUNTRY && cls != null) {
                 assertTrue("${c.city} ${c.kind}: headline ${m.level} over absolute ${cls.label}", m.level == cls.label)
                 assertTrue("${c.city} ${c.kind}: High headline with absolute ${cls.label}", m.level != CrimeLabel.HIGH || cls.label == CrimeLabel.HIGH)
             }
             val top = m.figures.filter { it.included }.maxByOrNull { it.level?.ordinal ?: -1 }
             val iso = a.classification?.let { cl -> SafetyWorld.countries().values.firstOrNull { it.name == cl.areaName }?.iso2 } ?: "-"
             println(
-                "SWEEP|${c.city}|${c.kind}|src=${a.sourceId}|tier=${a.tier}|scope=${m.scope}|area=${m.area}|headline=${if (m.leveled) m.level else "none"}|title=${m.relativeTitle ?: "-"}|cls=${a.classification?.label}/${a.classification?.tier}|" +
+                "SWEEP|${c.city}|${c.kind}|src=${a.sourceId}|tier=${a.tier}|scope=${m.scope}|area=${m.area}|headline=${m.level}|cls=${a.classification?.label}/${a.classification?.tier}|" +
                     "top=${top?.name} n=${top?.count} rate=${top?.ratePer100k?.let { "%.1f".format(it) }} ratio=${top?.ratio?.let { "%.2f".format(it) }} lvl=${top?.level}|kinds=${m.kinds}|res=${(a.counts.values.sum())}",
             )
         }
         assertTrue(shown > 0)
         val sg = repo.assess(LatLng(1.2807, 103.8505))!!
         val sgModel = SafetyPageModels.of(sg)!!
-        assertTrue("Singapore business district reads High: ${sgModel.level} ${sgModel.relativeTitle}", !sgModel.leveled || sgModel.level != CrimeLabel.HIGH)
+        assertTrue("Singapore business district reads High: ${sgModel.level}", sgModel.level != CrimeLabel.HIGH)
     }
 }

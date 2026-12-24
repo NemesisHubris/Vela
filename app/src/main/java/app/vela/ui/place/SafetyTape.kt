@@ -26,7 +26,6 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.sp
 import android.provider.Settings
 import androidx.compose.ui.MotionDurationScale
-import app.vela.core.safety.RelativeBand
 import kotlinx.coroutines.withContext
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -34,7 +33,7 @@ import kotlin.math.roundToInt
 /**
  * The holographic barrier tape behind the place sheet's safety row, drawn only for the row's worst state ([shows]). One
  * diagonal translucent yellow band across the card with a soft glow on its long edges, very faint scanlines, and the
- * repeating small monospace line "CAUTION · AREA ALERT ·" along it. Decorative: it is drawn behind the content in the draw
+ * repeating small monospace line "CAUTION ·" along it. Decorative: it is drawn behind the content in the draw
  * phase, carries no semantics, and the row's spoken label is unchanged. The numbers below are the only source of the drawing
  * and of the contrast test, so the title's worst-case backdrop is computed from the same alphas that are painted.
  */
@@ -55,44 +54,38 @@ internal object SafetyTape {
 
     /**
      * Alphas and colors of one theme. [fill] is the band, [edge] a 1 dp line on each long edge, [glow] the soft light outside
-     * them, [scan] the scanlines, [text] the tape text, [shimmer] the sweep. [titleMuch] is the title on a "N times the national
-     * average" row and [titleHigh] on an absolute "High crime" row, each at least 4.5:1 on every backdrop in [worstCaseBackdrops].
+     * them, [scan] the scanlines, [text] the tape text, [shimmer] the sweep. [title] is the row's "High crime"
+     * title, at least 4.5:1 on every backdrop in [worstCaseBackdrops].
      */
     class Look(
         val fill: Float, val edge: Float, val glow: Float, val scan: Float, val scanColor: Int,
         val text: Float, val textColor: Int, val shimmer: Float, val shimmerColor: Int,
-        val titleMuch: Int, val titleHigh: Int,
+        val title: Int,
     )
 
     private val YELLOW = 0xFFFFD400.toInt()
 
-    /** Light: the band 18% with a 22% edge; the two titles are a step deeper than the plain row's so they hold 4.5:1 on the band. */
+    /** Light: the band 18% with a 22% edge; the title is a step deeper than the plain row's so it holds 4.5:1 on the band. */
     val LIGHT = Look(
         fill = 0.18f, edge = 0.22f, glow = 0.12f, scan = 0.04f, scanColor = 0xFF966E00.toInt(),
         text = 0.14f, textColor = 0xFF8C6400.toInt(), shimmer = 0.35f, shimmerColor = 0xFFFFFFFF.toInt(),
-        titleMuch = 0xFF9A3B00.toInt(), titleHigh = 0xFFA8201A.toInt(),
+        title = 0xFFA8201A.toInt(),
     )
 
     /** Dark and AMOLED (the card is the same #1A2122): about a third of the light alphas, so a lit band reads without glare and the pastel titles keep their contrast. */
     val DARK = Look(
         fill = 0.06f, edge = 0.07f, glow = 0.05f, scan = 0.02f, scanColor = YELLOW,
         text = 0.05f, textColor = YELLOW, shimmer = 0.03f, shimmerColor = YELLOW,
-        titleMuch = 0xFFFF8A3D.toInt(), titleHigh = 0xFFF2B8B5.toInt(),
+        title = 0xFFF2B8B5.toInt(),
     )
 
     fun look(dark: Boolean): Look = if (dark) DARK else LIGHT
 
-    /**
-     * THE RULE, in one place: the tape shows only on the row's worst state. A comparison row ([neutral], a relative title)
-     * shows it for [RelativeBand.MUCH_HIGHER] alone, the "N times the national average" rows, which start at ratio
-     * [RelativeBand.HIGHER_BELOW] (2.5); an absolute row shows it for [ShownLevel.HIGH] alone. Never on Lower, About, Higher,
-     * Moderate or Low, and never on a row with no level (a comparison row with no band).
-     */
-    fun shows(level: ShownLevel, neutral: Boolean, band: RelativeBand?): Boolean =
-        if (neutral) band == RelativeBand.MUCH_HIGHER else level == ShownLevel.HIGH
+    /** The tape shows only on a High row, never on Moderate, Low or a row with no level ([neutral]). */
+    fun shows(level: ShownLevel, neutral: Boolean): Boolean = !neutral && level == ShownLevel.HIGH
 
-    /** The title color on a tape row: the comparison orange for a [neutral] row, the red for an absolute High. */
-    fun titleArgb(neutral: Boolean, dark: Boolean): Int = look(dark).let { if (neutral) it.titleMuch else it.titleHigh }
+    /** The title color on a tape row. */
+    fun titleArgb(dark: Boolean): Int = look(dark).title
 
     private fun over(bg: Int, fg: Int, a: Float): Int {
         fun ch(shift: Int): Int = (((bg shr shift) and 0xFF) * (1 - a) + ((fg shr shift) and 0xFF) * a).roundToInt()

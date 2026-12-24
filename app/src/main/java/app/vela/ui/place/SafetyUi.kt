@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.vela.R
 import app.vela.core.data.LowDataMode
+import app.vela.core.area.AreaKind
 import app.vela.core.model.LatLng
 import app.vela.core.model.Place
 import app.vela.core.safety.BusiestHours
@@ -76,11 +77,11 @@ import app.vela.core.safety.FileSafetyStore
 import app.vela.core.safety.MemorySafetyStore
 import app.vela.core.safety.OverpassExposure
 import app.vela.core.safety.RecentIncident
+import app.vela.core.safety.SafetyArea
 import app.vela.core.safety.SafetyAssessment
 import app.vela.core.safety.SafetyCategory
 import app.vela.core.safety.SafetyClassifier
 import app.vela.core.safety.SafetyFetcher
-import app.vela.core.safety.SafetyLevel
 import app.vela.core.safety.SafetyNotice
 import app.vela.core.safety.SafetyRepository
 import app.vela.core.safety.SafetyScorer
@@ -151,12 +152,30 @@ object SafetyNotes {
         return withContext(Dispatchers.IO) { repository.assess(loc, placeIso, preferHood) }
     }
 
+    /**
+     * What a safety row says about [loc], worked out off the caller's thread; null when there is nothing to say. [area] is set on the
+     * sheet of an area: the row then describes the area as a whole, not the spot under its pin.
+     */
+    suspend fun read(loc: LatLng, placeIso: String? = null, preferHood: Boolean = false, area: SheetArea? = null): SafetyReading? {
+        val here = assess(loc, placeIso, preferHood) ?: return null
+        return withContext(Dispatchers.Default) {
+            val shown = if (area == null) here else SafetyArea.apply(here, area.kind, loc, area.name, placeIso)
+            shown?.let { a -> SafetyUiLogic.view(a)?.let { SafetyReading(a, it) } }
+        }
+    }
+
     /** Recent incidents for the safety page; empty when gated or none. */
     suspend fun recent(loc: LatLng): List<RecentIncident> {
         if (!allowed()) return emptyList()
         return withContext(Dispatchers.IO) { repository.recentIncidents(loc) }
     }
 }
+
+/** The area a sheet is about, by its title. */
+data class SheetArea(val kind: AreaKind, val name: String)
+
+/** An assessment and the view drawn from it. */
+class SafetyReading(val assessment: SafetyAssessment, val view: SafetyView)
 
 /** The three labels a place can wear (an absolute scale; there is no "typical"). Null in the logic means no data for the place. */
 enum class ShownLevel(@StringRes val titleRes: Int, @StringRes val plannerTitleRes: Int, @StringRes val wordRes: Int) {
@@ -199,7 +218,7 @@ class SafetyView(
     val tier: SafetyTier? = null,
     /** The core model the row and the page both read (heading, caption, source, basis, elevated kinds); null for an unclassified assessment. */
     val model: app.vela.core.safety.SafetyPageModel? = null,
-    /** False when no row on the page carries a level: the sheet row shows no level word and a neutral title. */
+    /** False when nothing rates the figures (a country with no homicide rate to anchor the scale): the sheet row shows no level word and a neutral title. */
     val leveled: Boolean = true,
 )
 
@@ -266,7 +285,7 @@ object SafetyUiLogic {
         val figures = m.figures.map { f ->
             SafetyFigure(f.category, f.count, f.ratePer100k, null, f.level?.let { shown(it) }, f.included, f.name, f.noun, f.line, f.key, f.comparison, f.detail)
         }
-        return SafetyView(level, m.area.ifBlank { a.cityName }, figures, m.periodText, classified = true, kinds = m.kinds, tier = m.tier, model = m, leveled = m.leveled)
+        return SafetyView(level, m.area.ifBlank { a.cityName }, figures, m.periodText, classified = true, kinds = m.kinds, tier = m.tier, model = m)
     }
 
     /** "2026-11-28T05:00:00.000Z" -> "Nov 2026"; blank when it does not read as a date. */
@@ -310,14 +329,14 @@ object SafetyUiLogic {
         return "mostly ${noun(top.first)} and ${noun(ranked[1].first)}"
     }
 
-    /**
-     * A country figure is a rate, not local reports, and a city figure with no kinds to name (every Low, or nothing
-     * dominant) says what it is: "Country-wide: Low crime". A city row that does name kinds keeps them; local tiers always do.
-     */
+    /** What a figure stands for when it covers a whole country, or a whole city with no kinds to name: "figure for the whole country". */
     fun figureLine(tier: SafetyTier?, level: ShownLevel?, hasKinds: Boolean = false, scopeWord: String? = null): String? {
-        val word = when (tier) { SafetyTier.COUNTRY -> "Country-wide"; SafetyTier.CITY -> if (hasKinds) return null else "${scopeWord ?: "City"}-wide"; else -> return null }
-        val l = when (level) { ShownLevel.LOW -> "Low"; ShownLevel.MODERATE -> "Moderate"; ShownLevel.HIGH -> "High"; null -> return null }
-        return "$word: $l crime"
+        if (level == null) return null
+        return when (tier) {
+            SafetyTier.COUNTRY -> "figure for the whole country"
+            SafetyTier.CITY -> if (hasKinds) null else "figure for the whole ${scopeWord?.lowercase() ?: "city"}"
+            else -> null
+        }
     }
 
     /** The row's second line: "Moss Park · mostly assaults and robberies"; the area alone when no kinds can be named. Never empty. */
@@ -331,7 +350,7 @@ object SafetyUiLogic {
             app.vela.core.safety.FigureScope.PROVINCE -> return listOf("${v.area} data", named).filter { !it.isNullOrBlank() }.joinToString(" · ")
             else -> {}
         }
-        if (!v.leveled || v.model?.relativeTitle != null) return listOf(v.area, named).filter { !it.isNullOrBlank() }.joinToString(" · ")
+        if (!v.leveled) return listOf(v.area, named).filter { !it.isNullOrBlank() }.joinToString(" · ")
         val kinds = figureLine(v.tier, v.level, named != null && v.level != ShownLevel.LOW, v.model?.scopeWord?.takeIf { it.isNotEmpty() }) ?: named
         // An area sheet whose title already says the area ("Seoul") leaves it out of the line, unless nothing else is left to say.
         val area = if (!sheetTitle.isNullOrBlank() && !kinds.isNullOrBlank() && app.vela.core.safety.AdminNames.sameName(v.area, sheetTitle)) null else v.area
@@ -368,39 +387,8 @@ object SafetyUiLogic {
         ShownLevel.HIGH -> if (dark) 0xFFF2B8B5.toInt() else 0xFFB3261E.toInt()
     }
 
-    /**
-     * The shield and title color of a comparison row: LOWER the low level's green, HIGHER the moderate level's amber, MUCH_HIGHER the deep
-     * orange of [app.vela.ui.map.SafetyPalette], never the red of an absolute High; null for ABOUT (the neutral ink).
-     */
-    fun bandTintArgb(band: app.vela.core.safety.RelativeBand, dark: Boolean): Int? = when (band) {
-        app.vela.core.safety.RelativeBand.LOWER -> levelTintArgb(ShownLevel.LOW, dark)
-        app.vela.core.safety.RelativeBand.ABOUT -> null
-        app.vela.core.safety.RelativeBand.HIGHER -> levelTintArgb(ShownLevel.MODERATE, dark)
-        app.vela.core.safety.RelativeBand.MUCH_HIGHER ->
-            ("FF" + (if (dark) app.vela.ui.map.SafetyPalette.MUCH_HIGHER_DARK else app.vela.ui.map.SafetyPalette.MUCH_HIGHER_LIGHT).removePrefix("#")).toLong(16).toInt()
-    }
-
     /** The glyph knocked into the shield: the sheet's dark ink on the pastel dark-theme shields, white on the deep light-theme ones. */
     fun glyphArgb(dark: Boolean): Int = if (dark) 0xFF202124.toInt() else 0xFFFFFFFF.toInt()
-
-    /** The look of the parking note: red, orange, yellow and the neutral dim. */
-    enum class Tone { RED, ORANGE, YELLOW, NEUTRAL }
-
-    /** Very high is red, High orange, Higher than usual yellow, Typical neutral (the hazard severity ladder). */
-    fun tone(level: SafetyLevel): Tone = when (level) {
-        SafetyLevel.VERY_HIGH -> Tone.RED
-        SafetyLevel.HIGH -> Tone.ORANGE
-        SafetyLevel.HIGHER -> Tone.YELLOW
-        SafetyLevel.NONE -> Tone.NEUTRAL
-    }
-
-    /** ARGB of [tone] for text and glyphs; null for neutral (the caller uses its dim color). */
-    fun toneArgb(tone: Tone, dark: Boolean): Int? = when (tone) {
-        Tone.RED -> if (dark) 0xFFF28B82.toInt() else 0xFFD93025.toInt()
-        Tone.ORANGE -> if (dark) 0xFFFFAB40.toInt() else 0xFFE8710A.toInt()
-        Tone.YELLOW -> if (dark) 0xFFFDD663.toInt() else 0xFF9A6700.toInt()
-        Tone.NEUTRAL -> null
-    }
 
     /** The page's place line ("Liberty · London"), or the one part that exists. */
     fun placeLine(placeName: String, cityName: String): String =
@@ -412,10 +400,6 @@ object SafetyUiLogic {
     /** Vehicle crime (theft of/from a vehicle) is elevated when it has a notice. */
     fun parkingElevated(a: SafetyAssessment?): Boolean =
         a?.notices?.any { it.category == SafetyCategory.VEHICLE } == true
-
-    /** The level of one category: its notice's level, else typical. */
-    fun levelOf(a: SafetyAssessment, cat: SafetyCategory): SafetyLevel =
-        a.notices.firstOrNull { it.category == cat }?.level ?: SafetyLevel.NONE
 
     /** Categories the source has figures for: counted or with a per-100k rate (rates-only has no count to print). */
     fun visibleCategories(a: SafetyAssessment): List<SafetyCategory> =
@@ -452,22 +436,18 @@ fun SafetyHost() {
     SafetyPage(r) { SafetyOverlay.dismiss() }
 }
 
-/** One request per [key] at most (the repository caches by grid cell); null while gated or loading. */
+/** One request per place and gate (the repository caches by grid cell); null while gated or loading. */
 @Composable
-internal fun rememberSafety(loc: LatLng?, @Suppress("UNUSED_PARAMETER") key: Any?, placeIso: String? = null, preferHood: Boolean = false): SafetyAssessment? {
+internal fun rememberSafety(loc: LatLng?, placeIso: String? = null, preferHood: Boolean = false, area: SheetArea? = null): SafetyReading? {
     // Keyed state, not produceState: produceState keeps the PREVIOUS place's answer until the new one arrives, which
-    // would show place A's warning on place B. Keyed on the position and the gate only: the answer depends on nothing
-    // else, and a name that resolves a moment later must not ask twice.
+    // would show place A's warning on place B.
     val allowed = SafetyNotes.allowed()
-    var a by androidx.compose.runtime.remember(loc?.lat, loc?.lng, allowed, preferHood) { mutableStateOf<SafetyAssessment?>(null) }
-    androidx.compose.runtime.LaunchedEffect(loc?.lat, loc?.lng, allowed, placeIso, preferHood) {
-        a = if (loc == null || !allowed) null else SafetyNotes.assess(loc, placeIso, preferHood)
+    var reading by androidx.compose.runtime.remember(loc?.lat, loc?.lng, allowed, preferHood, area) { mutableStateOf<SafetyReading?>(null) }
+    androidx.compose.runtime.LaunchedEffect(loc?.lat, loc?.lng, allowed, placeIso, preferHood, area) {
+        reading = if (loc == null || !allowed) null else SafetyNotes.read(loc, placeIso, preferHood, area)
     }
-    return a
+    return reading
 }
-
-private fun toneColor(tone: SafetyUiLogic.Tone, dark: Boolean, neutral: Color): Color =
-    SafetyUiLogic.toneArgb(tone, dark)?.let { Color(it) } ?: neutral
 
 /** The bundled Shield symbol's outline (Material Symbols, 960 viewport, y up negative): 640 wide and 800 tall. */
 private const val SHIELD_PATH = "M467-85q-6-1-12-3-135-45-215-166.5T160-516v-189q0-25 14.5-45t37.5-29l240-90q14-5 28-5t28 5l240 90q23 9 37.5 29t14.5 45v189q0 140-80 261.5T505-88q-6 2-12 3t-13 1q-7 0-13-1Z"
@@ -519,11 +499,11 @@ private val SAFETY_INFO_TEXT: androidx.compose.ui.text.TextStyle
  * 14 dp gap, 15 sp medium ink line, 13 sp gray line) with a trailing chevron. Only the shield carries the label color.
  */
 @Composable
-internal fun SafetyLevelRow(level: ShownLevel, title: String, sub: String, dark: Boolean, ink: Color, dim: Color, modifier: Modifier, card: Boolean = false, neutral: Boolean = false, band: app.vela.core.safety.RelativeBand? = null, onClick: () -> Unit) {
+internal fun SafetyLevelRow(level: ShownLevel, title: String, sub: String, dark: Boolean, ink: Color, dim: Color, modifier: Modifier, card: Boolean = false, neutral: Boolean = false, onClick: () -> Unit) {
     val hitShape = if (card) RoundedCornerShape(16.dp) else RoundedCornerShape(8.dp)
     val desc = stringResource(R.string.safety_row_desc, title, sub)
     // The holographic barrier tape (SafetyTape) sits behind the place sheet's card on the row's worst state only; the planner's row never has it.
-    val tape = card && SafetyTape.shows(level, neutral, band)
+    val tape = card && SafetyTape.shows(level, neutral)
     val tapeBehind = if (tape) Modifier.safetyTape(dark, stringResource(R.string.safety_tape_text)) else Modifier
     val rowMod = if (card) {
         modifier.fillMaxWidth().clip(hitShape).background(infoCardFill(dark)).then(tapeBehind).heightIn(min = 53.dp)
@@ -537,15 +517,12 @@ internal fun SafetyLevelRow(level: ShownLevel, title: String, sub: String, dark:
     ) {
         // The place sheet's info-row idiom: a 24 dp outline icon in the dim ink, the 15 sp info line (regular) in the
         // level color like Google's "Closed", the gray second line, a chevron. The word carries the level.
-        // A comparison row (neutral + band) shows its direction and size in the shield and the title; no band keeps the plain look.
-        val bandTint = if (neutral && band != null) SafetyUiLogic.bandTintArgb(band, dark)?.let { Color(it) } else null
-        // The shield always matches the title: a comparison takes its band color, an absolute level ("High crime") its level
-        // color, a row with no level stays dim. A gray shield beside a red title read as two different states.
-        val shieldTint = bandTint ?: if (neutral) dim else Color(SafetyUiLogic.levelTintArgb(level, dark))
+        // The shield always matches the title: the level's color, or dim for a row with no level.
+        val shieldTint = if (neutral) dim else Color(SafetyUiLogic.levelTintArgb(level, dark))
         Icon(SymOutlined.Shield, contentDescription = null, tint = shieldTint, modifier = Modifier.size(24.dp))
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f).padding(vertical = if (card) 8.dp else 0.dp)) {
-            val titleTint = if (tape) Color(SafetyTape.titleArgb(neutral, dark)) else if (neutral) (bandTint ?: ink) else Color(SafetyUiLogic.levelTintArgb(level, dark))
+            val titleTint = if (tape) Color(SafetyTape.titleArgb(dark)) else if (neutral) ink else Color(SafetyUiLogic.levelTintArgb(level, dark))
             Text(title, style = SAFETY_INFO_TEXT, color = titleTint, maxLines = 2)
             Text(sub, style = SAFETY_INFO_TEXT.copy(fontSize = 13.sp, lineHeight = 18.sp), color = dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -553,7 +530,7 @@ internal fun SafetyLevelRow(level: ShownLevel, title: String, sub: String, dark:
     }
 }
 
-private val AREA_WHOLE = setOf(app.vela.core.safety.SafetyArea.Scope.CITY, app.vela.core.safety.SafetyArea.Scope.REGION, app.vela.core.safety.SafetyArea.Scope.COUNTRY)
+private val AREA_WHOLE = setOf(SafetyArea.Scope.CITY, SafetyArea.Scope.REGION, SafetyArea.Scope.COUNTRY)
 
 /** The place sheet's safety row (after the info group): every place or area with data shows one of the three labels; nothing without data. */
 @Composable
@@ -566,14 +543,16 @@ internal fun SafetyPlaceRow(place: Place, dark: Boolean, ink: Color, dim: Color,
     }
     // An area sheet describes the area as a whole (city, country); a business, address or neighborhood keeps the tier under its pin.
     val kind = androidx.compose.runtime.remember(place, travelCity) { app.vela.core.area.AreaEffectiveKind.of(app.vela.core.area.AreaClassifier.classify(place), travelCity) }
-    val base = rememberSafety(place.location, place.id, placeIso, app.vela.core.safety.SafetyArea.prefersHood(kind, place.category)) ?: return
-    val a = androidx.compose.runtime.remember(base, kind, placeIso) {
-        app.vela.core.safety.SafetyArea.apply(base, kind, place.location, place.name, placeIso)
-    } ?: return
-    val v = SafetyUiLogic.view(a) ?: return
+    val scope = SafetyArea.scopeOf(kind)
+    // Only an area's row reads the title, so a business whose name resolves a moment later is not looked up again.
+    val area = if (scope == SafetyArea.Scope.PLACE) null else SheetArea(kind, place.name)
+    val reading = rememberSafety(place.location, placeIso, SafetyArea.prefersHood(kind, place.category), area) ?: return
+    val v = reading.view
     val level = v.level ?: return
-    SafetyLevelRow(level, v.model?.relativeTitle ?: stringResource(if (v.leveled) level.titleRes else R.string.safety_level_none), SafetyUiLogic.secondLine(v, place.name.takeIf { app.vela.core.safety.SafetyArea.scopeOf(kind) in AREA_WHOLE }), dark, ink, dim, Modifier.padding(horizontal = 4.dp).padding(top = 12.dp), card = true, neutral = !v.leveled || v.model?.relativeTitle != null, band = v.model?.relativeBand) {
-        SafetyOverlay.show(a, place.name, place.location)
+    val title = stringResource(if (v.leveled) level.titleRes else R.string.safety_level_none)
+    val sub = SafetyUiLogic.secondLine(v, place.name.takeIf { scope in AREA_WHOLE })
+    SafetyLevelRow(level, title, sub, dark, ink, dim, Modifier.padding(horizontal = 4.dp).padding(top = 12.dp), card = true, neutral = !v.leveled) {
+        SafetyOverlay.show(reading.assessment, place.name, place.location)
     }
 }
 
@@ -586,13 +565,14 @@ internal fun SafetyPlaceRow(place: Place, dark: Boolean, ink: Color, dim: Color,
 @Composable
 internal fun SafetyRouteWarning(dest: LatLng?, destName: String, dark: Boolean, modifier: Modifier = Modifier) {
     if (!SafetyNotes.allowed()) return // off, offline or low data: no row and no fetch
-    val a = rememberSafety(dest, destName) ?: return
-    val v = SafetyUiLogic.view(a) ?: return
+    val reading = rememberSafety(dest) ?: return
+    val v = reading.view
     val level = v.level ?: return
     if (dest == null) return
     val ink = if (dark) Color(0xFFE8EAED) else Color(0xFF202124)
     val dim = if (dark) Color(0xFFBDC1C6) else Color(0xFF5F6368)
-    SafetyLevelRow(level, v.model?.relativeTitle ?: stringResource(if (v.leveled) level.plannerTitleRes else R.string.safety_level_none), SafetyUiLogic.secondLine(v), dark, ink, dim, modifier, neutral = !v.leveled || v.model?.relativeTitle != null, band = v.model?.relativeBand) { SafetyOverlay.show(a, destName, dest) }
+    val title = stringResource(if (v.leveled) level.plannerTitleRes else R.string.safety_level_none)
+    SafetyLevelRow(level, title, SafetyUiLogic.secondLine(v), dark, ink, dim, modifier, neutral = !v.leveled) { SafetyOverlay.show(reading.assessment, destName, dest) }
 }
 
 /**
@@ -725,6 +705,9 @@ private fun SafetyPage(req: SafetyOverlay.Req, onClose: () -> Unit) {
                 val name = v?.model?.heading ?: if (v != null && (v.classified || a.tier != SafetyTier.POINT)) v.area else SafetyUiLogic.placeLine(req.placeName, a.cityName)
                 if (name.isNotEmpty()) Text(name, style = MaterialTheme.typography.titleMedium, color = ink, modifier = Modifier.padding(top = 8.dp), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 v?.model?.subheading?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = sub, modifier = Modifier.padding(top = 2.dp), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                v?.level?.takeIf { v.leveled }?.let { level ->
+                    Text(stringResource(level.titleRes), style = MaterialTheme.typography.titleMedium, color = Color(SafetyUiLogic.levelTintArgb(level, dark)), modifier = Modifier.padding(top = 4.dp))
+                }
                 if (SafetyUiLogic.perAreaContext(a)) Text(stringResource(R.string.safety_per_area_context), style = MaterialTheme.typography.bodyMedium, color = sub, modifier = Modifier.padding(top = 4.dp))
                 val figures = v?.figures.orEmpty()
                 val period = v?.periodPhrase.orEmpty()
@@ -748,7 +731,6 @@ private fun SafetyPage(req: SafetyOverlay.Req, onClose: () -> Unit) {
                 }
                 val vehicleFigure = v?.model?.elevated?.firstOrNull { it.category == SafetyCategory.VEHICLE }
                 if (if (v?.model != null) vehicleFigure != null else SafetyUiLogic.parkingElevated(a)) {
-                    val t = toneColor(if (vehicleFigure != null) (if (vehicleFigure.level == app.vela.core.safety.CrimeLabel.HIGH) SafetyUiLogic.Tone.ORANGE else SafetyUiLogic.Tone.YELLOW) else SafetyUiLogic.tone(SafetyUiLogic.levelOf(a, SafetyCategory.VEHICLE)), dark, sub)
                     SafetyGroup(dark, Modifier.padding(top = 8.dp)) { SafetyNoteRow(SymOutlined.LocalParking, sub, stringResource(R.string.safety_parking_note), dark, ink) }
                 }
                 if (recent.isNotEmpty()) {

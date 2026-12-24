@@ -104,7 +104,7 @@ class SafetyPageModelTest {
         assertTrue(m.figures.first().line!!.contains("per 100,000 people in 2024"))
     }
 
-    @Test fun `F3 rows higher than the absolute level make a neutral comparison title, never the level word`() {
+    @Test fun `F3 kinds that stand out do not change the level of the place`() {
         val a = assessment(
             cls = ukCountry, counts = mapOf(SafetyCategory.VEHICLE to 40, SafetyCategory.VIOLENCE to 12, SafetyCategory.ROBBERY to 9),
             notices = listOf(notice(SafetyCategory.VEHICLE, SafetyLevel.HIGHER, 40), notice(SafetyCategory.VIOLENCE, SafetyLevel.HIGH, 12), notice(SafetyCategory.ROBBERY, SafetyLevel.VERY_HIGH, 9)),
@@ -113,27 +113,18 @@ class SafetyPageModelTest {
         val m = SafetyPageModels.of(a)!!
         assertEquals(CrimeLabel.LOW, a.classification!!.label)
         assertEquals(CrimeLabel.LOW, m.level)
-        assertEquals("Higher than most of London", m.relativeTitle)
-        assertTrue(m.leveled)
-        assertTrue(m.kinds!!.startsWith("mostly "))
+        assertEquals(listOf(SafetyCategory.VIOLENCE, SafetyCategory.ROBBERY).sorted(), m.elevated.mapNotNull { it.category }.sorted())
     }
 
-    @Test fun `F3 a moderate figure under a low absolute level is a comparison title`() {
-        val a = assessment(cls = ukCountry, counts = mapOf(SafetyCategory.VEHICLE to 40), notices = listOf(notice(SafetyCategory.VEHICLE, SafetyLevel.HIGHER, 40)), area = "London")
-        val m = SafetyPageModels.of(a)!!
-        assertEquals(CrimeLabel.LOW, m.level)
-        assertEquals("Higher than most of London", m.relativeTitle)
-    }
-
-    @Test fun `a page with no level on any row has no level on the sheet row`() {
+    @Test fun `a quiet spot has the level of its place and few reports`() {
         val a = assessment(cls = ukCountry, counts = mapOf(SafetyCategory.VEHICLE to 4), area = "London")
         val m = SafetyPageModels.of(a)!!
-        assertFalse(m.leveled)
+        assertEquals(CrimeLabel.LOW, m.level)
         assertTrue(m.elevated.isEmpty())
         assertEquals("few reports of any kind", m.kinds)
     }
 
-    @Test fun `F3 invariant the headline is the absolute level and only a higher row makes a comparison title`() {
+    @Test fun `F3 invariant the headline and every counted row carry the classifier's level`() {
         for (label in listOf(CrimeLabel.LOW, CrimeLabel.MODERATE, CrimeLabel.HIGH)) {
             val base = SafetyClassifier.country("AE", "United Arab Emirates", 2022)!!
             val cls = CrimeClassification(base.areaName, null, SafetyTier.NEIGHBOURHOOD, "2025", label, listOf(
@@ -143,7 +134,7 @@ class SafetyPageModelTest {
             ), emptyList(), "", null, Denominator.RESIDENTS, 1.0, null, 1.0)
             val m = SafetyPageModels.of(assessment(SafetyTier.NEIGHBOURHOOD, cls))!!
             assertEquals(label, m.level)
-            assertEquals(label == CrimeLabel.LOW, m.relativeTitle != null)
+            assertEquals(listOf(CrimeLabel.MODERATE, CrimeLabel.LOW, null), m.figures.map { it.level }) // bike theft is not counted, so it has no level
         }
     }
 
@@ -155,41 +146,43 @@ class SafetyPageModelTest {
         val f = m.figures.first { it.key == "robbery" }
         assertNull(f.level)
         assertNull(f.comparison)
-        assertFalse(m.leveled)
+        assertEquals(cls.label, m.level)
     }
 
-    @Test fun `level band edges are one function`() {
-        assertEquals(CrimeLabel.LOW, SafetyPageModels.levelForRatio(0.849))
-        assertEquals(CrimeLabel.MODERATE, SafetyPageModels.levelForRatio(0.85))
-        assertEquals(CrimeLabel.MODERATE, SafetyPageModels.levelForRatio(1.699))
-        assertEquals(CrimeLabel.HIGH, SafetyPageModels.levelForRatio(1.7))
-        assertEquals(CrimeLabel.HIGH, SafetyPageModels.levelForRatio(40.0))
-    }
-
-    @Test fun `every bundled city figure reads one level with its comparison`() {
-        var total = 0
-        var bad = 0
+    @Test fun `every bundled city page shows the levels the map has for the city`() {
+        var rows = 0
         for (city in SafetyWorld.cities) {
             val cls = SafetyClassifier.city(city, SafetyWorld.peers[city.iso2]) ?: continue
             val m = SafetyPageModels.of(assessment(SafetyTier.POINT, cls, whole = SafetyArea.Scope.CITY, area = city.name)) ?: continue
-            for (f in m.figures) {
-                val cmp = f.comparison ?: continue
-                total++
-                val word = cmp.substringBefore(" the ")
-                val implied = when {
-                    word in setOf("Far below", "A quarter of", "A third of", "Half", "Below") -> CrimeLabel.LOW
-                    word in setOf("About", "Above") -> CrimeLabel.MODERATE
-                    else -> CrimeLabel.HIGH
-                }
-                if (f.level != implied) { bad++; if (bad <= 10) println("DISAGREE ${city.name} ${f.key} level=${f.level} text=$cmp") }
-            }
-            val top = m.figures.filter { it.included }.mapNotNull { it.level }.maxByOrNull { it.ordinal }
-            if (top != null && m.level != cls.label) { bad++; println("HEADLINE ${city.name} ${m.level} vs absolute ${cls.label}") }
-            if (top != null && (top.ordinal > cls.label.ordinal) != (m.relativeTitle != null)) { bad++; println("RELATIVE ${city.name} top=$top abs=${cls.label} title=${m.relativeTitle}") }
+            assertEquals(city.name, cls.label, m.level)
+            rows += sameAsMap(city.name, m, cls)
         }
-        println("DISAGREEMENTS $bad of $total comparison rows")
-        assertTrue(total > 0)
-        assertEquals(0, bad)
+        assertTrue(rows > 0)
+    }
+
+    @Test fun `every neighborhood page shows the levels the map has for the neighborhood, and no level for a kind nobody reported`() {
+        var rows = 0
+        for (e in SafetyHoods.index()) {
+            val hc = SafetyHoods.city(e.id)!!
+            for (unit in hc.units) {
+                val cls = SafetyClassifier.unit(hc, unit) ?: continue
+                val m = SafetyPageModels.of(assessment(SafetyTier.NEIGHBOURHOOD, cls))!!
+                val where = "${unit.name}, ${hc.name}"
+                assertEquals(where, cls.label, m.level)
+                rows += sameAsMap(where, m, cls)
+                assertTrue(where, m.figures.none { it.count == 0 && it.level != null })
+                assertTrue(where, cls.categories.none { it.count == 0 && it.label != CrimeLabel.LOW })
+            }
+        }
+        assertTrue(rows > 5_000)
+    }
+
+    /** Checks each row that has a level against the one the map's chip shows for the kind; the number of rows checked. */
+    private fun sameAsMap(where: String, m: SafetyPageModel, cls: CrimeClassification): Int {
+        val map = cls.labelsByCategory()
+        val rated = m.figures.filter { it.level != null }
+        for (f in rated) SafetyClassifier.kind(f.key)!!.category?.let { assertEquals("$where ${f.key}", map[it], f.level) }
+        return rated.size
     }
 
     @Test fun `source and area names never show a raw layer id`() {
@@ -212,11 +205,16 @@ class SafetyPageModelTest {
         assertEquals("Chicago police beat 3M", AdminNames.display("police beat 3M", "Chicago"))
     }
 
-    @Test fun `a counts-only page of thousands has no level and no few-reports claim`() {
+    @Test fun `a low place with many reports never says few reports`() {
         val thousands = assessment(SafetyTier.NEIGHBOURHOOD, SafetyClassifier.country("CH", "Switzerland", 2024), counts = mapOf(SafetyCategory.VIOLENCE to 3546), area = "Zurich")
         val m = SafetyPageModels.of(thousands)!!
-        assertFalse(m.leveled)
-        assertEquals("violent crime 3,546 reports in the past 12 months", m.kinds)
+        assertEquals(CrimeLabel.LOW, m.level)
+        assertNull(m.kinds)
+        for (city in SafetyWorld.cities) {
+            val cls = SafetyClassifier.city(city, SafetyWorld.peers[city.iso2]) ?: continue
+            val page = SafetyPageModels.of(assessment(SafetyTier.POINT, cls, whole = SafetyArea.Scope.CITY, area = city.name))!!
+            if (page.kinds == "few reports of any kind") assertTrue(city.name, page.figures.all { !it.included || (it.ratio ?: 1.0) < 0.85 })
+        }
     }
 
     @Test fun `F5 area names map raw administrative strings to display names`() {
@@ -240,8 +238,8 @@ class SafetyPageModelTest {
         val m = SafetyPageModels.of(assessment(SafetyTier.POINT, cls, whole = SafetyArea.Scope.CITY, area = "Testville"))!!
         assertTrue(m.figures.none { it.line!!.contains("over") })
         assertTrue(m.figures.any { it.line!!.startsWith("1,202 per 100,000 people") })
-        assertTrue(m.basis!!.startsWith("Ratings compare reported rates per resident against the "))
-        assertTrue(m.basis!!.contains("Low is below average, Moderate is around or slightly above average, and High is well above average."))
+        assertTrue(m.basis!!.startsWith("Every place is rated on one scale from Low to High"))
+        assertTrue(m.basis!!.contains("compares Testville with the US average"))
         assertFalse(m.basis!!.contains("0.85"))
         assertFalse(m.basis!!.contains("1.7"))
         assertFalse(m.basis!!.contains("homicide"))
@@ -304,29 +302,6 @@ class SafetyPageModelTest {
         assertEquals(m.figures.map { it.comparison to it.line }, b.figures.map { it.comparison to it.line })
     }
 
-    @Test fun `report where the level word and the comparison disagree across the bundled cities`() {
-        var total = 0
-        var bad = 0
-        var highBelow = 0
-        var modBelowHalf = 0
-        for (city in SafetyWorld.cities) {
-            val cls = SafetyClassifier.city(city, SafetyWorld.peers[city.iso2]) ?: continue
-            if (cls.refName.isBlank()) continue
-            for (f in cls.categories) {
-                if (f.ratio == null || !f.included) continue
-                total++
-                if (f.label == CrimeLabel.HIGH && f.ratio < 0.85) highBelow++
-                if (f.label == CrimeLabel.MODERATE && f.ratio < 0.6) modBelowHalf++
-                if (SafetyPageModels.contradicts(f.label, f.ratio)) {
-                    bad++
-                    if (bad <= 25) println("CONTRADICTION ${city.name} ${city.iso2} ${f.key} level=${f.label} ratio=${"%.2f".format(f.ratio)} -> ${SafetyPageModels.comparisonText(f.ratio, cls.refName)}")
-                }
-            }
-        }
-        println("CONTRADICTIONS $bad of $total counted city figures; HIGH below 0.85: $highBelow; MODERATE below 0.6: $modBelowHalf")
-        assertTrue(total > 0)
-    }
-
     @Test fun `heading says what the numbers cover`() {
         val point = SafetyPageModels.of(assessment(cls = ukCountry, counts = mapOf(SafetyCategory.VIOLENCE to 17), notices = listOf(notice(SafetyCategory.VIOLENCE, SafetyLevel.HIGHER, 17)), area = "New York City"))!!
         assertEquals("Around this spot", point.heading)
@@ -371,7 +346,7 @@ class SafetyPageModelTest {
     private fun hoodFigure(key: String, name: String, plural: String, n: Int, level: CrimeLabel, share: Double) =
         CrimeCategoryFigure(key, name, plural, SeverityClass.VIOLENT, n, null, level, true, share, 1.0)
 
-    @Test fun `the mostly words name only rows rated at the headline level`() {
+    @Test fun `the mostly words never name a kind the page rates low`() {
         val theft = hoodFigure("theft", "Theft", "thefts", 1202, CrimeLabel.MODERATE, 0.6)
         val violent = hoodFigure("violence", "Violent crime", "assaults", 114, CrimeLabel.LOW, 0.2)
         val vehicle = hoodFigure("vehicle", "Vehicle crime", "vehicle thefts", 61, CrimeLabel.LOW, 0.1)
@@ -382,7 +357,7 @@ class SafetyPageModelTest {
         assertEquals("mostly theft", m.kinds)
     }
 
-    @Test fun `two rows at the headline level are both named`() {
+    @Test fun `two raised kinds are both named`() {
         val a = hoodFigure("violence", "Violent crime", "assaults", 507, CrimeLabel.HIGH, 0.5)
         val b = hoodFigure("theft_person", "Theft from the person", "street thefts", 1243, CrimeLabel.HIGH, 0.4)
         val cls = CrimeClassification("Testville", "Testville", SafetyTier.NEIGHBOURHOOD, "2025", CrimeLabel.HIGH, listOf(b, a), listOf(b, a), "", null, Denominator.RESIDENTS, 1.0, null, 1.0)

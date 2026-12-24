@@ -121,7 +121,7 @@ class SafetyUiTest {
         assertEquals("Leaside, Toronto · mostly break-ins", SafetyUiLogic.secondLine(mod))
         val low = SafetyUiLogic.view(classified(CrimeLabel.LOW, "Edison Park", main))!!
         assertEquals(ShownLevel.LOW, low.level)
-        assertEquals("Edison Park, Toronto · few reports of any kind", SafetyUiLogic.secondLine(low))
+        assertEquals("Edison Park, Toronto", SafetyUiLogic.secondLine(low)) // 590 reports are not few
         for (v in listOf(high, mod, low)) {
             val text = SafetyUiLogic.secondLine(v).lowercase()
             forbidden.forEach { assertFalse("$text has $it", text.contains(it)) }

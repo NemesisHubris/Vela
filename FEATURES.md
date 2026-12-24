@@ -96,7 +96,7 @@ What Vela Maps does today, one line per feature. How each one works is in [SPEC.
 - "Hide adult categories" drops bars, clubs and casinos. "Hide website & external links" removes
   outside links.
 - Safety notes: place sheets and route cards show a police-recorded crime summary (Low, Moderate or
-  High crime, or a relative comparison when a district differs from its country's baseline) backed
+  High crime, the same level the Safety map layer shows) backed
   by worldwide official open datasets (England/Wales/NI street-level, Scotland councils, 31-country
   Eurostat regions + 11 European national municipal tables, 36 North American city neighborhood
   tables, US FBI agency/county/state tables, Canada CMA/police/province tables, Australia, New
