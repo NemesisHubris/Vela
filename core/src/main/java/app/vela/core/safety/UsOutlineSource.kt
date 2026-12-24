@@ -9,7 +9,7 @@ import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * The boundary of the US city or county a close view's figure is for, from OpenStreetMap through Nominatim: the figure is tinted
- * over the city itself instead of a circle around its center. Asked once per place while the app runs (a miss is kept too), and
+ * over the city itself instead of a circle around its center. The bundle has nearly every outline ([UsAreas]); only an agency without one is asked for. Asked once per place while the app runs (a miss is kept too), and
  * never for a state, whose figure stands for the view center only.
  */
 class UsOutlineSource(private val fetcher: SafetyFetcher) {
@@ -17,6 +17,7 @@ class UsOutlineSource(private val fetcher: SafetyFetcher) {
 
     /** The rings of [l]'s boundary as flat lat/lng pairs, largest first; empty when there is none or the request failed. */
     suspend fun rings(l: UsLocal): List<DoubleArray> {
+        if (l.item.rings.isNotEmpty()) return l.item.rings
         if (l.scope == UsScope.STATE) return emptyList()
         val key = "${l.scope.word}|${l.name}|${fmt(l.item.lat)}|${fmt(l.item.lng)}"
         synchronized(kept) { kept[key] }?.let { return it }

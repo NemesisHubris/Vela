@@ -213,14 +213,15 @@ See SPEC 5.10.
 **A close view with no police feed.** A US city that publishes no incident data (Davis is the fixture) used to draw nothing
 at zoom 12. It now draws the city, county or state the view center is in, tinted by its own level, with a pill that says what
 is shown: "Davis: Low · city data, 2025". The figures come from the FBI's "Offenses Known to Law Enforcement" tables for
-2025, bundled as `us_agencies.tsv` (8,687 city agencies, 2,540 county sheriffs, 50 state rows; 300 KB gzipped). The figure is tinted over a circle at once and over the
-city's or county's own boundary when Nominatim has it (`UsOutlineSource`, asked once per place). A point resolves to the city whose circle holds it, else the county's sheriff, else the
-state. The label is the one the place sheet shows for the same place, because both take a bundled city row first, then the agency row, through
+2025, bundled as `us_agencies.tsv` (8,736 city agencies, 2,540 county sheriffs, 50 state rows). The Census Bureau's 2024 outlines of the
+cities and counties are bundled beside it (`us_outlines.bin`, 13,411 outlines, 2.1 MB, public domain, `UsAreas`), and the figure is tinted over them. A point
+reads the city whose outline holds it, else the county's sheriff, else the state. An agency without an outline (43 cities and 20 counties)
+keeps a circle, and `UsOutlineSource` asks Nominatim for its boundary once. 1,595 cities have their own police and no full year of figures; a place in one reads
+the state, because the sheriff's figure is about the land around it. The label is the one the place sheet shows for the same place, through
 the same classifier. Chips: Violence and Theft work (theft is larceny-theft); Car break-ins stays off, because the table has motor
 vehicle theft and no theft-from-vehicle count. Limits: a county sheriff's figure covers the unincorporated area and the cities
 that contract with it, and its resident count is an estimate; a state figure is the sum of its city agencies; Florida and
-North Dakota use 2024 where the 2025 tables are thin; 283 of the 8,970 city agencies did not match a Census place by name and
-are missing. Jacksonville, Louisville and Indianapolis police the county around them too, so each has a circle the size of its county.
+West Virginia use 2024 where the 2025 tables are thin. `tools/safety/us_areas.py` builds the outlines and adds the missing cities.
 
 **The zoomed-out layer.** Levels are pale yellow, orange and deep purple (light to dark), so they read apart in a color-blind
 simulation as well as in hue; fills are light with a thin border of the same hue. Land that has only country figures is tinted
