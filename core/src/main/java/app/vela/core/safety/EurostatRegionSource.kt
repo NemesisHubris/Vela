@@ -98,7 +98,7 @@ class EurostatRegionSource(
     /** A finer source asked first for a place in Spain (the municipal table); its answer wins, anything else falls to the region rows below. */
     private val spainFirst: SafetySource? = null,
 ) : SafetySource {
-    override val id = "eurostat-region"
+    override val id = ID
     override val attribution = spainFirst?.let { "$ATTRIBUTION; ${it.attribution}" } ?: ATTRIBUTION
 
     override fun creditFor(data: SafetyData): String = if (data.sourceId == id) ATTRIBUTION else spainFirst?.creditFor(data) ?: ATTRIBUTION
@@ -204,6 +204,8 @@ class EurostatRegionSource(
     }
 
     companion object {
+        const val ID = "eurostat-region"
+
         const val CACHE_MS = 12L * 3_600_000
         const val ATTRIBUTION = "Eurostat regional crime statistics"
         const val API = "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/crim_gen_reg"

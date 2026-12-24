@@ -9550,7 +9550,7 @@ published yet, so the app has the bundled files only.
   table keeps its place. With no square there, the live source is asked as before.
 - **Place with no live source.** Some police services are read by the bake only. Their square answers
   where no profile holds the place, named after the service's area. Four of them lie under a coarser
-  area table (`BAKED_OVER_AREAS`: Lithuania, Durham Region, Sherbrooke, Maple Ridge): the square gives
+  area table (`BakedAnswers.OVER_AREAS`: Lithuania, Durham Region, Sherbrooke, Maple Ridge): the square gives
   the counts there and the area keeps the level. Nothing is asked, however old the bake is. The
   Safety map layer draws these squares too (5.10).
 - **Newer data.** Up to 45 days after the bake (`BAKED_CURRENT_DAYS`) the square stands alone. Later it

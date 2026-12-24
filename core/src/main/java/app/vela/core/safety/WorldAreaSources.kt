@@ -3,6 +3,9 @@ package app.vela.core.safety
 import app.vela.core.model.LatLngBounds
 import java.util.Locale
 
+/** The source and profile behind Canada's bundled levels. */
+internal const val CANADA_ID = "ca-cma"
+
 /**
  * The area-table sources (`AreaTableSource` over the bundled tables) and the profiles that route places to them. [SafetyProfiles] and [SafetySources] only splice these lists in,
  * so a new country is one entry here. Order inside [early] and [late] matters as in [SafetyProfiles]: first box wins.
@@ -32,7 +35,7 @@ object WorldAreaProfiles {
         SafetyProfile("kr-district", "South Korea", 51_000_000, AreaIndex.boxes("kr_districts.json", 0.03), "kr-district", fixedBaseline = true),
         p("jp-prefecture", "Japan", 124_000_000, b(24.0, 122.9, 45.6, 146.0), "jp-prefecture"),
         SafetyProfile(
-            "ca-cma", "Canada", 40_000_000, AreaIndex.boxes("ca_cma.json"), "ca-cma", fixedBaseline = true,
+            CANADA_ID, "Canada", 40_000_000, AreaIndex.boxes("ca_cma.json"), CANADA_ID, fixedBaseline = true,
         ),
         // A municipal police service outside every CMA (its own box gate; the CMA source above chains to it for a place in a CMA box).
         SafetyProfile("ca-police", "Canada", 40_000_000, AreaIndex.boxes("ca_police.json"), "ca-police", fixedBaseline = true),
@@ -105,7 +108,7 @@ object WorldAreaSources {
         ),
         japanPrefecture(fetcher),
         AreaTableSource(
-            "ca-cma", "Statistics Canada, police-reported crime by census metropolitan area, table 35-10-0177 (OGL Canada); Esri Canada copy of the 2021 CMA boundaries",
+            CANADA_ID, "Statistics Canada, police-reported crime by census metropolitan area, table 35-10-0177 (OGL Canada); Esri Canada copy of the 2021 CMA boundaries",
             "ca_cma.json", AreaUnit.MUNICIPALITY, AreaTableSource.POLYGONS, fetcher, levelLabel = "metro area level", otherwise = canadaPolice(fetcher),
         ),
         // Northern Ireland by district: built and tested, not routed by a profile (the England, Wales and Northern Ireland profile gives street points there, which are finer).

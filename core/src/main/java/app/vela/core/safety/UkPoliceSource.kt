@@ -37,7 +37,7 @@ class UkPoliceSource(
     private val retryFirstMs: Long = 2_000L,
     private val retrySecondMs: Long = 5_000L,
 ) : SafetySource {
-    override val id = "uk-police"
+    override val id = ID
     override val attribution = "UK Police open data (Open Government Licence)"
 
     @Serializable private class Loc(val latitude: String? = null, val longitude: String? = null)
@@ -235,6 +235,11 @@ class UkPoliceSource(
     }
 
     companion object {
+        const val ID = "uk-police"
+
+        /** A lookup is 12 plain requests: one bad link must not hide the place's own data for long, nor a whole country. */
+        internal val RULES = SourceRules(answerTtlMs = 14L * 24 * 3_600_000, failTtlMs = 60_000, keyedByMonth = true, failsPerCell = true)
+
         /** Shared by every place: 3 crime-month requests at a time. */
         internal val GATE = Semaphore(3)
 
