@@ -63,23 +63,23 @@ logged-out browser's. They are not tied to an account.
 | **FOSSGIS OSRM** | every route you plan and every reroute; the walks of a transit trip you expand, to draw them along the streets | your IP, the start, end and stop coordinates, and during a reroute your position and heading. For a transit trip's walk, its two ends: the trip's start or end and a stop, or two stops. For a search along a route, your position, points on the route and the places it found, to price the minutes each place adds. Its turn instructions are used wherever its roads match the route. Where Google's route turns at a junction OSRM's route leaves another way, two points 40 m either side of that turn, to check the turn is allowed |
 | **FOSSGIS Valhalla** | a driving route where Google's path and OSRM's differ; a drive with an Avoid switch on when Google gives no route and no downloaded region does; bike routes with "Bike routes prefer bike lanes and quiet streets" on (the default) and no downloaded region | your IP. For a drive, the coordinates along the stretches that differ, to get their street names, or the start and end of an avoiding drive, and two points either side of a turn OSRM finds banned. For a bike route, the start, end and stops. For a GPX track you open, the track's points, once per app session, to match it to the roads |
 | **NDW** (Dutch national road data) | a drive whose route enters the Netherlands, with "Bridge openings" on (the default), then every 5 minutes while a movable bridge is on the route | your IP. A plain file download, the same for everyone |
-| **Overpass** (OpenStreetMap) | only where no baked region file covers the spot: traffic lights and stop signs, the opt-in speed camera layer, and with "Lights and stop signs in directions" on the lights along a route when its drive starts; saving an area with "Download an area" where no place pack covers it; the license plate cameras for the few seconds at launch before the bundled list loads. When every server refuses, none is asked for a minute | your IP, a bounding box. For a saved area, its places, and its addresses and streets over about 20 km around it |
+| **Overpass** (OpenStreetMap) | only where no baked region file covers the spot: traffic lights and stop signs, the opt-in speed camera layer, and with "Lights and stop signs in directions" on the lights along a route when its drive starts; saving an area with "Download an area" where no place pack covers it; the license plate cameras for the few seconds at launch before the bundled list loads. Safety notes also ask it for a building count, see the crime sources below. When every server refuses, none is asked for a minute | your IP, a bounding box. For a saved area, its places, and its addresses and streets over about 20 km around it |
 | **raw.githubusercontent.com, api.github.com, GitHub Pages** | at launch (settings file, map fonts), the settings file again every 15 minutes or so while Vela is on screen (for project notices), about once a day for the update check, once after an update for the What's new notes, and a tap on the offline globe, to check the connection | your IP. A plain file download |
 | **velamaps.org** (Cloudflare Pages) | when the settings file is asked for (above) and GitHub does not answer | your IP. A plain file download, the same for everyone |
 | **GitHub release files** | downloading regions, areas, speech models and app updates; streaming the place, building and house-number layers as you browse; streaming speed limits around you and on the road ahead while you drive, where no downloaded region holds the road; the road features file (traffic lights, stop signs, crossings, speed humps and speed cameras) of a region you view at street zoom or drive through, once, and again when it is rebuilt; the station table of a region whose transit stops you view, while its remote switch is on and no downloaded region has one there, once, and again when it is rebuilt; a low-detail world map with your first download | your IP, and which file or byte range is fetched, which implies your rough map area |
 | **GitHub release files** (toll prices, plate cameras, and police report counts while "Safety notes" is on) | at launch, a small manifest for each, and the file when it has a newer version | your IP. The files are the same for everyone |
 | **GitHub release files** (sherpa-onnx project) | downloading a voice from the voice library | your IP, and which voice |
 | **GitHub release files** (UK fuel prices) | a gas station in the UK shows up in your results or on a place page without a price; at most every 3 hours after that | your IP. The file is the same one nationwide for everyone, so it says only that you looked at a UK gas station |
-| **Police and open-data crime sources** (about 60 keyless public open-data portals: `data.police.uk` for England, Wales and Northern Ireland, Eurostat `crim_gen_reg` for Europe, city/national open-data portals in North America, Europe, Asia-Pacific and Latin America, `crimemapping.com` for eight US cities, plus `cityalert.live` CC BY 4.0 recent incidents; one source answers a place) | opening a place sheet, route planner or Safety page with Settings > Places "Safety notes" on (default); or turning on the Safety map layer in Layers (off by default); never offline; no Google request | your IP and the place snapped to a 275 m grid cell (the cell center), or for the UK a 450 m box over the last 12 months; with the Safety layer on, the center of the view and up to 12 km around it; one Overpass request for local building and transit-stop density when adjusting street counts; in Tokyo, Israel and Hong Kong one Nominatim lookup for the name of the area; with the Safety layer on, one Nominatim search for the boundary of the US city or county on screen; in Western Australia the state's site and its boundary service; at most once a month a plain file fetch from `crimewatches.com` for the world table; most bundled national, municipal and neighborhood tables answer completely offline without sending a request |
+| **Police and open-data crime sources** (about 90 keyless public open-data portals: `data.police.uk` for England, Wales and Northern Ireland, Eurostat `crim_gen_reg` for Europe, city/national open-data portals in North America, Europe, Asia-Pacific and Latin America, `crimemapping.com` for about 155 US towns, `cityprotect.com` (its server is `ce-portal-service.commandcentral.com`) for 113 US towns, `spotcrime.com` (and the `cloudfront.net` host its map page names for its script) for the map layer in 11 US cities, plus `cityalert.live` CC BY 4.0 recent incidents; one source supplies the figures for a place, but others may be asked first, see [Crime data requests](#crime-data-requests)) | opening a place sheet, route planner or Safety page with Settings > Places "Safety notes" on (default); or turning on the Safety map layer in Layers (off by default); never offline; no Google request | your IP and the place snapped to a 275 m grid cell (the cell center), or for the UK a 900 m square around that center over the last 12 months; with the Safety layer on, the view rounded outward to 0.05 degrees (a center and up to 12 km around it), or up to 36 grid cells in it where the figures are by area; one Overpass lookup for local building and transit-stop density when adjusting street counts, sent to the next server when one fails; in Tokyo, Israel and Hong Kong one Nominatim lookup for the name of the area; with the Safety layer on, one Nominatim search for the boundary of the US city or county on screen; in Western Australia the state's site and its boundary service; at most once a month a plain file fetch from `crimewatches.com` for the world table; most bundled national, municipal and neighborhood tables answer completely offline without sending a request |
 
 None of these receives a Google account, a name, a device id or your contacts.
 
 The remote settings (the signed settings file Vela reads at launch) can point the OSRM,
-Valhalla, Transitous and Overpass requests at another server, which then gets what the table
-lists for the service it replaces. They can also turn off the requests to Overpass, Transitous
-and Nominatim, and the open router's route requests. They can move Vela's own addresses (the
-repository, its release files, the settings file and the website), to `https` addresses only,
-for when the project moves.
+Valhalla, Transitous and Overpass requests, and those to any of the crime data sources, at
+another server, which then gets what the table lists for the service it replaces. They can also
+turn off the requests to Overpass, Transitous and Nominatim, and the open router's route
+requests. They can move Vela's own addresses (the repository, its release files, the settings
+file and the website), to `https` addresses only, for when the project moves.
 
 The signed remote settings can change the address of a Google request, but only to one of the
 Google hosts above: `www.google.com`, `google.com`, `maps.googleapis.com`,
@@ -88,6 +88,33 @@ host is refused whole.
 
 Settings > Privacy > "Live traffic only when I tap" keeps a planned route on the open routers
 alone until you tap Show traffic on the route list. Until then Google is not asked.
+
+## Crime data requests
+
+A place is moved to the center of a grid cell of 0.0025 degrees (about 275 m north to south, less
+from east to west away from the equator) before any crime source is asked. `cityalert.live` gets a
+box around that center too, and the phone works out what is near the place. The Safety layer never
+sends the exact view.
+
+More than one service can see a cell. When a source fails or has nothing, the next one is asked.
+Some places first need a lookup of the district or area name, which sends the cell center to one of
+these: `geo.abs.gov.au` and `public-services.slip.wa.gov.au` (Australia),
+`portal.spatial.nsw.gov.au` (New South Wales), `services1.arcgis.com` (UK districts),
+`mreversegeocoder.gsi.go.jp` (Japan), `api.nlsc.gov.tw` (Taiwan), `geo.api.gouv.fr` (France),
+`api.pdok.nl` (Netherlands), `map.issafrica.org` (South Africa) or OSM Nominatim. ArcGIS Online
+(`services*.arcgis.com`) hosts the data of many cities, so one company can see lookups in all of them.
+`crimemapping.com` and `cityprotect.com` also get a 3 km area around the place, on a coarser grid, for
+comparison.
+
+The building and stop count goes to `overpass-api.de`. If it fails, the same request goes to
+`overpass.kumi.systems`, then `maps.mail.ru` (run by a Russian company), then
+`overpass.private.coffee`, until one answers.
+
+These requests carry no cookie, account or id. Most name themselves by the network library
+(`okhttp` and its version). Nominatim and Overpass get Vela's name and a link to its repository,
+which they ask for. `crimemapping.com` also gets the address of its own map page as the `Referer`
+and an `X-Requested-With` header, as its website sends. `spotcrime.com` gets back the key its map page
+gives every visitor.
 
 ## Google, specifically
 
@@ -197,10 +224,11 @@ Stored locally and never transmitted:
   the same spot is not looked up twice. They are in the app's cache: Android's Clear cache
   deletes them, and so do Settings > Privacy > "Clear history" and Settings > Offline maps >
   "Clear map cache"
-- Safety notes for places you looked at, for up to 30 days (4 MB at most), so a place is not asked
-  about again after a restart. Each file holds the police figures and the center of the place's
-  275 m grid cell. They are in the app's cache: Android's Clear cache deletes them, and so does
-  Settings > Privacy > "Clear history"
+- Safety notes for places you looked at (4 MB at most), so a place is not asked about again
+  after a restart. They are used for up to 30 days, and older files are deleted when Vela
+  starts. Each file holds the police figures and the center of the place's 275 m grid cell. They
+  are in the app's cache: Android's Clear cache deletes them, and so do Settings > Privacy >
+  "Clear history" and turning "Safety notes" off
 
 Uninstalling the app removes all of it.
 

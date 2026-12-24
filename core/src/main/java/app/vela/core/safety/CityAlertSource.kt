@@ -11,6 +11,7 @@ import kotlin.math.cos
  * Only exact-point police and open-data feeds count: the reply marks geocoded press items `approximate` and their
  * source keys end in "-media". Calls-for-service rows (traffic stops, medical calls) are dropped by requiring the type
  * text to map to a [SafetyCategory]. Never scored: a week of reports is a pin, not a rate.
+ * The box is centered on what [near] is given, so callers pass the center of a grid cell, never the place, and measure with [within].
  */
 class CityAlertSource(private val fetcher: SafetyFetcher, private val host: String = "https://cityalert.live") {
     val attribution = "CityAlert.live (CC BY 4.0)"
@@ -46,5 +47,11 @@ class CityAlertSource(private val fetcher: SafetyFetcher, private val host: Stri
         out.sortBy { it.timeIso }
         out.reverse()
         return out
+    }
+
+    /** The incidents of [list] within [radiusM] of the place itself, with their distances from it, in the same order. */
+    fun within(list: List<RecentIncident>, lat: Double, lng: Double, radiusM: Int): List<RecentIncident> = list.mapNotNull {
+        val d = SafetyScorer.distanceM(lat, lng, it.lat, it.lng)
+        if (d > radiusM) null else RecentIncident(it.lat, it.lng, it.type, it.title, it.timeIso, it.sourceKey, d.toInt())
     }
 }

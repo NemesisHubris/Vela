@@ -20,14 +20,13 @@ import kotlin.math.atan
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.ln
-import kotlin.math.sqrt
 import kotlin.math.tan
 
 /**
  * US police and sheriff agencies that publish through crimemapping.com (the site's own map call, no key, no cookie):
  * `POST /map/MapUpdated` with a web-mercator rectangle, the offence categories and an explicit date range returns the
  * map's pins: each pin is an incident (category id in `l`) or a stack of them (100 + category id, its incident ids in
- * `i`), at most 1,000 incidents per call and at most 180 days back. The pins carry no date or hour, so the answer is
+ * `i`), at most 1,000 incidents per call (a fuller box comes back without pins) and at most 180 days back. The pins carry no date or hour, so the answer is
  * the last 5 calendar months as a whole ([MONTHS]); categories: assault 2, homicide 8 and sex crimes 11 = violence,
  * motor vehicle theft 9 and vehicle break-in 14 = vehicle, robbery 10, weapons 15. The feed has no city-wide total,
  * so the baseline is the same feed over the 3 km square around the place's 2 km grid cell (nine rectangles, a
@@ -88,7 +87,8 @@ class CrimeMappingSource(private val fetcher: SafetyFetcher) : SafetySource {
 
     /** The span the data covers ("Jun 2026 to Nov 2026"): a month that has only just begun (the first week) is not named as the end of the window. */
     internal fun periodLabel(from: LocalDate, to: LocalDate): String {
-        val end = if (to.dayOfMonth <= 7) to.minusMonths(1) else to
+        val end = if (to.dayOfMonth <= 7 && from < to.minusMonths(1)) to.minusMonths(1) else to
+        if (from.month == end.month && from.year == end.year) return SafetyScorer.monthLabel(end)
         return "${SafetyScorer.monthLabel(from)} to ${SafetyScorer.monthLabel(end)}"
     }
 
@@ -100,27 +100,29 @@ class CrimeMappingSource(private val fetcher: SafetyFetcher) : SafetySource {
         val (from, to) = span(req.window.end)
         val dLat = req.radiusM / 110_574.0
         val dLng = req.radiusM / (111_320.0 * cos(Math.toRadians(req.center.lat)))
-        val p = pins(req.center.lat - dLat, req.center.lng - dLng, req.center.lat + dLat, req.center.lng + dLng, from, to) ?: return SafetyResult.Failed
-        if (p.incidents.isEmpty()) return SafetyResult.Empty
-        val day = to.toEpochDay()
-        return SafetyResult.Data(PointData(
-            id, p.incidents.map { (la, lo, c) -> CrimeRecord(la, lo, c, day, null, c == SafetyCategory.WEAPONS) },
-            periodLabel(from, to), monthsCovered = MONTHS, priorYearCovered = false, truncated = p.capped,
-            currentFromDay = from.toEpochDay(), tracked = TRACKED,
-        ))
+        // A box with too many reports comes back without its pins, so a wide view of a big city takes the newest month, week or day instead.
+        for (start in listOf(from, to.minusMonths(1), to.minusDays(7), to.minusDays(1))) {
+            val p = pins(req.center.lat - dLat, req.center.lng - dLng, req.center.lat + dLat, req.center.lng + dLng, start, to) ?: return SafetyResult.Failed
+            if (p.capped && p.incidents.isEmpty()) continue
+            if (p.incidents.isEmpty()) return SafetyResult.Empty
+            val day = to.toEpochDay()
+            return SafetyResult.Data(PointData(
+                id, p.incidents.map { (la, lo, c) -> CrimeRecord(la, lo, c, day, null, c == SafetyCategory.WEAPONS) },
+                periodLabel(start, to), monthsCovered = if (start == from) MONTHS else 1, priorYearCovered = false, truncated = p.capped,
+                currentFromDay = start.toEpochDay(), tracked = TRACKED,
+            ))
+        }
+        return SafetyResult.Empty
     }
 
-    private fun cellOf(center: LatLng): Pair<Double, Double> =
-        (Math.floor(center.lat / CELL) + 0.5) * CELL to (Math.floor(center.lng / CELL) + 0.5) * CELL
-
-    override fun baselineKey(center: LatLng): String? =
-        cellOf(center).let { "%.3f:%.3f".format(java.util.Locale.ROOT, it.first, it.second) }
+    override fun baselineKey(center: LatLng): String = SurroundingArea.key(center)
 
     override suspend fun localBaseline(center: LatLng, window: SafetyWindow, exposure: ExposureSource?): CityBaseline? {
-        val (cLat, cLng) = cellOf(center)
+        val cell = SurroundingArea.cellOf(center)
         val (from, to) = span(window.end)
-        val step = WIDE_HALF * 2 / 3
-        val lngStep = step / cos(Math.toRadians(cLat))
+        val halfLng = SurroundingArea.halfLng(cell)
+        val step = SurroundingArea.HALF * 2 / 3
+        val lngStep = halfLng * 2 / 3
         val gate = Semaphore(3)
         val counts = HashMap<SafetyCategory, Int>()
         // Seen by nine concurrent tiles: a plain var would race, so failures use an AtomicBoolean
@@ -141,32 +143,23 @@ class CrimeMappingSource(private val fetcher: SafetyFetcher) : SafetySource {
         }
         val ok = coroutineScope {
             (0 until 9).map { i ->
-                val s = cLat - WIDE_HALF + (i / 3) * step
-                val w = cLng - WIDE_HALF / cos(Math.toRadians(cLat)) + (i % 3) * lngStep
+                val s = cell.lat - SurroundingArea.HALF + (i / 3) * step
+                val w = cell.lng - halfLng + (i % 3) * lngStep
                 async { add(s, w, s + step, w + lngStep, 0) }
             }.awaitAll()
         }
         if (ok.any { !it }) return null
-        // No incident at all in the 3 km square: no agency publishes here, which is no data, not a quiet baseline.
-        if (counts.isEmpty()) return null
-        // The 3 km square holds about as much as a circle of this radius: the exposure model's expected count is taken for that circle.
-        val wideRadius = (WIDE_HALF * 2 * 110_574.0 / sqrt(PI)).toInt()
-        val units = exposure?.at(cLat, cLng, wideRadius)?.units
-        val scale = HashMap<SafetyCategory, Double>()
-        for (c in TRACKED) {
-            val expected = SafetyModel.expected(c, 1.0, units, MONTHS, wideRadius)
-            scale[c] = ((counts[c] ?: 0) / expected).coerceIn(0.05, 20.0)
-        }
-        return CityBaseline("the surrounding area", scale)
+        return SurroundingArea.baseline(cell, counts, TRACKED, MONTHS, exposure)
     }
 
     companion object {
         const val URL = "https://www.crimemapping.com/map/MapUpdated"
         const val MONTHS = 5
         const val CAP = 1000
-        const val CELL = 0.02
-        const val WIDE_HALF = 0.0135
         val CATEGORY_IDS = listOf(2, 8, 9, 10, 11, 14, 15)
         val TRACKED = setOf(SafetyCategory.VIOLENCE, SafetyCategory.VEHICLE, SafetyCategory.ROBBERY, SafetyCategory.WEAPONS)
+
+        /** Towns whose own police, or the county that polices them, had enough pins inside the town's outline. */
+        val profiles: List<SafetyProfile> by lazy { UsTownAreas.profiles("crimemapping", "crimemapping") }
     }
 }

@@ -10,7 +10,8 @@ the source records a time of day, the period and the data's name, and a plain di
 destination. **Settings > Places > Safety notes** turns it all off.
 
 Answers are kept on the phone for 30 days (UK street level 14), also after a restart, in the app's cache folder: 4 MB at most, the
-oldest go first, and "Clear history" and Android's Clear cache delete them.
+oldest go first, and "Clear history" and Android's Clear cache delete them. So does turning Safety notes off, and files older than 30 days
+are deleted when the app starts.
 
 ## Where the data comes from
 
@@ -27,6 +28,32 @@ oldest go first, and "Clear history" and Android's Clear cache delete them.
   to; a place there reads the national figure. `tools/safety/uk_districts.py` builds the table.
 - **Other point and district sources.** Open city and national datasets, each wired to the area it covers
   (`SafetyProfiles`), several in North America, Europe, Asia-Pacific and Latin America.
+- **Official US feeds.** 29 cities and counties (10.3 million residents) read their own police open data (`OfficialUsFeeds`): dated
+  reports with a point, newest first, checked live in December 2026. San Diego, Oakland and Fort Worth read theirs before
+  `crimemapping.com`, which stays behind them. 15 of the 29 could be compared with the FBI's robbery count for the same agency, and are
+  within 30% of it. Portland maps no assault, so violence is not tracked there. Feeds that start again each January, and feeds that put every
+  report on the middle of a reporting area, are left out.
+- **CityProtect.** 113 US towns and counties (10.7 million residents, Houston and Indianapolis the largest) read the map call of
+  `cityprotect.com`, which police agencies publish through: assaults, sexual offenses, homicides, kidnappings, robberies and vehicle
+  crime of the last 12 months, asked live and never bundled. The map also lists traffic stops, patrols, medical calls and fires. Those have
+  types of their own and are not asked for; rows filed under a crime type whose text says otherwise (a disturbance, a check on a registered
+  offender, a burglary under robbery) are dropped, and a call and the report made from it count once. A town is listed when at least 50
+  reports and 2 per 1,000 residents lie inside its outline, over a full year and up to the last 30 days. 40 towns leave out one group or
+  two, mostly robbery or vehicle crime, and it reads as not tracked there. Vehicle thefts have a median ratio of 1.0 to the FBI's count
+  over 44 towns, with a wide spread (0 to 5). Times come in UTC without the agency's zone, so there are no busiest hours.
+- **crimemapping.com.** 150 US towns of 20,000 or more (12.9 million residents) besides the eight cities wired by hand. Every
+  incorporated place of that size was asked once. A town is listed when at least 10 pins, and 2 a year per 1,000 residents, lie inside its
+  own outline, and the reply names the town's police or a county's: pins of a campus, a transit police or the town next door are not
+  enough. The service gives no pins for a view with 1,000 reports or more, so a busy view takes the last month, week or day in place of
+  five months, and says so.
+- **SpotCrime, for gaps only.** 11 large US cities that no other feed covers (8.7 million residents, Phoenix, San Antonio and Austin the
+  largest) show the newest pins of `spotcrime.com` on the map layer. A reply holds 50 pins at most, which is a day to a few weeks in a city
+  that size, so the layer marks the view as partial and a place's page never uses them: it keeps the FBI figures. The site's map page
+  hands every visitor a key. The app reads it again for each view, sends it with that one request and does not store it. After any
+  refusal the app sends the site nothing for an hour. The site answers "too many requests" after some 70 in a few minutes.
+- **Areas of the US feeds.** `us_towns_<name>.tsv` lists each town with its residents and its outline as rectangles on a grid of
+  0.01 to 0.1 degree, at most 30 to an outline. They follow the town's own border, so they come before the older city boxes, which reach
+  into the next town. `tools/us-feed-towns.py` writes them from Census outlines.
 - **Europe by region .** Eurostat's police-recorded offences table (`crim_gen_reg`, keyless) answers 31 countries
   by NUTS region: Germany by district (400), Spain, Italy and Portugal by province, Poland, Romania, Sweden, Austria and the
   rest by county or province, years 2021 to 2024. The outlines are bundled (no request to find the region) and
