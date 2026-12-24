@@ -33,6 +33,9 @@ import kotlin.math.floor
 interface SafetyStore {
     fun get(key: String): Pair<Long, String>?
     fun put(key: String, atMs: Long, json: String)
+
+    /** Forgets every entry. */
+    fun clear()
 }
 
 /** Keeps the [maxEntries] most recently used entries. */
@@ -42,6 +45,7 @@ class MemorySafetyStore(private val maxEntries: Int = 500) : SafetyStore {
     }
     @Synchronized override fun get(key: String) = map[key]
     @Synchronized override fun put(key: String, atMs: Long, json: String) { map[key] = atMs to json }
+    @Synchronized override fun clear() = map.clear()
 }
 
 /**
@@ -78,6 +82,15 @@ class FileSafetyStore(
             }
         }
     }
+
+    /** Deletes the files on the calling thread, and again after the writes that were already waiting. Call it off the main thread. */
+    override fun clear() {
+        deleteFiles()
+        memory.clear()
+        writes.launch { deleteFiles() }
+    }
+
+    private fun deleteFiles() = dir.listFiles().orEmpty().forEach { it.delete() }
 
     private fun trim() {
         val files = dir.listFiles().orEmpty().sortedByDescending { it.lastModified() }
@@ -580,6 +593,15 @@ class SafetyRepository(
         val result = load(sources.getValue(profile.sourceId), req)
         if (result == SafetyResult.Failed) markSourceFailed(profile)
         return result
+    }
+
+    /** Forgets every place asked about, on the phone and in memory. Call it off the main thread. */
+    fun clear() {
+        store.clear()
+        synchronized(this) {
+            recent.clear()
+            failures.clear()
+        }
     }
 
     /** Last 7 days of exact-point police incidents near the place (CityAlert), kept 15 minutes; empty when none or on failure. */

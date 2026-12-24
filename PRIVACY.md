@@ -199,7 +199,8 @@ Stored locally and never transmitted:
   "Clear map cache"
 - Safety notes for places you looked at, for up to 30 days (4 MB at most), so a place is not asked
   about again after a restart. Each file holds the police figures and the center of the place's
-  275 m grid cell. They are in the app's cache: Android's Clear cache deletes them
+  275 m grid cell. They are in the app's cache: Android's Clear cache deletes them, and so does
+  Settings > Privacy > "Clear history"
 
 Uninstalling the app removes all of it.
 

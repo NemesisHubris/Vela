@@ -92,6 +92,18 @@ class SafetyRepositoryTest {
         }
     }
 
+    @Test fun `a cleared repository has no answer left and asks again`() = runBlocking {
+        val http = ukHttp(perMonth(2.4), gridLondon)
+        val r = repo(http)
+        r.assess(gridLondon)
+        assertNotNull(r.cached(gridLondon))
+        val asked = http.urls.size
+        r.clear()
+        assertNull(r.cached(gridLondon))
+        assertNotNull(r.assess(gridLondon))
+        assertTrue(http.urls.size > asked)
+    }
+
     @Test fun `concurrent callers for one cell share one lookup`() = runBlocking {
         val http = ukHttp(3, gridLondon)
         val r = repo(http)

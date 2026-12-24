@@ -1,12 +1,15 @@
 package app.vela.core.safety
 
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Runnable
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.nio.file.Files
+import kotlin.coroutines.CoroutineContext
 
 class SafetyStoreTest {
     private val dir = Files.createTempDirectory("safety").toFile()
@@ -46,6 +49,25 @@ class SafetyStoreTest {
         store().put("a", 1, "{}")
         dir.listFiles()!!.single().writeText("garbage")
         assertNull(store().get("a"))
+    }
+
+    @Test fun `clearing empties the memory and the folder, with a write that was still waiting`() {
+        val waiting = ArrayDeque<Runnable>()
+        val writer = object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) { waiting += block }
+        }
+        store().put("a", 1, "{}")
+        val s = FileSafetyStore(dir, writer = writer)
+        s.get("a")
+        s.put("b", 2, "{}")
+        s.clear()
+        assertNull(s.get("a"))
+        assertNull(s.get("b"))
+        while (waiting.isNotEmpty()) waiting.removeFirst().run()
+        assertEquals(0, dir.listFiles()!!.size)
+        s.put("c", 3, "{}")
+        while (waiting.isNotEmpty()) waiting.removeFirst().run()
+        assertEquals(3L to "{}", store().get("c"))
     }
 
     @Test fun `the memory store drops the least recently used entry`() {

@@ -2021,11 +2021,12 @@ class MapViewModel @Inject constructor(
     }
 
     /** Settings > Data and privacy > Clear history (issue #425): recent searches, recent places,
-     *  parking history and every recorded trip in one go. Saved places and lists are untouched. */
+     *  parking history, kept safety answers and every recorded trip in one go. Saved places and lists are untouched. */
     fun clearAllHistory() {
         clearViewedPlaces()
         clearRecents()
         clearParkingHistory()
+        viewModelScope.launch(Dispatchers.IO) { app.vela.ui.place.SafetyNotes.repository.clear() }
         tripStore.list().forEach { runCatching { tripStore.delete(it.id) } }
     }
 

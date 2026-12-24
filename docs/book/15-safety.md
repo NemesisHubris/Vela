@@ -10,7 +10,7 @@ the source records a time of day, the period and the data's name, and a plain di
 destination. **Settings > Places > Safety notes** turns it all off.
 
 Answers are kept on the phone for 30 days (UK street level 14), also after a restart, in the app's cache folder: 4 MB at most, the
-oldest go first, and Android's Clear cache deletes them.
+oldest go first, and "Clear history" and Android's Clear cache delete them.
 
 ## Where the data comes from
 
