@@ -38,26 +38,38 @@ class CrimeGridStore(private val dir: () -> File, private val http: OkHttpClient
 
     /** The squares of every file that touch [view], each once; empty where no source reports. */
     suspend fun squares(view: LatLngBounds): List<CrimeSquare> = withContext(Dispatchers.IO) {
-        loaded().values.flatMap { grid -> runCatching { grid.squares(view) }.getOrDefault(emptyList()) }
-            .groupBy { it.bounds }.map { (_, same) -> same.reduce(CrimeSquare::plus) }
+        read(view).groupBy { it.bounds }.map { (_, same) -> same.reduce(CrimeSquare::plus) }
     }
 
-    /** Reads the manifest at [manifestUrl] and fetches what is newer. True when a file changed. A failure keeps the files there are. */
+    /** A lookup that ran while [replace] swapped the files is done again: it may have read a new file by an old file's tile list. */
+    private fun read(view: LatLngBounds): List<CrimeSquare> {
+        while (true) {
+            val using = loaded()
+            val found = using.values.flatMap { grid -> runCatching { grid.squares(view) }.getOrDefault(emptyList()) }
+            if (loaded() === using) return found
+        }
+    }
+
+    /**
+     * Reads the manifest at [manifestUrl] and fetches what is newer. True when a file changed. A failure keeps the files there are, and so does
+     * a manifest older than they are: an app can ship a newer bake than the last published one.
+     */
     suspend fun refresh(manifestUrl: String): Boolean = withContext(Dispatchers.IO) {
         refreshing.withLock {
             val have = loaded()
             try {
                 val manifest = get(manifestUrl) { SAFETY_JSON.decodeFromString(Manifest.serializer(), it.reader().readText()) }
+                if (manifest.version < (have.values.maxOfOrNull { it.version } ?: 0)) return@withLock false
                 val stale = manifest.files.filter { FILE_ID.matches(it.id) && (have[it.id]?.version ?: 0) < manifest.version }
-                val fresh = stale.associate { it.id to download(it) }
+                val staged = stale.associate { it.id to download(it) }
                 // A file the bake no longer makes has lost its source or its license.
                 val gone = have.keys - manifest.files.map { it.id }.toSet()
-                gone.forEach { file(it).delete() }
-                grids = have - gone + fresh
-                fresh.isNotEmpty() || gone.isNotEmpty()
+                replace(have, staged, gone)
+                staged.isNotEmpty() || gone.isNotEmpty()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                dir().listFiles { f -> f.name.endsWith(".tmp") }?.forEach { it.delete() }
                 grids = null // some files may have been swapped before the failure: look again
                 false
             }
@@ -93,18 +105,27 @@ class CrimeGridStore(private val dir: () -> File, private val http: OkHttpClient
         return true
     }
 
-    /** Fetches one file beside its place and opens it there first, so a bad download never replaces a good file. */
-    private fun download(entry: Entry): CrimeGrid {
-        val target = file(entry.id)
-        val staged = File(target.path + ".tmp")
+    /** Swaps the files and the open grids in one step: [loaded] waits for it. */
+    @Synchronized private fun replace(have: Map<String, CrimeGrid>, staged: Map<String, File>, gone: Set<String>) {
+        val fresh = staged.mapValues { (id, from) ->
+            if (!from.renameTo(file(id))) throw IOException("$id: not saved")
+            CrimeGrid.open(file(id))
+        }
+        gone.forEach { file(it).delete() }
+        grids = have - gone + fresh
+    }
+
+    /** Fetches one file beside its place and opens it there, so a bad download never replaces a working file. */
+    private fun download(entry: Entry): File {
+        val staged = File(file(entry.id).path + ".tmp")
         try {
             get(entry.url) { body -> staged.outputStream().use { body.copyTo(it) } }
             if (staged.length() != entry.sizeBytes) throw IOException("${entry.id}: ${staged.length()} bytes")
             CrimeGrid.open(staged)
-            if (!staged.renameTo(target)) throw IOException("${entry.id}: not saved")
-            return CrimeGrid.open(target)
-        } finally {
+            return staged
+        } catch (e: Exception) {
             staged.delete()
+            throw e
         }
     }
 

@@ -9563,7 +9563,9 @@ published yet, so the app has the bundled files only.
   Only when it is false can `layerData` add something.
 - **Store.** `CrimeGridStore.refresh` runs once per launch, only while Safety notes is on and low data
   mode off (`SafetyNotes.refreshGrid`). It downloads every file with a newer version, checks its size and
-  opens it before it replaces the old one, and deletes a file the manifest no longer lists. All
+  opens it. When all are there, the files and the open grids are swapped in one step, and a lookup that ran
+  meanwhile is done again. A file the manifest no longer lists is deleted. A manifest older than the files on
+  the phone is ignored, because an app can ship a newer bake than the last published one. All
   files are fetched wherever the user is, so the request does not tell the place.
 - **US agency table.** `us-agencies.tsv` is `us_agencies.tsv` with the newest 12 months from the
   FBI's monthly file. A row keeps its bundled year when a month is missing, when an agency with

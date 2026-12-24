@@ -172,4 +172,33 @@ class CrimeGridTest {
         assertEquals(0, store.squares(view).size)
         assertEquals(0, dir.list()!!.size)
     }
+
+    @Test fun `a published bake older than the bundled one changes nothing`() = runBlocking {
+        val shipped = Shipped(7, mapOf("crime-us.bin" to davis(7), "crime-ca.bin" to davis(7)))
+        val store = CrimeGridStore({ dir }, http, shipped)
+        publish(6)
+        assertFalse(store.refresh("https://x/m.json"))
+        assertEquals(setOf("crime-us.bin", "crime-ca.bin", "bundled.txt"), dir.list()!!.toSet())
+        assertEquals(7, CrimeGrid.open(File(dir, "crime-us.bin")).version)
+    }
+
+    @Test fun `the squares stay readable while a refresh is loading its files`() = runBlocking {
+        publish(1)
+        var during: Int? = null
+        lateinit var store: CrimeGridStore
+        val watched = OkHttpClient.Builder().addInterceptor { chain ->
+            // The second file is asked for when the first is on the phone.
+            if (chain.request().url.toString() == "https://x/us2.bin") during = runBlocking { store.squares(view).size }
+            chain.proceed(chain.request())
+        }.addInterceptor(http.interceptors.single()).build()
+        store = CrimeGridStore({ dir }, watched)
+        store.refresh("https://x/m.json")
+        val longer = davis(20_261_224)
+        replies["https://x/us.bin"] = longer
+        replies["https://x/us2.bin"] = longer
+        replies["https://x/m.json"] = """{"version":20261224,"files":[{"id":"us","url":"https://x/us.bin","sizeBytes":${longer.size}},{"id":"us2","url":"https://x/us2.bin","sizeBytes":${longer.size}}]}""".toByteArray()
+        assertTrue(store.refresh("https://x/m.json"))
+        assertEquals(2, during)
+        assertEquals(2, store.squares(view).size)
+    }
 }
