@@ -2,6 +2,8 @@ package app.vela.core.safety
 
 import app.vela.core.model.LatLng
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -10,9 +12,12 @@ import java.time.LocalDate
 
 /**
  * North America sources: each saved real reply (core/src/test/resources/safety/na_*.json, trimmed
- * only to stay small; values untouched) parses to the expected counts and categories, a malformed
+ * only to stay small) parses to the expected counts and categories, a malformed
  * reply gives no data without throwing, and the profile box holds a known point of the city but not
  * a point ~200 km away. Expected numbers were read off the live replies on 2026-11-30.
+ *
+ * The Nashville, Baltimore and Tampa layers also publish the victim or the officer of a report. Their
+ * replies here hold only the fields the parser reads, with the day and the point rounded.
  *
  * ArcGIS fakes answer only the first page: a real second page holds different rows, never the same
  * reply again.
@@ -224,6 +229,17 @@ class SafetyNorthAmericaTest {
         assertEquals(17, counts(d)[SafetyCategory.VIOLENCE])
         assertEquals(9, counts(d)[SafetyCategory.VEHICLE])
         assertEquals(4, counts(d)[SafetyCategory.ROBBERY])
+    }
+
+    @Test fun `the saved replies of layers that describe people hold only what the parser reads`() {
+        val layers = mapOf(
+            "nashville" to NorthAmericaLayers.nashville(), "baltimore" to NorthAmericaLayers.baltimore(), "tampa" to NorthAmericaLayers.tampa(),
+        )
+        for ((id, layer) in layers) {
+            val features = parseObject(res("na_$id.json"))!!["features"] as JsonArray
+            val held = features.flatMap { ((it as JsonObject)["attributes"] as JsonObject).keys }.toSet()
+            assertEquals(id, (layer.textFields + layer.dateField + listOfNotNull(layer.hourField)).toSet(), held)
+        }
     }
 
     // ---------- Multi-year ArcGIS ----------
