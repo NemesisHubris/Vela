@@ -121,6 +121,7 @@ class SafetyRepository(
     private val failures = HashMap<String, Long>()
     private val recent = HashMap<String, Pair<Long, List<RecentIncident>>>()
     private val sourceFailures = HashMap<String, Long>()
+    private val cornerFailures = HashMap<String, Long>()
 
     /**
      * True while [profile]'s source failed a load or its city totals within [SOURCE_WAIT_MS]: every cell of that profile
@@ -136,6 +137,12 @@ class SafetyRepository(
     @Synchronized private fun markSourceFailed(profile: SafetyProfile) {
         if (profile.sourceId != "uk-police") sourceFailures[profile.id] = clock()
     }
+
+    /** True while [profile]'s source failed at a map corner within [CORNER_WAIT_MS]. Only the corners of other views skip it: its own places still ask. */
+    @Synchronized private fun cornerWaiting(profile: SafetyProfile): Boolean =
+        cornerFailures[profile.id].let { it != null && clock() - it in 0 until CORNER_WAIT_MS }
+
+    @Synchronized private fun markCornerFailed(profile: SafetyProfile) { cornerFailures[profile.id] = clock() }
 
     /** Background refreshes and late exposure refinements; never blocks a published answer. */
     private val refreshScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -525,7 +532,8 @@ class SafetyRepository(
     /**
      * The source at the box center decides what the view shows. When it has reports, the sources at the corners add theirs, so a view across a
      * city limit is filled on both sides; a corner that has only area figures adds nothing. [SafetyResult.Empty] when no source holds the center
-     * or its source has nothing there.
+     * or its source has nothing there. A corner's source is asked only when the circle reaches its boxes, and a failure there never holds it
+     * back for its own places.
      */
     suspend fun layerData(south: Double, west: Double, north: Double, east: Double): SafetyResult<LayerData> {
         val center = LatLng((south + north) / 2, centerLng(west, east))
@@ -543,32 +551,33 @@ class SafetyRepository(
         }
 
         val corners = listOf(LatLng(south, west), LatLng(south, east), LatLng(north, west), LatLng(north, east))
-        val others = corners.mapNotNull { layerProfile(it) }.distinctBy { it.sourceId }.filter { it.sourceId != main.sourceId }
-        val otherResults = coroutineScope { others.map { async { loadForLayer(it, req) } }.awaitAll() }
+        val others = corners.mapNotNull { layerProfile(it) }.distinctBy { it.sourceId }
+            .filter { it.sourceId != main.sourceId && it.within(req.radiusM, center) }
+        val otherResults = coroutineScope { others.map { async { loadCorner(it, req) } }.awaitAll() }
 
         val windowStart = req.window.currentStart.toEpochDay()
         val to = req.window.end.toEpochDay()
         val records = ArrayList<CrimeRecord>()
-        val answered = ArrayList<SafetyProfile>()
+        val seen = HashMap<Long, MutableList<CrimeRecord>>()
         var fromDay = Long.MIN_VALUE
         var partial = halfDiagM > LAYER_RADIUS_M || SafetyResult.Failed in otherResults
 
-        fun add(profile: SafetyProfile, data: PointData) {
+        fun add(data: PointData) {
             val yearStart = data.currentFromDay ?: windowStart
             // The newest rows come first, so a list that was cut starts at its oldest record.
             val from = if (data.truncated) maxOf(yearStart, data.records.minOfOrNull { it.epochDay } ?: yearStart) else yearStart
-            data.records.filterTo(records) {
-                it.lat in south..north && lngInBox(it.lng, west, east) && it.epochDay in from..to &&
-                    answered.none { p -> p.contains(LatLng(it.lat, it.lng)) } // two sources may both list a crime near their border
+            val added = data.records.filter {
+                it.lat in south..north && lngInBox(it.lng, west, east) && it.epochDay in from..to && !takeSame(seen, it)
             }
-            answered += profile
+            added.forEach { seen.getOrPut(sameKey(it)) { ArrayList() } += it } // after the filter: two like reports of one source are two crimes
+            records += added
             fromDay = maxOf(fromDay, from)
             partial = partial || data.partial
         }
-        add(main, mainData)
-        others.zip(otherResults).forEach { (profile, result) ->
-            ((result as? SafetyResult.Data)?.value as? PointData)?.let { add(profile, it) }
-        }
+        add(mainData)
+        otherResults.forEach { result -> ((result as? SafetyResult.Data)?.value as? PointData)?.let { add(it) } }
+        // One start for the whole view: a side whose list was cut must not look calmer than the side that has the year.
+        records.removeAll { it.epochDay < fromDay }
         return SafetyResult.Data(LayerData.Points(records, mainData.periodLabel, fromDay, to, partial))
     }
 
@@ -580,6 +589,27 @@ class SafetyRepository(
         val result = load(sources.getValue(profile.sourceId), req)
         if (result == SafetyResult.Failed) markSourceFailed(profile)
         return result
+    }
+
+    /** [loadForLayer] for a corner of the view. */
+    private suspend fun loadCorner(profile: SafetyProfile, req: SafetyRequest): SafetyResult<SafetyData> {
+        if (sourceWaiting(profile) || cornerWaiting(profile)) return SafetyResult.Failed
+        val result = load(sources.getValue(profile.sourceId), req)
+        if (result == SafetyResult.Failed) markCornerFailed(profile)
+        return result
+    }
+
+    private fun sameKey(r: CrimeRecord): Long = r.epochDay * SafetyCategory.entries.size + r.category.ordinal
+
+    /**
+     * True when another source already gave [r]: same day, same kind, within [SAME_REPORT_M]. The match is used up, so two reports here
+     * are never both dropped for one there.
+     */
+    private fun takeSame(seen: Map<Long, MutableList<CrimeRecord>>, r: CrimeRecord): Boolean {
+        val like = seen[sameKey(r)] ?: return false
+        val i = like.indexOfFirst { SafetyScorer.distanceM(it.lat, it.lng, r.lat, r.lng) <= SAME_REPORT_M }
+        if (i >= 0) like.removeAt(i)
+        return i >= 0
     }
 
     /** Last 7 days of exact-point police incidents near the place (CityAlert), kept 15 minutes; empty when none or on failure. */
@@ -612,6 +642,12 @@ class SafetyRepository(
 
         /** How long a source whose load or city totals failed is skipped by every cell and map-layer box. */
         const val SOURCE_WAIT_MS = 30L * 60_000
+
+        /** How long the corners of map views skip a source that failed at one. */
+        const val CORNER_WAIT_MS = 60_000L
+
+        /** Two sources' reports of one day and kind this close are one crime: each city moves a point to its own block or crossing. */
+        const val SAME_REPORT_M = 100.0
 
         /** The widest circle a map view asks a source for. */
         const val LAYER_RADIUS_M = 12_000

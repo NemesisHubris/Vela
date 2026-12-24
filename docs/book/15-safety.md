@@ -100,7 +100,10 @@ disclaimer. A route card shows the same warning for its destination. **Settings 
   fails is skipped by every cell and map box for 30 minutes; one that says it has nothing at a place is skipped for that place only. A city row in the bundle is finer than a region row and answers first. The United
   States fallback is worded by what it is: "city level", "county level" or "state level". Each step is logged.
 - **Map views.** The source at the center of a close view decides what is drawn. When it has reports, the report sources at the
-  view's corners add theirs, so a view across a city limit is filled on both sides, and a report near the border is drawn once.
+  view's corners add theirs, so a view across a city limit is filled on both sides. A report both cities list (same day and kind,
+  within 100 m) is drawn once. All sides start on the same day, the latest any of them reaches, so a cut list does not look calmer than
+  its neighbor. A corner's source is asked only when the 12 km circle reaches its city, and a failure there makes the corners skip it
+  for a minute; its own places still ask it.
 - **Neighborhood shading.** An area view paints up to 36 blocks, each from the 275 m cell in its corner. In a zoom 11 view of
   Sacramento 67% of the cells get their own label that way, and 70% of the High ones do not read High. `SafetyHoods.shapesIn`
   gives the neighborhoods' own outlines and labels instead: every cell inside an outline is right, which is 83% of the cells
