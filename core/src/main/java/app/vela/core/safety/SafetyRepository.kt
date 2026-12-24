@@ -300,9 +300,8 @@ class SafetyRepository(
         val c = snap(p)
         val profiles = SafetyProfiles.matching(c, placeIso)
         bakedAt(profiles, c)?.let { (profile, square) ->
-            storedSince(square, profile, c)?.let { return it }
             if (!isCurrent(square)) refreshScope.launch { assessThrough(profiles, c, p, placeIso) }
-            return SafetyScorer.scoreSquare(square, c, profile.cityName, clock())
+            return bakedAnswer(square, profile, c)
         }
         return assessThrough(profiles, c, p, placeIso)
     }
@@ -312,7 +311,7 @@ class SafetyRepository(
         val c = snap(p)
         val hood = if (preferHood) hoodAssess(p) else null
         val a = hood ?: bakedAt(SafetyProfiles.matching(c, placeIso), c)?.let { (profile, square) ->
-            storedSince(square, profile, c) ?: SafetyScorer.scoreSquare(square, c, profile.cityName, clock())
+            bakedAnswer(square, profile, c)
         } ?: cachedRaw(p, placeIso)
         return classified(p, a, placeIso)
     }
@@ -324,10 +323,27 @@ class SafetyRepository(
         return profile to square
     }
 
-    /** The stored live answer for [c] when it was asked for after [square] was baked. */
-    private fun storedSince(square: CrimeSquare, profile: SafetyProfile, c: LatLng): SafetyAssessment? {
-        val bakedOn = square.bakedOn ?: return pointCachedQuiet(profile, c)
-        return pointCachedQuiet(profile, c)?.takeIf { Instant.ofEpochMilli(it.computedAtMs).atZone(ZoneOffset.UTC).toLocalDate() > bakedOn }
+    /** The answer from [square], with the details of a stored live answer; once the bake is old, a live answer from after it comes first. */
+    private fun bakedAnswer(square: CrimeSquare, profile: SafetyProfile, c: LatLng): SafetyAssessment {
+        val live = pointCachedQuiet(profile, c)
+        if (live != null && !isCurrent(square)) {
+            val bakedOn = square.bakedOn
+            if (bakedOn == null || Instant.ofEpochMilli(live.computedAtMs).atZone(ZoneOffset.UTC).toLocalDate() > bakedOn) return live
+        }
+        val baked = SafetyScorer.scoreSquare(square, c, profile.cityName, clock())
+        return if (live == null) baked else SafetyScorer.withDetails(baked, live)
+    }
+
+    /**
+     * [shown], an answer from a baked square, with the details only the live feed has ([SafetyScorer.withDetails]). Asks the feed unless its
+     * answer is stored. Null when [shown] is not from a square or the feed has no answer: what is on screen stays.
+     */
+    suspend fun details(shown: SafetyAssessment, p: LatLng, placeIso: String? = null): SafetyAssessment? {
+        if (shown.sourceId != SafetyScorer.SQUARE_SOURCE) return null
+        val c = snap(p)
+        val profile = SafetyProfiles.matching(c, placeIso).firstOrNull { it.sourceId in sources }?.takeIf { it.listsReports } ?: return null
+        if (pointCachedQuiet(profile, c) == null) assessThrough(listOf(profile), c, p, placeIso)
+        return pointCachedQuiet(profile, c)?.let { SafetyScorer.withDetails(shown, it) }
     }
 
     /** True while the feed behind [square] can hardly have a month the bake did not. */

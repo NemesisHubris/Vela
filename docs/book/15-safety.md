@@ -115,8 +115,8 @@ oldest go first, and "Clear history" and Android's Clear cache delete them.
 
 `crime-grid.yml` counts police feeds into map squares, so the phone can answer from its own storage. The files ship in the app
 (590 KB), and a newer bake is downloaded at launch once a release has one; none is published yet. A place inside a square is
-answered at once, also offline. The live feed is asked only where there is no square, or behind the answer when the bake is over 45
-days old. The Safety map layer does not draw the squares yet. [SPEC 7.8](../../SPEC.md#78-crime-grid) has the file format and the rules.
+answered at once, also offline. The live feed is asked where there is no square, and behind the answer for the busiest hours or when the
+bake is over 45 days old. The Safety map layer does not draw the squares yet. [SPEC 7.8](../../SPEC.md#78-crime-grid) has the file format and the rules.
 
 A square is 1/200 of a degree on each side, about 550 m north to south. The files hold counts per square and kind of crime for
 the newest 12 full months, never a single report or its position. A square that is missing means no report or no source, so it
@@ -126,8 +126,9 @@ On a desktop JVM in December 2026, with live police servers for comparison, one 
 London, Philadelphia, Dallas or Chicago took 6.5 to 26 seconds from the feeds and 0.7 to 4.1 ms from the files. The first read after an
 install copies and opens the files, 0.3 seconds there. Phone times have not been measured.
 
-A square's figures cover the square and not a 300 m circle, so its counts differ a little from the feed's. It has no busiest
-hours, because the files hold no times.
+A square's figures cover the square and not a 300 m circle, so its counts differ a little from the feed's. The files hold no
+times, so the busiest hours come from the live feed: it is asked behind an open place sheet or safety page, and they appear when
+it answers. The level and the counts stay as they were.
 
 To add a feed, add its line to `tools/crime-sources.json` with its license and the page that states it, then try it with
 `python3 scripts/build-crime-grid.py --only <id> --out out --labels labels.tsv`. `labels.tsv` lists how each of the feed's own
