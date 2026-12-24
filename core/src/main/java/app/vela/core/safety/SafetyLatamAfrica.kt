@@ -48,25 +48,27 @@ class ColombiaSource(private val fetcher: SafetyFetcher) : SafetySource {
         return out
     }
 
-    override suspend fun load(req: SafetyRequest): SafetyData? {
-        val city = CITIES.values.firstOrNull { inBox(req.center, it.box) } ?: return null
+    override suspend fun load(req: SafetyRequest) = (loadResult(req) as? SafetyResult.Data)?.value
+
+    override suspend fun loadResult(req: SafetyRequest): SafetyResult<SafetyData> {
+        val city = CITIES.values.firstOrNull { inBox(req.center, it.box) } ?: return SafetyResult.Empty
         // The 12 months ending with the window (the tables ran to Oct 2026 when read, so Nov 2026 is absent).
         val want = (1..12).map { ym(req.window.end.minusMonths(it.toLong())) }.toSet()
-        val wantFrom = want.min() ?: return null
-        val wantTo = want.max() ?: return null
+        val wantFrom = want.min() ?: return SafetyResult.Failed
+        val wantTo = want.max() ?: return SafetyResult.Failed
         val from = "$wantFrom-01"
         val to = req.window.end.toString()
-        val hom = parseYm(fetcher.get(aggUrl(HOMICIDE, city.code, from, to))) ?: return null
-        val per = parseYm(fetcher.get(aggUrl(HURTO_PERSONAS, city.code, from, to))) ?: return null
-        val veh = parseYm(fetcher.get(aggUrl(HURTO_VEHICULOS, city.code, from, to))) ?: return null
+        val hom = parseYm(fetcher.get(aggUrl(HOMICIDE, city.code, from, to))) ?: return SafetyResult.Failed
+        val per = parseYm(fetcher.get(aggUrl(HURTO_PERSONAS, city.code, from, to))) ?: return SafetyResult.Failed
+        val veh = parseYm(fetcher.get(aggUrl(HURTO_VEHICULOS, city.code, from, to))) ?: return SafetyResult.Failed
         fun sum(m: Map<String, Int>): Int = want.filter { it >= wantFrom }.sumOf { m[it] ?: 0 }
         // One lagging (or empty) table must not emit a zero for its category: every table
         // needs at least 9 of the 12 months. A partial year is still scored, but the
         // national reference is scaled to the months actually covered, with their labels.
         fun cov(m: Map<String, Int>): Int = want.count { (m[it] ?: 0) > 0 }
-        if (cov(hom) < 9 || cov(per) < 9 || cov(veh) < 9) return null
+        if (cov(hom) < 9 || cov(per) < 9 || cov(veh) < 9) return SafetyResult.Failed
         val covered = want.filter { (hom[it] ?: 0) + (per[it] ?: 0) + (veh[it] ?: 0) > 0 }.sorted()
-        if (covered.size < 9) return null
+        if (covered.size < 9) return SafetyResult.Failed
         val counts = HashMap<SafetyCategory, Int>()
         counts[SafetyCategory.VIOLENCE] = sum(hom)
         counts[SafetyCategory.THEFT_PERSON] = sum(per)
@@ -75,10 +77,10 @@ class ColombiaSource(private val fetcher: SafetyFetcher) : SafetySource {
         else NATIONAL_PER_1000.mapValues { it.value * covered.size / 12.0 }
         val lo = SafetyScorer.monthLabel(LocalDate.parse(covered.first() + "-01"))
         val hi = SafetyScorer.monthLabel(LocalDate.parse(covered.last() + "-01"))
-        return AreaData(
+        return SafetyResult.Data(AreaData(
             id, city.name, AreaUnit.MUNICIPALITY, counts, city.residents,
             ref, "the Colombian national rate", "$lo to $hi", TRACKED,
-        )
+        ))
     }
 
     companion object {
@@ -410,12 +412,14 @@ class MexicoSource(
         }
     }
 
-    override suspend fun load(req: SafetyRequest): SafetyData? {
-        val city = CITIES.firstOrNull { inBox(req.center, it.box) } ?: return null
-        val (_, rows) = rows() ?: return null
-        if (rows.isEmpty()) return null
+    override suspend fun load(req: SafetyRequest) = (loadResult(req) as? SafetyResult.Data)?.value
+
+    override suspend fun loadResult(req: SafetyRequest): SafetyResult<SafetyData> {
+        val city = CITIES.firstOrNull { inBox(req.center, it.box) } ?: return SafetyResult.Empty
+        val (_, rows) = rows() ?: return SafetyResult.Failed
+        if (rows.isEmpty()) return SafetyResult.Failed
         val header = rows[0].first
-        if (header.size < 9) return null
+        if (header.size < 9) return SafetyResult.Failed
         val nMonths = rows[0].second.size.coerceAtMost(12)
         // Months the file actually publishes (trailing all-zero months are not published yet).
         // The header row holds shared-string indices, not counts, so it stays out of the sums.
@@ -423,7 +427,7 @@ class MexicoSource(
         for ((_, nums) in rows.drop(1)) for (m in 0 until nMonths) national[m] += nums.getOrElse(m) { 0.0 }
         var last = -1
         for (m in 0 until nMonths) if (national[m] > 0) last = m
-        if (last < 8) return null
+        if (last < 8) return SafetyResult.Failed
         val counts = HashMap<SafetyCategory, Int>()
         val ref = HashMap<SafetyCategory, Double>()
         val nationalCat = HashMap<SafetyCategory, Double>()
@@ -436,12 +440,12 @@ class MexicoSource(
             nationalCat.merge(cat, n, Double::plus)
             if (strs[3].trimStart('0') in codes) counts.merge(cat, n.toInt(), Int::plus)
         }
-        if (counts.isEmpty() || counts.values.sum() == 0) return null
+        if (counts.isEmpty() || counts.values.sum() == 0) return SafetyResult.Failed
         for ((c, n) in nationalCat) ref[c] = n / MX_POP * 1000.0
         val year = rows.drop(1).firstOrNull { it.first[0].toIntOrNull() != null }?.first?.get(0)?.toInt() ?: 2026
         val lo = SafetyScorer.monthLabel(LocalDate.of(year, 1, 1))
         val hi = SafetyScorer.monthLabel(LocalDate.of(year, last + 1, 1))
-        return AreaData(id, city.name, AreaUnit.MUNICIPALITY, counts, city.residents, ref, "the Mexican national rate", "$lo to $hi", counts.keys.toSet())
+        return SafetyResult.Data(AreaData(id, city.name, AreaUnit.MUNICIPALITY, counts, city.residents, ref, "the Mexican national rate", "$lo to $hi", counts.keys.toSet()))
     }
 
     companion object {
@@ -540,30 +544,32 @@ class RioSource(private val fetcher: SafetyFetcher) : SafetySource {
         return city to state
     }
 
-    override suspend fun load(req: SafetyRequest): SafetyData? {
-        if (!inBox(req.center, BOX)) return null
+    override suspend fun load(req: SafetyRequest) = (loadResult(req) as? SafetyResult.Data)?.value
+
+    override suspend fun loadResult(req: SafetyRequest): SafetyResult<SafetyData> {
+        if (!inBox(req.center, BOX)) return SafetyResult.Empty
         // Suffix-size tail via a fixed start: the file only grows, so this always holds 12+ months.
-        val body = fetcher.get(URL, mapOf("Range" to "bytes=$TAIL_START-")) ?: return null
+        val body = fetcher.get(URL, mapOf("Range" to "bytes=$TAIL_START-")) ?: return SafetyResult.Failed
         // The tail is about 0.4 MB; a server that ignores Range sends the 7 MB file, which is refused rather than parsed.
         if (body.length > MAX_TAIL_CHARS) {
             runCatching { android.util.Log.w("VelaSafety", "br-isp: tail of ${body.length} chars refused (cap $MAX_TAIL_CHARS)") }
-            return null
+            return SafetyResult.Failed
         }
         val all = months(body)
-        if (all.size < 9) return null
+        if (all.size < 9) return SafetyResult.Failed
         val want = all.takeLast(12).toSet()
-        val (city, state) = parse(body, want) ?: return null
-        if (city.isEmpty() || city.values.sum() == 0) return null
-        val wantLo = want.min() ?: return null
-        val wantHi = want.max() ?: return null
+        val (city, state) = parse(body, want) ?: return SafetyResult.Failed
+        if (city.isEmpty() || city.values.sum() == 0) return SafetyResult.Failed
+        val wantLo = want.min() ?: return SafetyResult.Failed
+        val wantHi = want.max() ?: return SafetyResult.Failed
         val ref = HashMap<SafetyCategory, Double>()
         for ((c, n) in state) ref[c] = n / STATE_POP * 1000.0
         val lo = SafetyScorer.monthLabel(LocalDate.parse(wantLo.replace("m", "-") + "-01"))
         val hi = SafetyScorer.monthLabel(LocalDate.parse(wantHi.replace("m", "-") + "-01"))
-        return AreaData(
+        return SafetyResult.Data(AreaData(
             id, "Rio de Janeiro", AreaUnit.MUNICIPALITY, city, CITY_POP,
             ref, "the Rio de Janeiro state rate", "$lo to $hi", city.keys.toSet(),
-        )
+        ))
     }
 
     companion object {

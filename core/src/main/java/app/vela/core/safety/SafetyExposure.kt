@@ -1,9 +1,13 @@
 package app.vela.core.safety
 
-import app.vela.core.VelaConfig
-import app.vela.core.data.OpenServiceDials
+import app.vela.core.data.OverpassEndpoints
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runInterruptible
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import okhttp3.OkHttpClient
+import java.io.IOException
+import java.util.concurrent.TimeUnit
 
 /** Counts what stands around a place, the exposure proxy for "how many people and how much activity the offences came from". */
 fun interface ExposureSource {
@@ -12,14 +16,11 @@ fun interface ExposureSource {
 
 /**
  * Overpass `out count` over three sets inside the radius: amenity and shop nodes, building ways, transit stop nodes.
- * One request to the first mirror that answers, at most [maxAttempts] mirrors; null when none does (the scorer then
- * uses the city's typical circle and says the exposure adjustment was not applied). Overpass often times out, so a
- * short timeout lives in the [fetcher] the caller passes.
+ * One request through [OverpassEndpoints]; null when no mirror answers (the scorer then uses the city's typical circle
+ * and says the exposure adjustment was not applied). Overpass is often slow, so a mirror gets [CALL_TIMEOUT_SEC] at most.
  */
 class OverpassExposure(
-    private val fetcher: SafetyFetcher,
-    private val mirrors: () -> List<String> = { if (OpenServiceDials.overpassOff()) emptyList() else OpenServiceDials.overpassMirrors() },
-    private val maxAttempts: Int = 2,
+    private val http: OkHttpClient = OkHttpClient.Builder().callTimeout(CALL_TIMEOUT_SEC, TimeUnit.SECONDS).build(),
 ) : ExposureSource {
     fun query(lat: Double, lng: Double, r: Int): String {
         val a = "around:$r,${"%.5f".format(java.util.Locale.ROOT, lat)},${"%.5f".format(java.util.Locale.ROOT, lng)}"
@@ -28,13 +29,8 @@ class OverpassExposure(
             "(node($a)[highway=bus_stop];node($a)[railway~\"station|tram_stop|subway_entrance\"];node($a)[public_transport=stop_position];);out count;"
     }
 
-    override suspend fun at(lat: Double, lng: Double, radiusM: Int): Exposure? {
-        val q = enc(query(lat, lng, radiusM))
-        for (mirror in mirrors().take(maxAttempts)) {
-            val body = fetcher.get("$mirror?data=$q", mapOf("User-Agent" to VelaConfig.VELA_UA)) ?: continue
-            parse(body)?.let { return it }
-        }
-        return null
+    override suspend fun at(lat: Double, lng: Double, radiusM: Int): Exposure? = runInterruptible(Dispatchers.IO) {
+        OverpassEndpoints.run(http, query(lat, lng, radiusM)) { parse(it.string()) ?: throw IOException("not a count") }
     }
 
     fun parse(body: String): Exposure? {
@@ -46,5 +42,9 @@ class OverpassExposure(
         }
         if (totals.size < 3) return null
         return Exposure(pois = totals[0], buildings = totals[1], stops = totals[2])
+    }
+
+    private companion object {
+        const val CALL_TIMEOUT_SEC = 15L
     }
 }

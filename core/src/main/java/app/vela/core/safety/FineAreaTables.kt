@@ -166,7 +166,12 @@ class FineFirstSource(
     // Tokyo's fine level and its ward source name the same police table: say it once.
     override val attribution: String = if (base.attribution.contains(fineAttribution)) base.attribution else "$fineAttribution; ${base.attribution}"
 
-    override suspend fun load(req: SafetyRequest): SafetyData? = fine(req.center.lat, req.center.lng) ?: base.load(req)
+    override suspend fun load(req: SafetyRequest) = (loadResult(req) as? SafetyResult.Data)?.value
+
+    override suspend fun loadResult(req: SafetyRequest): SafetyResult<SafetyData> =
+        fine(req.center.lat, req.center.lng)?.let { SafetyResult.Data(it) }
+            ?: base.loadResult(req).let { if (it == SafetyResult.Failed && base is AreaTableSource) SafetyResult.Empty else it }
+
     override suspend fun cityTotals(window: SafetyWindow): Map<SafetyCategory, Int>? = base.cityTotals(window)
     override fun baselineKey(center: LatLng): String? = base.baselineKey(center)
     override suspend fun localBaseline(center: LatLng, window: SafetyWindow, exposure: ExposureSource?): CityBaseline? = base.localBaseline(center, window, exposure)

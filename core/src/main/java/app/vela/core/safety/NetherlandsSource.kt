@@ -16,22 +16,27 @@ class NetherlandsSource(private val fetcher: SafetyFetcher) : SafetySource {
     override val id = "nl-cbs"
     override val attribution = "Statistics Netherlands; PDOK"
 
-    override suspend fun load(req: SafetyRequest): SafetyData? {
+    override suspend fun load(req: SafetyRequest) = (loadResult(req) as? SafetyResult.Data)?.value
+
+    override suspend fun loadResult(req: SafetyRequest): SafetyResult<SafetyData> {
         val f = { d: Double -> "%.5f".format(java.util.Locale.ROOT, d) }
-        val geo = fetcher.get("https://api.pdok.nl/bzk/locatieserver/search/v3_1/reverse?lat=${f(req.center.lat)}&lon=${f(req.center.lng)}&type=gemeente&rows=1&distance=1&fl=gemeentecode,gemeentenaam") ?: return null
-        val doc = ((parseObject(geo)?.get("response") as? JsonObject)?.get("docs") as? JsonArray)?.firstOrNull() as? JsonObject ?: return null
-        val code = doc.s("gemeentecode")?.takeIf { it.length == 4 } ?: return null
-        val name = doc.s("gemeentenaam") ?: return null
+        val geo = fetcher.get("https://api.pdok.nl/bzk/locatieserver/search/v3_1/reverse?lat=${f(req.center.lat)}&lon=${f(req.center.lng)}&type=gemeente&rows=1&distance=1&fl=gemeentecode,gemeentenaam") ?: return SafetyResult.Failed
+        val docs = (parseObject(geo)?.get("response") as? JsonObject)?.get("docs") as? JsonArray ?: return SafetyResult.Failed
+        val doc = docs.firstOrNull() as? JsonObject ?: return SafetyResult.Empty
+        val code = doc.s("gemeentecode")?.takeIf { it.length == 4 } ?: return SafetyResult.Empty
+        val name = doc.s("gemeentenaam") ?: return SafetyResult.Empty
         val year = req.window.end.year - 1
+        var answered = false
         for (y in listOf(year, year - 1)) {
             val filter = "(RegioS eq 'GM$code' or RegioS eq 'NL01  ') and Perioden eq '${y}JJ00' and (" +
                 (listOf("T001161") + KINDS.keys).joinToString(" or ") { "SoortMisdrijf eq '$it'" } + ")"
             val url = "https://opendata.cbs.nl/ODataApi/odata/83648NED/TypedDataSet?\$filter=${enc(filter)}" +
                 "&\$select=RegioS,SoortMisdrijf,TotaalGeregistreerdeMisdrijven_1,GeregistreerdeMisdrijvenPer1000Inw_3"
             val rows = (fetcher.get(url)?.let { parseObject(it) }?.get("value") as? JsonArray) ?: continue
-            fromRows(rows, code, name, y)?.let { return it }
+            answered = true
+            fromRows(rows, code, name, y)?.let { return SafetyResult.Data(it) }
         }
-        return null
+        return if (answered) SafetyResult.Empty else SafetyResult.Failed
     }
 
     internal fun fromRows(rows: JsonArray, code: String, name: String, year: Int): AreaData? {

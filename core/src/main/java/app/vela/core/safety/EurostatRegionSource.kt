@@ -102,12 +102,14 @@ class EurostatRegionSource(
 
     private val cache = HashMap<String, Pair<Long, AreaData>>()
 
-    override suspend fun load(req: SafetyRequest): SafetyData? {
+    override suspend fun load(req: SafetyRequest) = (loadResult(req) as? SafetyResult.Data)?.value
+
+    override suspend fun loadResult(req: SafetyRequest): SafetyResult<SafetyData> {
         val found = EuRegionData.regionAt(req.center.lat, req.center.lng)
         // The municipal table also holds Ceuta and Melilla, which the NUTS outlines leave out.
-        if (found == null || found.country == "ES") spainFirst?.load(req)?.let { return it }
-        val region = found ?: return null
-        synchronized(cache) { cache[region.code] }?.takeIf { clock() - it.first in 0 until CACHE_MS }?.let { return it.second }
+        if (found == null || found.country == "ES") spainFirst?.load(req)?.let { return SafetyResult.Data(it) }
+        val region = found ?: return SafetyResult.Empty
+        synchronized(cache) { cache[region.code] }?.takeIf { clock() - it.first in 0 until CACHE_MS }?.let { return SafetyResult.Data(it.second) }
         val live = fetcher.get(liveUrl(region.code, region.country, region.year))?.let { liveYears(it, region.code, region.country) }
             ?.filterKeys { it > region.year }?.maxByOrNull { it.key }
         val snapRef = EuRegionData.table.refs[region.country]?.get(region.year)
@@ -119,9 +121,9 @@ class EurostatRegionSource(
                 EuCells(snapRef.residents.toDouble(), snapRef.violence?.toDouble(), snapRef.robbery?.toDouble(), snapRef.vehicle?.toDouble()),
             )
             else -> null
-        } ?: return null
+        } ?: return SafetyResult.Empty
         synchronized(cache) { cache[region.code] = clock() to data }
-        return data
+        return SafetyResult.Data(data)
     }
 
     private fun build(region: EuRegion, year: Int, own: EuCells, nat: EuCells): AreaData? {

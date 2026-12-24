@@ -111,7 +111,7 @@ object SafetyNotes {
     val repository: SafetyRepository by lazy {
         SafetyRepository(
             SafetySources.default(fetcher),
-            exposure = OverpassExposure(fetcher),
+            exposure = OverpassExposure(),
             cityAlert = CityAlertSource(fetcher),
             world = SafetyWorldSource(fetcher),
         )

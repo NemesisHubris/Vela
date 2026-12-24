@@ -1,7 +1,13 @@
 package app.vela.core.safety
 
+import app.vela.core.VelaConfig
+import app.vela.core.data.OverpassEndpoints
 import app.vela.core.model.LatLng
 import kotlinx.coroutines.runBlocking
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -107,7 +113,7 @@ class OpenDataSourcesTest {
         val two = FakeHttp { url -> if (url.contains("aaaa-1111")) null else ok("[]") }
         val both = SocrataSource("t", "T", SafetyFetcher(two), listOf(one, SocrataTable("d.example.org", "bbbb-2222", "cmplnt_fr_dt", "latitude", "longitude", "lat_lon", listOf("ofns_desc"))))
         assertNull(both.load(req)) // one table missing would score a part-year
-        assertEquals(1, two.urls.size)
+        assertEquals(2, two.urls.size)
         assertNull(SocrataSource("t", "T", SafetyFetcher(FakeHttp { null }), listOf(one)).load(req))
     }
 
@@ -145,10 +151,10 @@ class OpenDataSourcesTest {
         val ms = LocalDate.of(2026, 5, 1).toEpochDay() * 86_400_000L
         val http = FakeHttp { """{"features":[${feature(ms, "Assault")}],"exceededTransferLimit":true}""".let(::ok) }
         val d = ArcGisSource("t", "T", SafetyFetcher(http), layer).load(req) as PointData
-        assertEquals(ArcGisSource.MAX_PAGES, http.urls.size)
-        assertTrue(decoded(http.urls[1]).contains("resultOffset=1&"))
+        assertEquals(ArcGisSource.MAX_ROWS / ArcGisSource.PAGE, http.urls.size)
+        assertTrue(http.urls.any { decoded(it).contains("resultOffset=1&") })
         assertTrue(d.truncated)
-        assertEquals(ArcGisSource.MAX_PAGES, d.records.size)
+        assertEquals(http.urls.size, d.records.size)
     }
 
     @Test fun `arcgis city totals use grouped statistics`() = runBlocking {
@@ -163,23 +169,37 @@ class OpenDataSourcesTest {
 class SafetyExtrasTest {
     @Test fun `overpass counts come back as pois buildings stops in query order`() {
         val body = """{"elements":[{"type":"count","id":0,"tags":{"nodes":"664","ways":"0","relations":"0","total":"664"}},{"type":"count","id":0,"tags":{"nodes":"0","ways":"836","relations":"0","total":"836"}},{"type":"count","id":0,"tags":{"nodes":"4","ways":"0","relations":"0","total":"4"}}]}"""
-        val e = OverpassExposure(SafetyFetcher(FakeHttp { null })).parse(body)!!
+        val e = OverpassExposure().parse(body)!!
         assertEquals(664, e.pois)
         assertEquals(836, e.buildings)
         assertEquals(4, e.stops)
-        assertNull(OverpassExposure(SafetyFetcher(FakeHttp { null })).parse("""{"elements":[]}"""))
-        assertNull(OverpassExposure(SafetyFetcher(FakeHttp { null })).parse("<html>busy</html>"))
+        assertNull(OverpassExposure().parse("""{"elements":[]}"""))
+        assertNull(OverpassExposure().parse("<html>busy</html>"))
     }
 
-    @Test fun `overpass tries the next mirror once and then gives up`() = runBlocking {
-        val good = """{"elements":[{"type":"count","tags":{"total":"1"}},{"type":"count","tags":{"total":"2"}},{"type":"count","tags":{"total":"3"}}]}"""
-        val http = FakeHttp { url -> if (url.startsWith("https://a.example")) null else ok(good) }
-        val ex = OverpassExposure(SafetyFetcher(http), { listOf("https://a.example/i", "https://b.example/i", "https://c.example/i") }, maxAttempts = 2)
-        assertEquals(3, ex.at(38.5, -121.7, 300)!!.stops)
-        assertEquals(2, http.urls.size)
-        val dead = FakeHttp { null }
-        assertNull(OverpassExposure(SafetyFetcher(dead), { listOf("https://a.example/i", "https://b.example/i", "https://c.example/i") }).at(38.5, -121.7, 300))
-        assertEquals(2, dead.urls.size)
+    @Test fun `overpass is asked through the shared mirrors, which stay quiet after every one refused`() = runBlocking {
+        val asked = ArrayList<String>()
+        fun net(reply: (String) -> Pair<Int, String>) = OkHttpClient.Builder().addInterceptor { chain ->
+            asked += chain.request().url.host
+            assertEquals(VelaConfig.VELA_UA, chain.request().header("User-Agent"))
+            val (code, body) = reply(chain.request().url.host)
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(code).message("x").body(body.toResponseBody()).build()
+        }.build()
+        val counts = """{"elements":[{"type":"count","tags":{"total":"1"}},{"type":"count","tags":{"total":"2"}},{"type":"count","tags":{"total":"3"}}]}"""
+        OverpassEndpoints.resetCooldown()
+        try {
+            val first = net { if (it == "overpass-api.de") 200 to "<html>busy</html>" else 200 to counts }
+            assertEquals(3, OverpassExposure(first).at(38.5, -121.7, 300)!!.stops)
+            assertEquals(2, asked.size)
+            asked.clear()
+            val refusing = OverpassExposure(net { 429 to "" })
+            assertNull(refusing.at(38.5, -121.7, 300))
+            val spent = asked.size
+            assertNull(refusing.at(38.5, -121.7, 300))
+            assertEquals(spent, asked.size)
+        } finally {
+            OverpassEndpoints.resetCooldown()
+        }
     }
 
     @Test fun `cityalert keeps exact police points that map to a category and drops press items and calls for service`() {

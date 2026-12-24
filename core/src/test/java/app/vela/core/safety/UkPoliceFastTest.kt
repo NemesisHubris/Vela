@@ -22,7 +22,7 @@ class UkPoliceFastTest {
     private fun crimes(n: Int, month: String, cat: String = "violent-crime") =
         ok((0 until n).joinToString(",", "[", "]") { crime(cat, month) })
 
-    @Test fun `point months use a small poly box and the heat radius keeps the wide request`() = runBlocking {
+    @Test fun `point months use a small poly box`() = runBlocking {
         val http = FakeHttp { url ->
             if (url.contains("crime-last-updated")) ok("""{"date":"2026-09-01"}""")
             else crimes(2, url.substringAfter("date="))
@@ -35,11 +35,6 @@ class UkPoliceFastTest {
         assertEquals(13, http.urls.size) // plus one last-updated
         assertTrue(crimes.first(), crimes.all { it.contains("poly=") && it.contains("date=") })
         assertTrue(crimes.first(), crimes.first().contains("poly=51.50407,-0.12649"))
-        val wide = src.load(SafetyRequest(grid, window, 600)) as PointData
-        assertEquals(12, wide.monthsCovered)
-        val wideUrls = http.urls.filter { it.contains("crimes-street") }.drop(12)
-        assertEquals(12, wideUrls.size)
-        assertTrue(wideUrls.first(), wideUrls.all { it.contains("lat=51.50000&lng=-0.12000") && !it.contains("poly=") })
     }
 
     @Test fun `a 429 is retried for that month without backing off the host`() = runBlocking {

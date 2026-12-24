@@ -54,8 +54,8 @@ class OkHttpSafetyHttp(
     private val maxBytes: Long = 8L * 1024 * 1024,
     private val maxStreamBytes: Long = 32L * 1024 * 1024,
 ) : SafetyHttp {
-    /** A streamed body can take longer than the client's call timeout; the caller's own deadline ends it. */
-    private val streamClient by lazy { client.newBuilder().callTimeout(0, TimeUnit.SECONDS).build() }
+    /** A large reply can take longer than the client's timeouts, to start as well as to arrive (a year of New York or Chicago starts after 20 seconds when nobody asked lately); the caller's own deadline ends it. */
+    private val streamClient by lazy { client.newBuilder().callTimeout(0, TimeUnit.SECONDS).readTimeout(0, TimeUnit.SECONDS).build() }
 
     override suspend fun get(url: String, headers: Map<String, String>, body: String?): SafetyReply? =
         exchange(client, request(url, headers, body)) { r ->

@@ -129,14 +129,16 @@ class VancouverSource(
 
     private val lock = kotlinx.coroutines.sync.Mutex()
 
-    override suspend fun load(req: SafetyRequest): SafetyData? {
-        val rows = all(req.window) ?: return null
+    override suspend fun load(req: SafetyRequest) = (loadResult(req) as? SafetyResult.Data)?.value
+
+    override suspend fun loadResult(req: SafetyRequest): SafetyResult<SafetyData> {
+        val rows = all(req.window) ?: return SafetyResult.Failed
         val near = rows.filter { SafetyScorer.distanceM(req.center.lat, req.center.lng, it.lat, it.lng) <= req.radiusM }
-        if (near.isEmpty()) return null
-        return PointData(
+        if (near.isEmpty()) return SafetyResult.Empty
+        return SafetyResult.Data(PointData(
             id, near, req.window.periodLabel(),
             monthsCovered = 12, priorYearCovered = false, tracked = TRACKED,
-        )
+        ))
     }
 
     override suspend fun cityTotals(window: SafetyWindow): Map<SafetyCategory, Int>? {

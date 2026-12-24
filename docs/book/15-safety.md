@@ -13,7 +13,10 @@ disclaimer. A route card shows the same warning for its destination. **Settings 
 
 - **Street level, England, Wales and Northern Ireland.** `data.police.uk`, one request per month for the last 12 months,
   at most three at a time, over a box 450 m either side of the place. The newest published month is read from
-  `crime-last-updated`, asked once per session and kept 6 hours.
+  `crime-last-updated`, asked once per session and kept 6 hours. The map covers its view with squares of 4 km, because the service
+  refuses a box with more than 10,000 crimes, and spends at most 36 requests on them: a view 12 km around central London shows the
+  newest month, a view 2 km around it twelve. Greater Manchester Police sends the service nothing, so a place there gets no
+  street-level answer.
 - **Other point and district sources.** Open city and national datasets, each wired to the area it covers
   (`SafetyProfiles`), several in North America, Europe, Asia-Pacific and Latin America.
 - **Europe by region .** Eurostat's police-recorded offences table (`crim_gen_reg`, keyless) answers 31 countries
@@ -28,7 +31,7 @@ disclaimer. A route card shows the same warning for its destination. **Settings 
   (290 municipalities), Brazil (5,319 municipalities), India (36 states and territories) and Mexico (32 states), about 1.9 billion
   residents in all. Each table is bundled (190 KB gzipped together); a place finds its area by a bundled outline or one keyless lookup
   that is cached, so panning costs nothing. Every kind a table lacks stays off: Japan feeds Violence only, Taiwan feeds Robbery, Vehicle
-  and snatch thefts, Brazil feeds Violence and Vehicle. Figures are one year (India is 2022, the newest NCRB release) and are read
+  and snatch thefts, Brazil feeds Violence only. Figures are one year (India is 2022, the newest NCRB release) and are read
   against the same table's own state or national rate. Where a city source exists (Rio, Sao Paulo, the six Mexican cities, Toronto,
   Montreal, Vancouver, Ottawa) it is listed first and keeps its answer. Spain (433 municipalities, the first half of 2026), Malaysia (132 areas) and Costa Rica (84 cantons) joined the same day, then Colombia (1,118 municipalities), Peru (1,769 districts), South Korea (226 districts), Chile (341 comunas), Singapore (30 police centers), the Australian Capital Territory (109 suburbs) and Buenos Aires city (15 comunas). A table with only general theft shows a "Theft" row, never "Pickpocketing". Uruguay (19 departments) and the Northern Territory (25 areas) followed, and a place inside a big park such as Central Park now reads the neighborhood around it. The crime tables bundle 739 KB gzipped in all.
 - **Western Australia by police district.** The state's terms allow personal use of its figures, so none is bundled: when a place
@@ -83,7 +86,9 @@ disclaimer. A route card shows the same warning for its destination. **Settings 
   rate does not flag every address in it. Coarse wording names the area, never "here".
 - **England and Wales detail.** Each force has its own baseline relative to London's; with no force named there is no answer
   rather than London's rates. A year with no offense of any kind means the API does not serve that area and is no answer.
-  Failed months are retried twice; more than two failed months is no answer. A UK answer is stored 14 days, shown at once on a
+  Failed months are retried twice; more than two failed months is no answer. A force that sent nothing for a month still leaves a few
+  records of its neighbors in the box, so a month with under a twentieth of the usual month's count is left out and the period says so
+  (Cardiff and Nottingham end in September 2026, London in October). Below 20 crimes a month a quiet month and a missing one look alike. A UK answer is stored 14 days, shown at once on a
   reopen and refreshed in the background after 7.
 - **Fallback order.** Point, then neighborhood (a live district source, else the bundled neighborhood table), then every other
   source whose box holds the place, then the bundled region tables, then the world table's city, then its country. A place is
@@ -91,7 +96,7 @@ disclaimer. A route card shows the same warning for its destination. **Settings 
   answer for the place (a French source asked about Barcelona, a street feed that is down) hands over to the next profile
   that holds it; a profile of a country-wide source is skipped when the place is in another country (the address country, else
   the outlines), so Barcelona and Milan reach the Spanish municipal table and the Italian region table, and Brussels the Belgian
-  region table. A municipality-wide agency source gives way to the bundled neighborhood table, and a live source whose load
+  region table. A live source whose load
   fails is skipped by every cell and map box for 30 minutes; one that says it has nothing at a place is skipped for that place only. A city row in the bundle is finer than a region row and answers first. The United
   States fallback is worded by what it is: "city level", "county level" or "state level". Each step is logged.
 - **Map views.** The source at the center of a close view decides what is drawn. When it has reports, the report sources at the
@@ -133,13 +138,21 @@ different source happened to answer.
 Every live request passes `SafetyFetcher`: a 25 second limit, a pause per host after three failures in a row, and `openDataUrls`
 from the remote settings, which can move or stop any address here without a release (SPEC 11, Community services). The place is
 rounded to the center of its grid cell before anything is asked. No source needs an account or a captcha, and no key is written in
-Vela. The FBI's Crime Data Explorer hands every visitor of its page a key: `FbiPageKey` reads it from the page's script when a
-figure is wanted (24 US cities with no neighborhood table or police feed), keeps it in memory, and reads it again when the service
-refuses it. The service answers 503 to about half of the questions nobody asked lately, so a 503 is asked again up to three times. The script is about 3 MB. Queensland's crime map worked the same way, but its page has closed, so Queensland
-answers from the city and country tables. Low data mode asks for nothing live.
+Vela. Low data mode asks for nothing live.
 
 A large reply can be read as it arrives (`SafetyFetcher.stream`, up to 32 MB and 60 seconds) instead of being held as text (up to 8 MB).
 A reply over the cap counts as failed, so a cut list never passes for a whole one.
+
+A place asks a source for two years, to compare one with the other; the map asks for one. A source gives its newest rows first and stops
+at a cap: 50,000 for a Socrata table, 64,000 for an ArcGIS layer, 32,000 for a CKAN one. New York and San Francisco reach it on a view 12 km around the
+center and then draw about the last two and six months. A city split over several tables is asked for the newest first, and an older
+one adds nothing from before the day a cut table reaches, so no gap is left in the middle. Philadelphia is read from the city's CARTO
+service, which answers a year within 12 km in three seconds. Kansas City lists a row for every person in a report, so its reports are
+counted, not its rows. Washington, DC keeps one layer per year, and a year the app does not know
+is found by its name in the service's list. A source says "nothing here" apart from "no reply" (`SafetyResult`), so a place in an
+empty suburb never holds back the rest of its city.
+
+The count of buildings, shops and stops around a place goes through the same Overpass mirrors as the rest of the app (SPEC 11).
 
 ## Limits
 
@@ -162,14 +175,14 @@ See SPEC 5.10.
 **A close view with no police feed.** A US city that publishes no incident data (Davis is the fixture) used to draw nothing
 at zoom 12. It now draws the city, county or state the view center is in, tinted by its own level, with a pill that says what
 is shown: "Davis: Low · city data, 2025". The figures come from the FBI's "Offenses Known to Law Enforcement" tables for
-2025, bundled as `us_agencies.tsv` (8,684 city agencies, 2,540 county sheriffs, 50 state rows; 300 KB gzipped). The figure is tinted over a circle at once and over the
+2025, bundled as `us_agencies.tsv` (8,687 city agencies, 2,540 county sheriffs, 50 state rows; 300 KB gzipped). The figure is tinted over a circle at once and over the
 city's or county's own boundary when Nominatim has it (`UsOutlineSource`, asked once per place). A point resolves to the city whose circle holds it, else the county's sheriff, else the
 state. The label is the one the place sheet shows for the same place, because both read the same row through the same
 classifier. Chips: Violence and Theft work (theft is larceny-theft); Car break-ins stays off, because the table has motor
 vehicle theft and no theft-from-vehicle count. Limits: a county sheriff's figure covers the unincorporated area and the cities
 that contract with it, and its resident count is an estimate; a state figure is the sum of its city agencies; Florida and
-North Dakota use 2024 where the 2025 tables are thin; 286 of the 8,970 city agencies did not match a Census place by name and
-are missing (the large consolidated cities among them already have their own bundled rows).
+North Dakota use 2024 where the 2025 tables are thin; 283 of the 8,970 city agencies did not match a Census place by name and
+are missing. Jacksonville, Louisville and Indianapolis police the county around them too, so each has a circle the size of its county.
 
 **The zoomed-out layer.** Levels are pale yellow, orange and deep purple (light to dark), so they read apart in a color-blind
 simulation as well as in hue; fills are light with a thin border of the same hue. Land that has only country figures is tinted

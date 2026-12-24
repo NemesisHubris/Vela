@@ -111,9 +111,11 @@ class SaoPauloSource(
         }.maxByOrNull { it.year }?.takeIf { it.h + it.r + it.v > 0 }
     }
 
-    override suspend fun load(req: SafetyRequest): SafetyData? {
-        val m = SaoPauloData.muniAt(req.center.lat, req.center.lng) ?: return null
-        synchronized(cache) { cache[m.sspId] }?.takeIf { clock() - it.first in 0 until CACHE_MS }?.let { return it.second }
+    override suspend fun load(req: SafetyRequest) = (loadResult(req) as? SafetyResult.Data)?.value
+
+    override suspend fun loadResult(req: SafetyRequest): SafetyResult<SafetyData> {
+        val m = SaoPauloData.muniAt(req.center.lat, req.center.lng) ?: return SafetyResult.Empty
+        synchronized(cache) { cache[m.sspId] }?.takeIf { clock() - it.first in 0 until CACHE_MS }?.let { return SafetyResult.Data(it.second) }
         val snap = SaoPauloData.table
         val live = newest(fetcher.get("$API/OcorrenciasAnuais/recuperaDadosMunicipio?idMunicipio=${m.sspId}"))
         // Same year for the place and the reference: the state figure is read only when the place's own reply came.
@@ -121,14 +123,14 @@ class SaoPauloSource(
         val year = if (live != null && st != null) live.year else snap.year
         val place = if (live != null && st != null) mapOf(SafetyCategory.VIOLENCE to live.h, SafetyCategory.ROBBERY to live.r, SafetyCategory.VEHICLE to live.v) else m.counts
         val state = if (live != null && st != null) mapOf(SafetyCategory.VIOLENCE to st.h, SafetyCategory.ROBBERY to st.r, SafetyCategory.VEHICLE to st.v) else snap.state.counts
-        if (place.values.sum() == 0 || snap.state.residents <= 0 || m.residents <= 0) return null
+        if (place.values.sum() == 0 || snap.state.residents <= 0 || m.residents <= 0) return SafetyResult.Empty
         val ref = state.mapValues { it.value.toDouble() / snap.state.residents * 1000.0 }
         val data = AreaData(
             id, m.name, AreaUnit.MUNICIPALITY, place, m.residents, ref, "the Sao Paulo state rate",
             String.format(Locale.US, "%d", year), place.keys.toSet(),
         )
         synchronized(cache) { cache[m.sspId] = clock() to data }
-        return data
+        return SafetyResult.Data(data)
     }
 
     companion object {

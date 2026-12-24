@@ -83,17 +83,19 @@ class DenmarkSource(private val fetcher: SafetyFetcher) : SafetySource {
     override val id = "dk-statbank"
     override val attribution = "Statistics Denmark"
 
-    override suspend fun load(req: SafetyRequest): SafetyData? {
-        val city = nearestEuro(CITIES, req.center.lat, req.center.lng) ?: return null
+    override suspend fun load(req: SafetyRequest) = (loadResult(req) as? SafetyResult.Data)?.value
+
+    override suspend fun loadResult(req: SafetyRequest): SafetyResult<SafetyData> {
+        val city = nearestEuro(CITIES, req.center.lat, req.center.lng) ?: return SafetyResult.Empty
         val year = req.window.end.year - 1
         for (y in listOf(year, year - 1)) {
             val body = fetcher.get(
                 ENDPOINT,
                 body = """{"table":"straf11","format":"JSONSTAT","variables":[{"code":"OMRÅDE","values":["${city.code}","000"]},{"code":"OVERTRÆD","values":["12","1380","1328","1339","1345","3410"]},{"code":"Tid","values":["${y}K1","${y}K2","${y}K3","${y}K4"]}]}""",
             ) ?: continue
-            fromBody(body, city, y)?.let { return it }
+            fromBody(body, city, y)?.let { return SafetyResult.Data(it) }
         }
-        return null
+        return SafetyResult.Failed
     }
 
     internal fun fromBody(body: String, city: EuroCity, year: Int): AreaData? {
@@ -145,17 +147,19 @@ class NorwaySource(private val fetcher: SafetyFetcher) : SafetySource {
     override val id = "no-ssb"
     override val attribution = "Statistics Norway"
 
-    override suspend fun load(req: SafetyRequest): SafetyData? {
-        val city = nearestEuro(CITIES, req.center.lat, req.center.lng) ?: return null
+    override suspend fun load(req: SafetyRequest) = (loadResult(req) as? SafetyResult.Data)?.value
+
+    override suspend fun loadResult(req: SafetyRequest): SafetyResult<SafetyData> {
+        val city = nearestEuro(CITIES, req.center.lat, req.center.lng) ?: return SafetyResult.Empty
         val y = req.window.end.year
         for (iv in listOf("${y - 2}-${y - 1}", "${y - 3}-${y - 2}")) {
             val body = fetcher.get(
                 ENDPOINT,
                 body = """{"query":[{"code":"Gjerningssted","selection":{"filter":"item","values":["${city.code}","0"]}},{"code":"LovbruddKrim","selection":{"filter":"item","values":["4AAAAA-4ZZZZz"]}},{"code":"ContentsCode","selection":{"filter":"item","values":["AnmeldteLovbrudd","AnmLovbrPer1000"]}},{"code":"Tid","selection":{"filter":"item","values":["$iv"]}}],"response":{"format":"json"}}""",
             ) ?: continue
-            fromRows(pxRows(body) ?: continue, city, iv)?.let { return it }
+            fromRows(pxRows(body) ?: continue, city, iv)?.let { return SafetyResult.Data(it) }
         }
-        return null
+        return SafetyResult.Failed
     }
 
     internal fun fromRows(rows: List<Pair<List<String>, List<String>>>, city: EuroCity, interval: String): AreaData? {
@@ -203,17 +207,19 @@ class FinlandSource(private val fetcher: SafetyFetcher) : SafetySource {
     override val id = "fi-statfin"
     override val attribution = "Statistics Finland, StatFin recorded offences by municipality"
 
-    override suspend fun load(req: SafetyRequest): SafetyData? {
-        val city = nearestEuro(CITIES, req.center.lat, req.center.lng) ?: return null
+    override suspend fun load(req: SafetyRequest) = (loadResult(req) as? SafetyResult.Data)?.value
+
+    override suspend fun loadResult(req: SafetyRequest): SafetyResult<SafetyData> {
+        val city = nearestEuro(CITIES, req.center.lat, req.center.lng) ?: return SafetyResult.Empty
         val year = req.window.end.year - 1
         for (y in listOf(year, year - 1, year - 2)) {
             val body = fetcher.get(
                 ENDPOINT,
                 body = """{"query":[{"code":"timeperiod_y","selection":{"filter":"item","values":["$y"]}},{"code":"alue_23_20230101","selection":{"filter":"item","values":["${city.code}","SSS"]}},{"code":"rikokset_74_20211209","selection":{"filter":"item","values":["211T213","121T122","101T103a0103","101T103a0106"]}},{"code":"contentscode","selection":{"filter":"item","values":["rikokset_lkm"]}}],"response":{"format":"json"}}""",
             ) ?: continue
-            fromRows(pxRows(body) ?: continue, city, y)?.let { return it }
+            fromRows(pxRows(body) ?: continue, city, y)?.let { return SafetyResult.Data(it) }
         }
-        return null
+        return SafetyResult.Failed
     }
 
     internal fun fromRows(rows: List<Pair<List<String>, List<String>>>, city: EuroCity, year: Int): AreaData? {
@@ -283,10 +289,12 @@ class IrelandSource(
         return b
     }
 
-    override suspend fun load(req: SafetyRequest): SafetyData? {
-        val city = nearestEuro(CITIES, req.center.lat, req.center.lng) ?: return null
-        val b = body() ?: return null
-        return fromBody(b, city)
+    override suspend fun load(req: SafetyRequest) = (loadResult(req) as? SafetyResult.Data)?.value
+
+    override suspend fun loadResult(req: SafetyRequest): SafetyResult<SafetyData> {
+        val city = nearestEuro(CITIES, req.center.lat, req.center.lng) ?: return SafetyResult.Empty
+        val b = body() ?: return SafetyResult.Failed
+        return fromBody(b, city)?.let { SafetyResult.Data(it) } ?: SafetyResult.Failed
     }
 
     internal fun fromBody(body: String, city: EuroCity): AreaData? {
@@ -376,10 +384,12 @@ class CzechiaSource(private val fetcher: SafetyFetcher) : SafetySource {
     fun urlFor(code: String, from: LocalDate, to: LocalDate): String =
         "https://kriminalita.policie.gov.cz/api/v2/municipality/$code/delicts?from=$from&to=$to&types=$TYPES"
 
-    override suspend fun load(req: SafetyRequest): SafetyData? {
-        val city = nearestEuro(CITIES, req.center.lat, req.center.lng) ?: return null
-        val body = fetcher.get(urlFor(city.code, req.window.currentStart, req.window.end)) ?: return null
-        val rows = (parseObject(body)?.get("data") as? JsonObject)?.get("rows") as? JsonArray ?: return null
+    override suspend fun load(req: SafetyRequest) = (loadResult(req) as? SafetyResult.Data)?.value
+
+    override suspend fun loadResult(req: SafetyRequest): SafetyResult<SafetyData> {
+        val city = nearestEuro(CITIES, req.center.lat, req.center.lng) ?: return SafetyResult.Empty
+        val body = fetcher.get(urlFor(city.code, req.window.currentStart, req.window.end)) ?: return SafetyResult.Failed
+        val rows = (parseObject(body)?.get("data") as? JsonObject)?.get("rows") as? JsonArray ?: return SafetyResult.Failed
         val records = ArrayList<CrimeRecord>()
         for (e in rows) {
             val o = e as? JsonObject ?: continue
@@ -391,12 +401,12 @@ class CzechiaSource(private val fetcher: SafetyFetcher) : SafetySource {
             val day = isoDay(o.s("date")) ?: continue
             records += CrimeRecord(lat, lng, cat, day, isoHour(o.s("date")), cat == SafetyCategory.WEAPONS)
         }
-        if (records.isEmpty()) return null
-        return PointData(
+        if (records.isEmpty()) return SafetyResult.Empty
+        return SafetyResult.Data(PointData(
             id, records, req.window.periodLabel(),
             monthsCovered = 12, priorYearCovered = false,
             currentFromDay = req.window.currentStart.toEpochDay(), tracked = TRACKED,
-        )
+        ))
     }
 
     internal fun catFor(types: List<Int>): SafetyCategory? {
@@ -444,18 +454,20 @@ class PolandSource(private val fetcher: SafetyFetcher) : SafetySource {
     override val id = "pl-police"
     override val attribution = "Polish Police Headquarters via dane.gov.pl (CC0)"
 
-    override suspend fun load(req: SafetyRequest): SafetyData? {
-        val city = nearestEuro(CITIES, req.center.lat, req.center.lng) ?: return null
+    override suspend fun load(req: SafetyRequest) = (loadResult(req) as? SafetyResult.Data)?.value
+
+    override suspend fun loadResult(req: SafetyRequest): SafetyResult<SafetyData> {
+        val city = nearestEuro(CITIES, req.center.lat, req.center.lng) ?: return SafetyResult.Empty
         val counts = HashMap<SafetyCategory, Int>()
         val ref = HashMap<SafetyCategory, Double>()
         var year: String? = null
         val veh = HashMap<SafetyCategory, Int>()
         val vehRef = HashMap<SafetyCategory, Double>()
         for ((url, cats) in FILES) {
-            val body = fetcher.get(url) ?: return null
-            val table = parseCsv(body) ?: return null
+            val body = fetcher.get(url) ?: return SafetyResult.Failed
+            val table = parseCsv(body) ?: return SafetyResult.Failed
             if (year == null) year = table.year
-            if (table.year != year) return null // all four files must describe the same year
+            if (table.year != year) return SafetyResult.Failed // all four files must describe the same year
             // Mazowieckie rows carry a composite suffix (Warsaw + Radom HQs): prefix match.
             val c = table.local.entries.firstOrNull { it.key.startsWith(city.code) }?.value ?: continue
             for (cat in cats) {
@@ -477,8 +489,8 @@ class PolandSource(private val fetcher: SafetyFetcher) : SafetySource {
         for ((cat, n) in ref) {
             if (cat !in veh) ref[cat] = n * 1000.0 / NATIONAL_RESIDENTS
         }
-        if (counts.isEmpty() || year == null) return null
-        return AreaData(id, city.name, AreaUnit.MUNICIPALITY, counts, city.residents, ref, "the Polish national rate", year, counts.keys.toSet())
+        if (counts.isEmpty() || year == null) return SafetyResult.Failed
+        return SafetyResult.Data(AreaData(id, city.name, AreaUnit.MUNICIPALITY, counts, city.residents, ref, "the Polish national rate", year, counts.keys.toSet()))
     }
 
     internal class Table(val year: String, val local: Map<String, Int>, val national: Int?)
@@ -550,10 +562,12 @@ class ZurichSource(
         return b
     }
 
-    override suspend fun load(req: SafetyRequest): SafetyData? {
-        if (nearestEuro(CITIES, req.center.lat, req.center.lng) == null) return null
-        val b = body() ?: return null
-        return fromCsv(b)
+    override suspend fun load(req: SafetyRequest) = (loadResult(req) as? SafetyResult.Data)?.value
+
+    override suspend fun loadResult(req: SafetyRequest): SafetyResult<SafetyData> {
+        if (nearestEuro(CITIES, req.center.lat, req.center.lng) == null) return SafetyResult.Empty
+        val b = body() ?: return SafetyResult.Failed
+        return fromCsv(b)?.let { SafetyResult.Data(it) } ?: SafetyResult.Failed
     }
 
     internal fun fromCsv(body: String): AreaData? {
@@ -608,17 +622,19 @@ class BaselSource(private val fetcher: SafetyFetcher) : SafetySource {
     override val id = "ch-bs"
     override val attribution = "Canton of Basel-Stadt police statistics"
 
-    override suspend fun load(req: SafetyRequest): SafetyData? {
-        if (nearestEuro(CITIES, req.center.lat, req.center.lng) == null) return null
+    override suspend fun load(req: SafetyRequest) = (loadResult(req) as? SafetyResult.Data)?.value
+
+    override suspend fun loadResult(req: SafetyRequest): SafetyResult<SafetyData> {
+        if (nearestEuro(CITIES, req.center.lat, req.center.lng) == null) return SafetyResult.Empty
         val year = req.window.end.year - 1
         for (y in listOf(year, year - 1)) {
             val body = fetcher.get(
                 "https://data.bs.ch/api/v2/catalog/datasets/100508/records?where=" +
                     enc("gemeinde=\"Basel\" and jahr=date'$y-01-01'") + "&limit=100",
             ) ?: continue
-            fromBody(body, y)?.let { return it }
+            fromBody(body, y)?.let { return SafetyResult.Data(it) }
         }
-        return null
+        return SafetyResult.Failed
     }
 
     internal fun fromBody(body: String, year: Int): AreaData? {
