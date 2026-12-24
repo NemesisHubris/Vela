@@ -190,24 +190,16 @@ object SafetyCountryOutlines {
     }
 
     /**
-     * The land of every country whose box meets the view, by ISO code: the outer ring of each part (flat lat/lng pairs), thinned to
-     * at most [maxPoints] points a ring. A box that crosses the antimeridian (west greater than east) takes every longitude.
-     * The overview tints these under the finer figures so no land in view is left unshaded.
+     * The land of every country whose box meets the view, by ISO code: the outer ring of each part (flat lat/lng pairs). A box that
+     * crosses the antimeridian (west greater than east) takes every longitude. The world view tints these.
      */
-    fun landInView(south: Double, west: Double, north: Double, east: Double, maxPoints: Int): Map<String, List<DoubleArray>> {
+    fun landInView(south: Double, west: Double, north: Double, east: Double): Map<String, List<DoubleArray>> {
         val out = LinkedHashMap<String, ArrayList<DoubleArray>>()
         for (l in lands) {
             val b = l.box
             if (b[2] < south || b[0] > north) continue
             if (west <= east && (b[3] < west || b[1] > east)) continue
-            for (g in l.polygons) {
-                val r = g.firstOrNull() ?: continue
-                val n = r.size / 2
-                val step = ((n + maxPoints - 1) / maxPoints).coerceAtLeast(1)
-                val kept = (0 until n step step).toList()
-                if (kept.size < 3) continue
-                out.getOrPut(l.iso) { ArrayList() } += DoubleArray(kept.size * 2) { i -> r[2 * kept[i / 2] + i % 2] }
-            }
+            for (g in l.polygons) g.firstOrNull()?.takeIf { it.size >= 6 }?.let { out.getOrPut(l.iso) { ArrayList() } += it }
         }
         return out
     }

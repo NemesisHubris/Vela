@@ -110,8 +110,8 @@ What Vela Maps does today, one line per feature. How each one works is in [SPEC.
   breakdown, busiest hours, parking note, recent incidents, and source attribution. Settings >
   Places > "Safety notes" turns it off. Answers are kept on the phone for up to 30 days.
   The opt-in **Safety** map layer in Layers shades crime levels in real outlines (country, city or municipality, neighborhood) from bundled figures, so
-  color shows at once and offline, and shows, in three steps against the average nearby, single street reports close in where the
-  police publish them. A small legend says what the colors stand for, the period, and whether
+  color shows at once and offline, and shows, in three teal steps against the average nearby, single street reports close in where the
+  police publish them. A small legend says what the colors stand for, the level of the area under street reports, the period, and whether
   reports are loading, missing or did not load, with "Try again". Chips filter by kind (`All`,
   `Violence`, `Theft`, `Car break-ins`), and a tap on an area opens its safety page.
 

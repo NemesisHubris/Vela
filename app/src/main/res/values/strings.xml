@@ -1990,6 +1990,8 @@
     <!-- %1$s is a date: the source could not give all reports of the year. -->
     <string name="safety_reports_since">Against the average nearby, since %1$s</string>
     <string name="safety_reports_partial">Partial data</string>
+    <!-- Beside Fewer, Typical and More: the level (Low, Moderate, High) of the whole area. Must be short. -->
+    <string name="safety_reports_area_level">Area: %1$s</string>
     <string name="safety_reports_none">No street reports in this view</string>
     <string name="safety_reports_failed">Street reports did not load</string>
     <string name="safety_reports_failed_newer">Newer reports did not load</string>

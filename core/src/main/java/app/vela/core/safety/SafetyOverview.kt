@@ -53,22 +53,19 @@ object SafetyOverview {
     const val COUNTRY_BELOW = 4.5
     const val MAX_ITEMS = 800
 
-    /** Points a country outline is thinned to: a regional view draws a country in full detail, a world view in a rough one. */
-    const val BACKDROP_POINTS = 1500
-    const val COUNTRY_POINTS = 120
-
     /** A city circle's radius by its residents: 5 km at 100,000, 10 km at a million, 27 km at 12 million, so dense places stand out among large rural municipalities. */
     fun cityRadiusKm(residents: Long): Double = 3.0 + 2.2 * kotlin.math.sqrt(residents.coerceAtLeast(0L) / 100_000.0)
 
     /**
      * The country figures under the view: every land in the box tinted by its country's label (the same classifier line the
      * country dots use), so an area with no local figures reads as "country figures only", never as unshaded. Empty over open sea.
-     * [maxPoints] thins each outline: a regional view draws it in detail, a world view roughly.
+     * [detailed] is for a regional view and draws the coast to about 330 m ([LandShapes]); a world view takes the 2 km outlines.
      */
-    fun backdrop(south: Double, west: Double, north: Double, east: Double, maxPoints: Int = BACKDROP_POINTS): List<OverviewItem> {
+    fun backdrop(south: Double, west: Double, north: Double, east: Double, detailed: Boolean = true): List<OverviewItem> {
         val table = SafetyWorld.countries()
         val out = ArrayList<OverviewItem>()
-        for ((iso, rings) in SafetyCountryOutlines.landInView(south, west, north, east, maxPoints)) {
+        val land = if (detailed) LandShapes.inView(south, west, north, east) else SafetyCountryOutlines.landInView(south, west, north, east)
+        for ((iso, rings) in land) {
             val w = table[iso]
             val cls = SafetyClassifier.country(iso, w?.name ?: iso, w?.year) ?: continue
             val c = centers[iso]

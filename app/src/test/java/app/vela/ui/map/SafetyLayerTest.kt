@@ -103,6 +103,21 @@ class SafetyLayerTest {
         assertEquals(SafetyLayerLogic.Caption.AREAS, SafetyLayerLogic.caption(both, SafetyChip.CAR_BREAK_INS))
     }
 
+    @Test fun `street steps have their own colors and the legend names the level of the area under them`() {
+        for (dark in listOf(false, true)) {
+            val levels = CrimeLabel.entries.map { SafetyLayerLogic.fill(it, dark) }
+            assertTrue(ReportStep.entries.none { SafetyLayerLogic.fill(it, dark) in levels })
+        }
+        val more = SafetyReports(listOf(square(7716, -24299, 60)), 0, false)
+        val low = AreaFigure("Northern Ireland", CrimeLabel.LOW, FigureScope.COUNTRY, "2026", mapOf(SafetyCategory.VIOLENCE to CrimeLabel.MODERATE))
+        val state = SafetyMapState(answered = true, figure = low, reports = more)
+        assertEquals(CrimeLabel.LOW, SafetyLayerLogic.levelUnderStreets(state, SafetyChip.ALL))
+        assertEquals(CrimeLabel.MODERATE, SafetyLayerLogic.levelUnderStreets(state, SafetyChip.VIOLENCE))
+        val hood = SafetyHoods.shapesIn(38.57, -121.50, 38.58, -121.49).first()
+        assertEquals(hood.label, SafetyLayerLogic.levelUnderStreets(SafetyMapState(answered = true, reports = more, centerArea = hood), SafetyChip.ALL))
+        assertNull("levels on the map need no second mention", SafetyLayerLogic.levelUnderStreets(SafetyMapState(answered = true, figure = low), SafetyChip.ALL))
+    }
+
     @Test fun `a few street reports or a part of them never turn off the levels of the areas`() {
         val box = listOf(38.55, -121.52, 38.60, -121.47)
         val hoods = SafetyHoods.shapesIn(38.55, -121.52, 38.60, -121.47)

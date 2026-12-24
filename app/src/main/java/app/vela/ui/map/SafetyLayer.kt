@@ -100,6 +100,8 @@ data class SafetyMapState(
     val reportState: ReportState = ReportState.NONE,
     /** The box (south, west, north, east) a close view asked for; null in the overview. */
     val box: List<Double>? = null,
+    /** The outlined area at the center of a close view. */
+    val centerArea: HoodShape? = null,
 ) {
     /** True when the street reports take the place of the area levels, see [SafetyLayerLogic.replacesAreas]. */
     val streets: Boolean by lazy { overview == null && reports != null && SafetyLayerLogic.replacesAreas(reports, box, areas, figure) }
@@ -293,7 +295,7 @@ object SafetyLayerLogic {
 
     // ---------------------------------------------------------------- tints
 
-    /** The one ramp of the layer, at every zoom (see [SafetyPalette]). */
+    /** The one ramp of the levels, at every zoom (see [SafetyPalette]). */
     fun fill(label: CrimeLabel, dark: Boolean): String = when (label) {
         CrimeLabel.HIGH -> SafetyPalette.high(dark)
         CrimeLabel.MODERATE -> SafetyPalette.MODERATE
@@ -301,11 +303,11 @@ object SafetyLayerLogic {
         CrimeLabel.NONE -> SafetyPalette.NO_DATA
     }
 
-    /** The same ramp for street reports, which are never on the map together with the levels. */
+    /** Street reports have a ramp of their own: a block with more reports than its neighbors can lie in an area whose level is Low. */
     fun fill(step: ReportStep, dark: Boolean): String = when (step) {
-        ReportStep.MORE -> SafetyPalette.high(dark)
-        ReportStep.TYPICAL -> SafetyPalette.MODERATE
-        ReportStep.FEWER -> SafetyPalette.LOW
+        ReportStep.MORE -> SafetyPalette.more(dark)
+        ReportStep.TYPICAL -> SafetyPalette.typical(dark)
+        ReportStep.FEWER -> SafetyPalette.fewer(dark)
     }
 
     fun streetOpacity(step: ReportStep): Double = when (step) {
@@ -356,6 +358,11 @@ object SafetyLayerLogic {
             else -> levels
         }
     }
+
+    /** The level of the place under street reports, the one its safety page shows, for the legend to name beside their steps; null when nothing gives one. */
+    fun levelUnderStreets(state: SafetyMapState, chip: SafetyChip): CrimeLabel? =
+        if (!showsStreets(state, chip)) null
+        else state.figure?.let { labelUnder(it.label, it.byCategory, chip) } ?: state.centerArea?.let { labelUnder(it.label, it.byCategory, chip) }
 
     /** The legend's main line: what the colors stand for, or why there are none. */
     enum class Caption { LOADING, STREETS, COUNTRIES, CITIES, AREAS, FIGURE, NO_DATA }

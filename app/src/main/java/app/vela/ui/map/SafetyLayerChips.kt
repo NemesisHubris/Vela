@@ -164,7 +164,11 @@ private fun LevelLines(state: SafetyMapState, chip: SafetyChip, darkMap: Boolean
                     Text(stringResource(text), style = MaterialTheme.typography.labelMedium, maxLines = 1)
                 }
             }
-            if (caption == SafetyLayerLogic.Caption.STREETS && state.reports?.partial == true) Dim(stringResource(R.string.safety_reports_partial))
+            val level = SafetyLayerLogic.levelUnderStreets(state, chip)
+            when {
+                caption == SafetyLayerLogic.Caption.STREETS && state.reports?.partial == true -> Dim(stringResource(R.string.safety_reports_partial))
+                level != null -> Dim(stringResource(R.string.safety_reports_area_level, stringResource(word(level))))
+            }
         }
     }
     if (SafetyLayerLogic.reportLine(state, chip)) return ReportLine(state)

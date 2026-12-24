@@ -26,7 +26,31 @@ class SafetyOverviewBackdropTest {
         assertTrue(br!!.rings.isNotEmpty())
         val cls = SafetyClassifier.country("BR", "Brazil", SafetyWorld.countries()["BR"]?.year)!!
         assertEquals(cls.label, br.label)
-        assertTrue(br.rings.all { it.size / 2 <= SafetyOverview.BACKDROP_POINTS })
+    }
+
+    @Test fun `the coast of a regional view is where the coast is`() {
+        val land = LandShapes.inView(37.0, -123.5, 38.5, -121.5)["US"]!!
+        fun onLand(lat: Double, lng: Double) = land.any { SafetyCities.inRing(it, lat, lng) }
+        // Ocean Beach, the Marin Headlands and Oakland; then the water 1.5 km off Ocean Beach and the middle of the bay.
+        for ((lat, lng) in listOf(37.760 to -122.500, 37.840 to -122.520, 37.805 to -122.270)) assertTrue("$lat $lng", onLand(lat, lng))
+        for ((lat, lng) in listOf(37.760 to -122.530, 37.700 to -122.300)) assertTrue("$lat $lng", !onLand(lat, lng))
+    }
+
+    @Test fun `every country the lookup knows by outline has a drawn shape`() {
+        val drawn = LandShapes.inView(-90.0, -180.0, 90.0, 180.0).keys
+        assertEquals(emptySet<String>(), SafetyCountryOutlines.landInView(-90.0, -180.0, 90.0, 180.0).keys - drawn)
+    }
+
+    @Test fun `the cities beside a neighborhood table are shaded with their own level`() {
+        val (s, w, n, e) = listOf(37.70, -122.52, 37.95, -122.15)
+        val hoods = SafetyHoods.shapesIn(s, w, n, e)
+        val beside = UsNeighbors.beside(hoods, s, w, n, e)
+        val names = beside.map { it.name }
+        assertTrue("$names", names.containsAll(listOf("Berkeley", "Alameda", "Emeryville")))
+        assertTrue("$names", names.none { it == "San Francisco" || it == "Oakland" })
+        val berkeley = beside.first { it.name == "Berkeley" }
+        assertEquals(SafetyUsLocal.at(app.vela.core.model.LatLng(37.8716, -122.2727))!!.label, berkeley.label)
+        assertTrue("the same objects again", UsNeighbors.beside(hoods, s, w, n, e).zip(beside).all { (a, b) -> a === b })
     }
 
     @Test fun `open sea has no backdrop`() {
@@ -42,11 +66,11 @@ class SafetyOverviewBackdropTest {
         assertTrue(items.any { it.rings.isEmpty() && !it.dot })
     }
 
-    @Test fun `the country view shades the land of each country under its dot, thinned`() {
+    @Test fun `the country view shades the land of each country under its dot`() {
         val dots = SafetyOverview.items(OverviewTier.COUNTRY, 35.0, -10.0, 60.0, 30.0)
-        val land = SafetyOverview.backdrop(35.0, -10.0, 60.0, 30.0, SafetyOverview.COUNTRY_POINTS)
+        val land = SafetyOverview.backdrop(35.0, -10.0, 60.0, 30.0, detailed = false)
         assertTrue(dots.isNotEmpty() && dots.all { it.dot })
         assertTrue(land.size >= dots.size / 2)
-        assertTrue(land.all { it.rings.isNotEmpty() && it.rings.all { r -> r.size / 2 <= SafetyOverview.COUNTRY_POINTS } })
+        assertTrue(land.all { it.rings.isNotEmpty() })
     }
 }
