@@ -20,9 +20,9 @@ class SafetyLevelWordsTest {
 
     private fun check(p: LatLng, word: String, iso: String? = null) {
         val m = model(p, iso)
-        assertTrue("${m.heading} at $p", m.heading!!.startsWith("$word: "))
-        assertEquals(word, m.scopeWord)
-        assertTrue(m.caption!!, m.caption!!.contains("the whole ${word.lowercase()} of "))
+        assertTrue("${m.heading} at $p", m.heading!!.startsWith("$word: ") || (m.heading == m.area && m.area.contains(word, ignoreCase = true)))
+        assertEquals(word.lowercase(), m.scopeWord)
+        assertTrue(m.caption!!, m.caption!!.startsWith("These figures cover all of ${m.area}, not this spot."))
     }
 
     @Test fun `the noun comes from the words before level, and a label without that suffix has none`() {
@@ -57,7 +57,7 @@ class SafetyLevelWordsTest {
         for (p in listOf(LatLng(55.86375, -4.25125), LatLng(52.37375, 4.88125), LatLng(52.52125, 13.40625), LatLng(34.66875, 135.50125))) {
             val m = model(p)
             assertEquals("$p", FigureScope.NEIGHBOURHOOD, m.scope)
-            assertEquals("$p", "Neighborhood", m.scopeWord)
+            assertEquals("$p", "neighborhood", m.scopeWord)
         }
     }
 
@@ -70,6 +70,6 @@ class SafetyLevelWordsTest {
     @Test fun `Kampala reads the metropolitan police area`() {
         val m = model(LatLng(0.3136, 32.5811))
         assertEquals("Metro area: Kampala", m.heading)
-        assertTrue(m.caption!!, m.caption!!.contains("the whole metro area of Kampala"))
+        assertTrue(m.caption!!, m.caption!!.startsWith("These figures cover all of Kampala, not this spot."))
     }
 }

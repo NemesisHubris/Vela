@@ -60,7 +60,9 @@ class SafetyDistrictRatioTest {
         }
         val tokyo = SafetyPageModels.of(repo.assess(LatLng(35.6812, 139.7671))!!)!!
         assertEquals(CrimeLabel.LOW, tokyo.level)
-        assertEquals(SafetyPageModels.FEW_RESIDENTS_NOTE, tokyo.basis)
+        assertEquals(SafetyWords.ENGLISH.fewResidents(), tokyo.basis)
+        assertTrue(tokyo.countsOnly)
+        assertTrue(tokyo.figures.none { (it.line + it.detail).contains("per 100,000") })
         assertTrue(tokyo.figures.all { it.comparison == null })
     }
 }

@@ -83,7 +83,7 @@ class CanadaLevelsTest {
         val m = SafetyPageModels.of(a)!!
         assertEquals(FigureScope.PROVINCE, m.scope)
         assertEquals(SafetyTier.CITY, m.tier)
-        assertEquals("Province", m.scope.word)
+        assertEquals("province", m.scopeWord)
     }
 
     @Test fun `a territory reads its own figure`() = runBlocking {

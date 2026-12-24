@@ -3,6 +3,7 @@ package app.vela.core.safety
 import app.vela.core.data.OpenServiceDials
 import app.vela.core.net.GoogleTransport
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Call
@@ -20,6 +21,8 @@ import okio.Source
 import okio.buffer
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.resume
 import kotlin.math.min
 
@@ -206,6 +209,12 @@ class OkHttpSafetyHttp(
     }
 }
 
+/** While a coroutine runs with this, every [SafetyFetcher] call in it is refused and not counted: for reading what the phone already has. */
+object NoRequests : AbstractCoroutineContextElement(NoRequestsKey)
+
+/** The key of [NoRequests]. */
+object NoRequestsKey : CoroutineContext.Key<NoRequests>
+
 /**
  * Timeout and per-host backoff around a [SafetyHttp]. A host backs off only after [CONSECUTIVE_FAILURES]
  * consecutive failed requests (a lone 429 never quiets the host); the backoff starts at [backoffBaseMs]
@@ -236,6 +245,7 @@ class SafetyFetcher(
 
     /** The full reply (status and Retry-After included) with the same timeout and per-host backoff. Null only on socket failure, timeout or an active backoff. A throttled retry (429/503 with [countThrottle] false) never counts toward the host backoff; a 2xx always resets it. */
     suspend fun getWithStatus(url: String, headers: Map<String, String> = emptyMap(), body: String? = null, countThrottle: Boolean = true): SafetyReply? {
+        if (currentCoroutineContext()[NoRequestsKey] != null) return null
         val at = OpenServiceDials.openDataUrl(url) ?: return null
         if (backingOff(at)) return null
         synchronized(this) { requests++ }
@@ -271,6 +281,7 @@ class SafetyFetcher(
     suspend fun <T : Any> stream(
         url: String, headers: Map<String, String> = emptyMap(), body: String? = null, timeoutMs: Long = STREAM_TIMEOUT_MS, parse: (BufferedSource) -> T,
     ): T? {
+        if (currentCoroutineContext()[NoRequestsKey] != null) return null
         val at = OpenServiceDials.openDataUrl(url) ?: return null
         if (backingOff(at)) return null
         synchronized(this) { requests++ }
@@ -287,6 +298,7 @@ class SafetyFetcher(
 
     /** [get] for binary bodies, with the same timeout and per-host backoff (a null answer cannot tell a 403 from a dead socket, so it only starts a short backoff after a failure). */
     suspend fun getBytes(url: String, headers: Map<String, String> = emptyMap()): ByteArray? {
+        if (currentCoroutineContext()[NoRequestsKey] != null) return null
         val at = OpenServiceDials.openDataUrl(url) ?: return null
         if (backingOff(at)) return null
         synchronized(this) { requests++ }

@@ -13,7 +13,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** A table that publishes only an all-offenses total (Malawi's districts) reads "<district> · all reported offenses" and carries the one comparison. */
+/** A table that publishes only an all-offenses total (Malawi's districts) reads "<district> · all reported crime" and carries the one comparison. */
 class SafetyTotalsOnlyUiTest {
     private class Http : SafetyHttp {
         override suspend fun get(url: String, headers: Map<String, String>, body: String?): SafetyReply? = null
@@ -28,9 +28,9 @@ class SafetyTotalsOnlyUiTest {
         for (p in listOf(LatLng(-13.9626, 33.7741), LatLng(-13.0254, 33.4783), LatLng(-15.7861, 35.0058))) {
             val v = view(p)
             val line = SafetyUiLogic.secondLine(v)
-            assertTrue(line, line.endsWith(" · all crime"))
+            assertTrue(line, line.endsWith(" · all reported crime"))
             assertTrue(line, !line.contains("mostly") && !line.contains("figure"))
-            assertEquals(v.area + " · all crime", line)
+            assertEquals(v.area + " · all reported crime", line)
         }
     }
 

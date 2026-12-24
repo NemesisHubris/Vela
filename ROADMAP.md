@@ -239,7 +239,7 @@ On branches, waiting for checks on a phone or a car:
 - `feat/stop-continue`, on top of `feat/countdown-dismiss`: a drive waits at each stop it
   reaches, and the next leg starts on Continue, after 30 seconds, or when the car drives off.
 - Safety notes on place sheets, route cards and the safety page (SPEC 5.10), built, not yet checked
-  on a phone: the row coming back when the connection does, and a drive shrunk to the small window
+  on a phone: the row staying up offline and with two lines of text, and a drive shrunk to the small window
   with the safety page open. Also how fast the bundled crime grid answers on a phone, and its first
   download once a `crime-grid` release exists.
 

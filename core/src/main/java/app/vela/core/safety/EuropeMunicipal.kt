@@ -140,6 +140,9 @@ object EuropeMunicipal {
     ) : SafetySource {
         override val attribution: String = eurostat.attribution
 
+        override fun creditFor(data: SafetyData): String =
+            others.firstOrNull { (c, _) -> c.id == data.sourceId }?.second?.creditFor(data) ?: eurostat.creditFor(data)
+
         override suspend fun load(req: SafetyRequest): SafetyData? {
             for ((c, src) in others) {
                 if (c.id == self) continue
