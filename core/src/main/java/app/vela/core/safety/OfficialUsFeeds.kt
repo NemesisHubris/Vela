@@ -2,7 +2,7 @@ package app.vela.core.safety
 
 /**
  * Official US city and county feeds, one row each: the point sources of the towns in `us_towns_official.tsv`. Each has a year of dated
- * reports with a point. The 15 that could be compared with the FBI's robbery count for the same agency are within 30% of it. A feed that
+ * reports with a point. Those that could be compared with the FBI's robbery count for the same agency are within 30% of it. A feed that
  * puts its reports on the middle of a reporting area is left out: a place would read the whole area or nothing.
  * The areas follow the agencies' own borders, so these come before every feed that covers many towns.
  */
@@ -54,7 +54,6 @@ internal object OfficialUsFeeds {
         "san-buenaventura-ca" to nibrs("https://services.arcgis.com/dBVj4EXO3IdRPOqb/arcgis/rest/services/OpenData_Police_Crimes/FeatureServer/0", "Incident_Date_Start", "Offense_Category"),
         "yakima-wa" to nibrs("https://services5.arcgis.com/drBwGNA3YMS2QPJd/arcgis/rest/services/Crimes_public_fc349e427d9945729c4e985666b31686/FeatureServer/0", "reportdate", "nibrsoffense", "reporthour"),
         "duluth-mn" to ArcGisLayer("https://services.arcgis.com/DgKyOSWnVuXUe0Jp/arcgis/rest/services/Mapped_Crimes_view/FeatureServer/0", "Reported_DateTime", listOf("Crime_Description"), tracked = VRVW),
-        "woodland-ca" to nibrs("https://services5.arcgis.com/QfFJJU2FARaLlY26/arcgis/rest/services/Crimes_9ee49c37eaf04a0abe7d43eef61a7f3a/FeatureServer/0", "reportdate", "nibrsoffense"),
     )
 
     private val socrata: Map<String, SocrataTable> = mapOf(
