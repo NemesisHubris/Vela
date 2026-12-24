@@ -1,6 +1,7 @@
 package app.vela.core.safety
 
 import app.vela.core.model.LatLng
+import java.nio.ByteBuffer
 
 /** True when [outline] (south, west, north, east) touches the view. A view across the antimeridian has west greater than east. */
 internal fun boxMeetsView(outline: DoubleArray, south: Double, west: Double, north: Double, east: Double): Boolean =
@@ -30,4 +31,30 @@ internal fun pointInside(rings: List<DoubleArray>): LatLng {
 internal fun shapeOf(data: AreaData, rings: List<DoubleArray>, box: DoubleArray): HoodShape? {
     val reading = SafetyScorer.areaClassification(data, pointInside(rings)) ?: return null
     return HoodShape(data.areaName, reading.label, reading.labelsByCategory(), data.period, HoodCity.polygonsOf(rings), box)
+}
+
+/** Reads the packed rings of `us_outlines.bin` and `land_shapes.bin` from byte [at]: zigzag numbers in 7-bit groups, low group first. */
+internal class PackedSteps(private val data: ByteBuffer, private var at: Int) {
+    fun next(): Int {
+        var v = 0
+        var shift = 0
+        while (true) {
+            val b = data.get(at++).toInt()
+            v = v or ((b and 127) shl shift)
+            if (b >= 0) return (v ushr 1) xor -(v and 1)
+            shift += 7
+        }
+    }
+
+    /** A ring as flat lat, lng pairs: its number of points, then the steps from point to point in [unit] degrees. */
+    fun ring(unit: Double): DoubleArray {
+        var y = 0
+        var x = 0
+        val ring = DoubleArray(2 * next())
+        for (i in ring.indices step 2) {
+            y += next(); x += next()
+            ring[i] = y * unit; ring[i + 1] = x * unit
+        }
+        return ring
+    }
 }

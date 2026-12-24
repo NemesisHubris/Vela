@@ -151,6 +151,8 @@ are deleted when the app starts.
   once a month; the file and its time are kept with the safety answers, and a failed try is repeated after 30 minutes.
 - **Which country.** The outlines behind the lookup are one baked file (`outlines.bin`). A first world view of the map layer takes
   102 ms and 16 MB of allocations with it on a desktop JVM, against 154 ms and 59 MB when the same outlines were parsed from JSON.
+- **The coast on the map.** The zoomed-out map tints land from a finer file of its own (`land_shapes.bin`, Natural Earth 1:10m, public
+  domain, 817 KB, `tools/safety/land_shapes.py`), so the color follows the coast to about 330 m. The lookup keeps its 1 to 2 km outlines.
 - No Google request is ever made.
 
 ## The baked crime grid
@@ -254,7 +256,8 @@ work). Those are figures for a whole city or county: they belong on a sheet and 
   over the area shading would give one orange two meanings, a level here and a number of reports there, and a strength fitted to
   the screen changes a street's color with the view. So the areas keep only a gray outline there.
   The words are not Low, Moderate and High because the comparison is another one: a level is on the world scale, a square is
-  compared with the streets around it. The legend says in its second line what the comparison is and which months it covers, or that
+  compared with the streets around it. The steps are shades of teal for the same reason, and the legend names the level of the area beside
+  them ("Area: Low"): central Belfast has many blocks with more reports than the streets nearby in a Northern Ireland that is Low. The legend says in its second line what the comparison is and which months it covers, or that
   reports are loading, that there are none, or that they did not load, with a button to try again. A failed load never clears the area shading.
 
 ## The label: low, moderate or high
@@ -350,7 +353,8 @@ West Virginia use 2024 where the 2025 tables are thin. `tools/safety/us_areas.py
 simulation as well as in hue; fills are light with a thin border of the same hue. Land that has only country figures is tinted
 faintly with a dashed border and named "Country data" in the legend, so unshaded never reads as safe. City circles are sized
 by residents and drawn over the municipality fills, which fade below zoom 7. From zoom 9 a city whose areas
-are drawn has no circle, and US cities, Paris and Rome are drawn in their boundary instead. The layer writes no names: the map already has them. While the layer is on, its chips take the place of
+are drawn has no circle, and US cities, Paris and Rome are drawn in their boundary instead. The cities next to a US city with a
+neighborhood table are shaded too, each with its own level (`UsNeighbors`): Berkeley and Alameda beside Oakland. The layer writes no names: the map already has them. While the layer is on, its chips take the place of
 the category chips under the search bar.
 
 **Page content by tier (`SafetyPageModels`, `core/safety/SafetyPageModel.kt`).** The row and the page read one model built from the

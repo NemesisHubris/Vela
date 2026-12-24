@@ -53,7 +53,7 @@ def shapes(path):
     for i in range(count):
         p, row = head + i * size + 1, {}
         for name, width in fields:
-            row[name] = dbf[p:p + width].decode("utf8", "replace").strip()
+            row[name] = dbf[p:p + width].decode("utf8", "replace").strip("\0 ")
             p += width
         length = struct.unpack(">I", shp[pos + 4:pos + 8])[0] * 2
         body = shp[pos + 8:pos + 8 + length]
@@ -249,4 +249,5 @@ def main():
     print(len(outlines), "outlines,", len(packed), "bytes; rows with none:", dict(missed), "; added:", dict(added), file=sys.stderr)
 
 
-main()
+if __name__ == "__main__":
+    main()

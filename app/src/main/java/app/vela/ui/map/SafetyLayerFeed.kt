@@ -17,6 +17,7 @@ import app.vela.core.safety.SafetyRepository
 import app.vela.core.safety.SafetyResult
 import app.vela.core.safety.SafetyTier
 import app.vela.core.safety.SafetyUsLocal
+import app.vela.core.safety.UsNeighbors
 import app.vela.core.safety.UsScope
 import app.vela.ui.MemoryPressure
 import app.vela.ui.place.SafetyNotes
@@ -160,6 +161,7 @@ class SafetyFeed(
         shown.value = SafetyMapState(
             answered = true, areas = areas, figure = if (figure?.sameAs(before.figure) == true) before.figure else figure,
             reports = before.reports, reportState = before.reportState, box = boxOf(view),
+            centerArea = areas.firstOrNull { it.holds(view.centerLat, view.centerLng) },
         )
         val box = boxOf(view)
         val useful = !outlined || view.zoom >= SafetyLayerLogic.REPORTS_ZOOM
@@ -347,7 +349,7 @@ private object AppSafetyFigures : SafetyFigures {
 
     private fun overviewIn(tier: OverviewTier, box: List<Double>): SafetyOverviewShown {
         val (south, west, north, east) = box
-        val land = SafetyOverview.backdrop(south, west, north, east, if (tier == OverviewTier.CITY) SafetyOverview.BACKDROP_POINTS else SafetyOverview.COUNTRY_POINTS)
+        val land = SafetyOverview.backdrop(south, west, north, east, detailed = tier == OverviewTier.CITY)
         val filled = land.mapTo(HashSet()) { it.name }
         // A country whose land is tinted needs no dot; the dots are for the islands too small to have an outline here.
         val items = SafetyOverview.items(tier, south, west, north, east).filterNot { it.dot && it.name in filled }
@@ -356,7 +358,8 @@ private object AppSafetyFigures : SafetyFigures {
 
     override fun areas(view: LayerView): List<HoodShape> {
         val (south, west, north, east) = SafetyLayerLogic.wideBox(view, MIN_STEP)
-        return SafetyNotes.repository.shapesIn(south, west, north, east)
+        val shapes = SafetyNotes.repository.shapesIn(south, west, north, east)
+        return if (shapes.isEmpty()) shapes else shapes + UsNeighbors.beside(shapes, south, west, north, east)
     }
 
     override suspend fun figure(view: LayerView): AreaFigure? {
