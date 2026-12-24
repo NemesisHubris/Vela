@@ -138,6 +138,8 @@ counted, not its rows. Washington, DC keeps one layer per year, and a year the a
 is found by its name in the service's list. A source says "nothing here" apart from "no reply" (`SafetyResult`), so a place in an
 empty suburb never holds back the rest of its city.
 
+The count of buildings, shops and stops around a place goes through the same Overpass mirrors as the rest of the app (SPEC 11).
+
 ## Limits
 
 - Police-recorded counts are reports, not risk; places people visit but few live in score high on per-resident sources, which
