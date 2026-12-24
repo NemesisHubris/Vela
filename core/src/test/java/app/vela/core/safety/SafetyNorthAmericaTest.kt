@@ -238,11 +238,20 @@ class SafetyNorthAmericaTest {
             "memphis" to NorthAmericaLayers.memphis(), "raleigh" to NorthAmericaLayers.raleigh(), "mpls" to NorthAmericaLayers.minneapolis(),
             "cleveland" to NorthAmericaLayers.cleveland(), "omaha" to NorthAmericaLayers.omaha(), "windsor" to NorthAmericaLayers.windsor(),
             "charlotte" to NorthAmericaLayers.charlotte(), "dc25" to NorthAmericaLayers.dc2025(), "dc26" to NorthAmericaLayers.dc2026(),
+            "columbus" to NorthAmericaLayers.columbus(), "detroit" to NorthAmericaLayers.detroit(), "halton" to NorthAmericaLayers.halton(),
+            "lvmpd" to NorthAmericaLayers.lasVegas(), "sac" to NorthAmericaLayers.sacramento(), "ottawa" to NorthAmericaLayers.ottawa(),
+            "york" to NorthAmericaLayers.york(),
         )
         for ((id, layer) in layers) {
             val features = parseObject(res("na_$id.json"))!!["features"] as JsonArray
             val held = features.flatMap { ((it as JsonObject)["attributes"] as JsonObject).keys }.toSet()
             assertEquals(id, (layer.textFields + layer.dateField + listOfNotNull(layer.hourField)).toSet(), held)
+        }
+    }
+
+    @Test fun `the other saved police replies hold no address or street field`() {
+        for (name in listOf("na_dallas.json", "na_kcmo.json", "uk_covent_garden_2026-09.json")) {
+            assertTrue(name, !Regex("(address|street)\"\\s*:").containsMatchIn(res(name)))
         }
     }
 
