@@ -169,7 +169,7 @@ class HoodCity(
 
 /**
  * The bundled neighborhood tables. Only the small index (city, country, bounding box) is read up front; a city's units
- * are parsed the first time a point or a map view falls in its box and kept for the process.
+ * are parsed the first time a point or a map view falls in its box. The last [KEPT] cities stay in memory.
  */
 object SafetyHoods {
     private const val DIR = "/app/vela/core/safety/hoods/"
@@ -182,7 +182,10 @@ object SafetyHoods {
     }
 
     @Volatile private var indexCache: List<Entry>? = null
-    private val loaded = HashMap<String, HoodCity?>()
+    private const val KEPT = 4
+    private val loaded = object : LinkedHashMap<String, HoodCity?>(KEPT, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, HoodCity?>) = size > KEPT
+    }
 
     fun index(): List<Entry> {
         indexCache?.let { return it }
@@ -198,9 +201,12 @@ object SafetyHoods {
         return out
     }
 
+    /** Drops the parsed cities; the next place in one parses it again. */
+    internal fun release() = synchronized(loaded) { loaded.clear() }
+
     /** Drops every cached table (tests). */
     internal fun reset() {
-        synchronized(loaded) { loaded.clear() }
+        release()
         indexCache = null
     }
 

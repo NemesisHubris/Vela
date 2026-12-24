@@ -238,6 +238,9 @@ On branches, waiting for checks on a phone or a car:
   that acts when it runs out.
 - `feat/stop-continue`, on top of `feat/countdown-dismiss`: a drive waits at each stop it
   reaches, and the next leg starts on Continue, after 30 seconds, or when the car drives off.
+- Safety notes on place sheets, route cards and the safety page (SPEC 5.10), built, not yet checked
+  on a phone: the row coming back when the connection does, and a drive shrunk to the small window
+  with the safety page open.
 
 Parked: `aa-media-card` (navigation on the car's media screen), `sdk37` (a trial build against
 SDK 37 and OkHttp 5.5), `tts/phonemizer` (tools that read text as the Piper voices do and score

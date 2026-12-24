@@ -66,6 +66,8 @@ object AreaTables {
         parse(body)
     }
 
+    @Synchronized internal fun release() = cache.clear()
+
     /**
      * The layout: `{"period":"2025","ref_name":"the national rate","ref":ROW,"u":{"CODE":ROW,...},"geo":{"CODE":[[lat,lng,...],...]}}`
      * where ROW is `[name, residents, violence, robbery, vehicle, person, theft]` (an eighth number, when present, is the all-offenses total of a table without kinds) and a null count is not published.

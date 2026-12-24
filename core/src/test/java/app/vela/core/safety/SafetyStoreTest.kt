@@ -80,4 +80,20 @@ class SafetyStoreTest {
         assertEquals(1L, s.get("a")!!.first)
         assertEquals(3L, s.get("c")!!.first)
     }
+
+    @Test fun `a full store keeps its size and its newest entries`() {
+        val s = store(maxBytes = 1_000)
+        for (i in 0 until 50) s.put("k$i", i.toLong(), "x".repeat(100))
+        assertTrue(dir.listFiles()!!.sumOf { it.length() } <= 1_000)
+        s.put("k49", 99, "{}") // a rewrite counts once
+        assertTrue(dir.listFiles()!!.size in 5..9)
+    }
+
+    @Test fun `an entry stored while an older one is read is not replaced by it`() {
+        val s = MemorySafetyStore()
+        s.put("a", 2, "new")
+        assertEquals(2L to "new", s.putIfAbsent("a", 1L to "old"))
+        assertEquals(2L to "new", s.get("a"))
+        assertEquals(1L to "old", s.putIfAbsent("b", 1L to "old"))
+    }
 }

@@ -24,6 +24,13 @@ class SafetyProfile(
     val iso: String? = null,
 ) {
     fun contains(p: LatLng): Boolean = boxes.hold(p)
+
+    /** True when a circle of [radiusM] around [p] reaches one of the [boxes]. */
+    fun within(radiusM: Int, p: LatLng): Boolean = boxes.any { b ->
+        val lat = p.lat.coerceIn(b.south, b.north)
+        val dLng = if (p.lng in b.west..b.east) 0.0 else minOf(SafetyRepository.lngDelta(p.lng, b.west), SafetyRepository.lngDelta(p.lng, b.east))
+        SafetyScorer.distanceM(p.lat, 0.0, lat, dLng) <= radiusM
+    }
 }
 
 /** Where each source answers, most specific first: [at] is the first profile that holds the point, [matching] every one in order. */

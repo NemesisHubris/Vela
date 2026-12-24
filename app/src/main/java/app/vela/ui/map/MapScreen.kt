@@ -4228,7 +4228,7 @@ private fun BoxScope.PipNavOverlay(state: MapUiState, pipUi: Boolean) {
             }
         }
     }
-    app.vela.ui.place.SafetyHost()
+    if (!pipUi) app.vela.ui.place.SafetyHost() // a full page would fill the small window
 }
 
 /** The mini map's glyph, the turn card's: off the route why ([app.vela.core.nav.CardSteps.OffLine]),

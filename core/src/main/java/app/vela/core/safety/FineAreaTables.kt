@@ -69,6 +69,8 @@ object FineTables {
         parse(body, defaultRefResidents)
     }
 
+    internal fun release() = cache.clear()
+
     fun parse(body: String, defaultRefResidents: Long = 0L): FineTable {
         val root = parseObject(body) ?: return EMPTY
         fun counts(e: kotlinx.serialization.json.JsonElement?): Map<String, Int> =

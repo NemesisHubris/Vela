@@ -69,11 +69,12 @@ oldest go first, and "Clear history" and Android's Clear cache delete them.
   neighborhoods) and Toronto (158 neighborhoods) are typical.
 - **One table at a time.** The bundled area tables are found through a small index of their outline boxes
   (`area_index.bin`, 14,628 boxes, 236 KB). A place reads the index once, then only a table with a box over it, away from
-  the main thread. The last 4 tables stay in memory. Reading every table to route the first place took 300 to 500 ms and
+  the main thread. The last 4 tables stay in memory, as do the last 4 cities' neighborhood tables, and all of them go when the phone runs low on memory. Reading every table to route the first place took 300 to 500 ms and
   277 MB of allocations on a desktop JVM; with the index a place in Davis, which no bundled outline covers, takes under 30 ms
   and 5 MB, most of it the JVM loading classes. Reading the index itself is about 1 ms and 0.3 MB.
 - **Fallback tiers.** Where no finer source answers, a bundled table of published rates answers for the city, and below that
-  for the country, against the national rate or the world median. It is refreshed from the network at most once a month.
+  for the country, against the national rate or the world median. It is refreshed from the network at most
+  once a month; the file and its time are kept with the safety answers, and a failed try is repeated after 30 minutes.
 - **Which country.** The outlines behind the lookup are one baked file (`outlines.bin`). A first world view of the map layer takes
   102 ms and 16 MB of allocations with it on a desktop JVM, against 154 ms and 59 MB when the same outlines were parsed from JSON.
 - No Google request is ever made.
@@ -102,7 +103,10 @@ oldest go first, and "Clear history" and Android's Clear cache delete them.
   fails is skipped by every cell and map box for 30 minutes; one that says it has nothing at a place is skipped for that place only. A city row in the bundle is finer than a region row and answers first. The United
   States fallback is worded by what it is: "city level", "county level" or "state level". Each step is logged.
 - **Map views.** The source at the center of a close view decides what is drawn. When it has reports, the report sources at the
-  view's corners add theirs, so a view across a city limit is filled on both sides, and a report near the border is drawn once.
+  view's corners add theirs, so a view across a city limit is filled on both sides. A report both cities list (same day and kind,
+  within 100 m) is drawn once. All sides start on the same day, the latest any of them reaches, so a cut list does not look calmer than
+  its neighbor. A corner's source is asked only when the 12 km circle reaches its city, and a failure there makes the corners skip it
+  for a minute; its own places still ask it.
 - **Neighborhood shading.** An area view paints up to 36 blocks, each from the 275 m cell in its corner. In a zoom 11 view of
   Sacramento 67% of the cells get their own label that way, and 70% of the High ones do not read High. `SafetyHoods.shapesIn`
   gives the neighborhoods' own outlines and labels instead: every cell inside an outline is right, which is 83% of the cells
