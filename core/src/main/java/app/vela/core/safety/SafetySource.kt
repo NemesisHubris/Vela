@@ -1,6 +1,7 @@
 package app.vela.core.safety
 
 import app.vela.core.model.LatLng
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -45,6 +46,24 @@ interface SafetySource {
 
     /** For a profile with [SafetyProfile.placeBaseline]: the place's own baseline (rates relative to London's), or null when it cannot be had: then there is no answer, never London's rates. */
     suspend fun localBaseline(center: LatLng, window: SafetyWindow, exposure: ExposureSource?): CityBaseline? = null
+}
+
+/**
+ * [SafetySource.loadResult] with an exception told as a failure. A bundled table never goes down: its null is a point in none of its units, and
+ * holding the source back for that would blank every other cell of the country.
+ */
+internal suspend fun SafetySource.loadSafely(req: SafetyRequest): SafetyResult<SafetyData> {
+    val result = orNullOnError { loadResult(req) } ?: SafetyResult.Failed
+    return if (result == SafetyResult.Failed && this is AreaTableSource) SafetyResult.Empty else result
+}
+
+/** The result of [block], or null when it throws. A cancellation is passed on. */
+internal inline fun <T> orNullOnError(block: () -> T): T? = try {
+    block()
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Exception) {
+    null
 }
 
 internal val SAFETY_JSON = Json { ignoreUnknownKeys = true; isLenient = true }

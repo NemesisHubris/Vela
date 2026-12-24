@@ -56,7 +56,6 @@ class ColombiaSource(private val fetcher: SafetyFetcher) : SafetySource {
         // The 12 months ending with the window (the tables ran to Oct 2026 when read, so Nov 2026 is absent).
         val want = (1..12).map { ym(req.window.end.minusMonths(it.toLong())) }.toSet()
         val wantFrom = want.min() ?: return SafetyResult.Failed
-        val wantTo = want.max() ?: return SafetyResult.Failed
         val from = "$wantFrom-01"
         val to = req.window.end.toString()
         val hom = parseYm(fetcher.get(aggUrl(HOMICIDE, city.code, from, to))) ?: return SafetyResult.Failed

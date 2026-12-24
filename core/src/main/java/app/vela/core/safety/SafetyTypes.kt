@@ -147,7 +147,7 @@ enum class SafetyTier(val label: String) {
     POINT("point level"), NEIGHBOURHOOD("neighbourhood level"), CITY("city level"), COUNTRY("country level"),
 }
 
-/** One notice: a category that is above the city's typical for the place. [text] is the complete plain sentence pair BUILD B may show as is. */
+/** One notice: a category that is above the city's typical for the place. [text] is the complete plain sentence pair the app may show as is. */
 class SafetyNotice(
     val category: SafetyCategory,
     val level: SafetyLevel,
@@ -213,8 +213,6 @@ class SafetyAssessment(
     /** The kinds the source publishes only in part ([CrimeSquare.partial]): their real number is higher, so a low count is not called few. */
     val partial: Set<SafetyCategory> = emptySet(),
 ) {
-    val topLevel: SafetyLevel get() = notices.maxOfOrNull { it.level } ?: SafetyLevel.NONE
-
     /** The same assessment carrying [c]. */
     fun withClassification(c: CrimeClassification?, whole: SafetyArea.Scope? = wholeScope): SafetyAssessment = SafetyAssessment(
         center, sourceId, attribution, periodLabel, unitPhrase, cityName, notices, counts, busiest, exposureAdjusted, truncated,

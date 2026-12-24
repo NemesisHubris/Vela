@@ -28,16 +28,21 @@ class SafetyProfile(
     /** True when the source lists single reports the map can draw; the others answer with one figure for a whole area. */
     val listsReports: Boolean get() = !fixedBaseline || sourceId in REPORT_SOURCES
 
+    internal val rules: SourceRules get() = SourceRules.of(sourceId)
+
+    /** True for a region table, which a bundled city row is finer than. Spain's asks a municipal table first, a city level of its own. */
+    internal val yieldsToCityRow: Boolean get() = sourceId == EurostatRegionSource.ID && id != "eu-es"
+
     /** True when a circle of [radiusM] around [p] reaches one of the [boxes]. */
     fun within(radiusM: Int, p: LatLng): Boolean = boxes.any { b ->
         val lat = p.lat.coerceIn(b.south, b.north)
-        val dLng = if (p.lng in b.west..b.east) 0.0 else minOf(SafetyRepository.lngDelta(p.lng, b.west), SafetyRepository.lngDelta(p.lng, b.east))
+        val dLng = if (p.lng in b.west..b.east) 0.0 else minOf(Longitudes.distance(p.lng, b.west), Longitudes.distance(p.lng, b.east))
         SafetyScorer.distanceM(p.lat, 0.0, lat, dLng) <= radiusM
     }
 
     private companion object {
         /** The report sources whose profiles carry a baseline of their own. */
-        val REPORT_SOURCES = setOf("uk-police", "crimemapping", CityProtectSource.ID, SpotCrimeSource.ID)
+        val REPORT_SOURCES = setOf(UkPoliceSource.ID, "crimemapping", CityProtectSource.ID, SpotCrimeSource.ID)
     }
 }
 

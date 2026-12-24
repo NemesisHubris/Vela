@@ -135,7 +135,7 @@ class SafetyScorerTest {
         val list = records(SafetyCategory.ROBBERY, 40, weapon = true) + records(SafetyCategory.VIOLENCE, nV)
         val a = score(list)
         assertEquals(SafetyCategory.ROBBERY, a.notices.first().category)
-        assertEquals(SafetyLevel.VERY_HIGH, a.topLevel)
+        assertEquals(SafetyLevel.VERY_HIGH, a.notices.maxOf { it.level })
         val n = a.notices.first { it.category == SafetyCategory.VIOLENCE }
         assertEquals("Violent crime is higher than usual here", n.headline)
         assertTrue(n.text, n.text.startsWith("Violent crime is higher than usual here: $nV violent crimes reported within 300 m in the last 12 months, "))

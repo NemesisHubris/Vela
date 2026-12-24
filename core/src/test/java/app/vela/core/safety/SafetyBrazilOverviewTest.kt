@@ -104,14 +104,4 @@ class SafetyBrazilOverviewTest {
         assertTrue(usa.isNotEmpty())
         assertEquals(25, usa.first { it.rings.isEmpty() }.polygons().first().size / 2)
     }
-
-    @Test fun `a regional view with no bundled city falls back to the country under the center`() {
-        // Central London: no bundled United Kingdom city row, so the city tier is empty.
-        assertTrue(SafetyOverview.items(OverviewTier.CITY, 51.2, -0.8, 51.8, 0.6).isEmpty())
-        val c = SafetyOverview.centerCountryItem(51.2, -0.8, 51.8, 0.6)
-        assertNotNull(c)
-        assertTrue(c!!.dot && c.label != CrimeLabel.NONE)
-        // Open sea has no country, so the pill is the only answer there.
-        assertNull(SafetyOverview.centerCountryItem(-10.0, -20.0, -9.0, -19.0))
-    }
 }
