@@ -8585,6 +8585,7 @@ exists and shows one status line asking the user to download those regions again
 | Maxspeed overlay | `maxspeed-overlays.yml`, `scripts/build-maxspeed-region.sh` | `maxspeed-overlays` | `maxspeed-overlay-manifest.json` | 90 days | streamed |
 | ALPR cameras | `flock-cameras.yml`, `scripts/build-flock-cameras.py` | `flock-cameras` | `flock-manifest.json` | Mondays 08:17 UTC | bundled asset, refreshed at launch |
 | Toll prices (4.3) | `tolls.yml`, `scripts/build-tolls.py`, source `tools/tolls/roads.json` | `tolls` | `tolls-manifest.json` | checked Mondays 09:41 UTC, published when it changed | bundled asset, refreshed at launch |
+| Crime grid (7.8) | `crime-grid.yml`, `scripts/build-crime-grid.py`, `scripts/build-us-agencies.py`, source `tools/crime-sources.json` | `crime-grid` | `crime-manifest.json` | 30 days | not wired yet |
 | UK fuel prices (5.8) | `fuel-gb.yml`, `tools/build-fuel-gb.py` | `fuel-gb` | `fuel-gb-manifest.json` | checked hourly, published when the source changed | `fuelgb/`, checked at most every 3 h when a UK gas station needs a price |
 | Glyphs | `scripts/build-map-fonts.sh` | `map-fonts`, asset `map-fonts.zip` | none | by hand | `glyphs/<stack>/<range>.pbf` |
 
@@ -9479,6 +9480,41 @@ shared one that does not ride along, and when a manifest cannot be read.
 into `MapUiState.cellUpdates`. The Downloaded row says how many pieces have a newer version and
 its Update pulls them again whole (`updateCells`). `maybeAutoPatch` does the same under the
 update setting (7.3).
+
+### 7.8 Crime grid
+
+Police reports counted per map square, for a phone to read with no request. The bake and the
+`:core` reader exist; the app does not download or draw the files yet.
+
+- **Square.** 1/200 of a degree on each side. Per square, source and kind of crime
+  (`theft_person`, `vehicle`, `robbery`, `violence`, `bike`, `weapons`) the file holds one count. No
+  report, position, date or address is in it.
+- **File** (`crime-<id>.bin`, `scripts/crime_grid.py`). `VELACRM1`, the header's length (4 bytes),
+  the header as zlib JSON (version, kinds, sources, tile list), then one zlib block of varints per
+  tile of 100 by 100 squares. A reader inflates only the tiles in view.
+- **Period.** The 12 months that end with the feed's last full month. A month with under 30% of the
+  median month was not delivered and is left out. A feed with under 6 months, under 100 reports, or
+  that stopped 18 months ago is refused.
+- **Labels.** `scripts/offence_mapper.py` reads its patterns out of `OffenceMapper.kt`.
+  `offence_labels.tsv` holds both to the same answers.
+- **Positions.** A report over `reach` degrees (1 unless the source sets it) from its feed's middle
+  has a wrong position. When over 20% are, the feed is refused, since `reach` is too small.
+- **Failures.** A feed that does not answer, or has under half the published yearly count, keeps its
+  published counts. When none answers the script exits 3 and nothing is uploaded.
+- **Licenses.** Every source in `tools/crime-sources.json` has a `license`, which the file's header
+  and the manifest repeat. `none stated` marks a publisher that names none; those are in the
+  `-unlicensed` files and ODbL sources in the `-odbl` file. Terms that forbid a reworked copy keep a
+  feed out. Book chapter 15 lists them all.
+- **Reader.** `CrimeGrid.squares(view)` returns the squares with a report. A missing square means no
+  report or no source, and a missing kind one the source does not publish: neither is "quiet". Two
+  sources in one square are added, and the one with more reports is named. `CrimeSquare.level`
+  compares a square with the average square of its source through `SafetyScorer.levelFor` (5.10).
+- **Store.** `CrimeGridStore.refresh` downloads every file with a newer version, checks its size and
+  opens it before it replaces the old one, and deletes a file the manifest no longer lists. All
+  files are fetched wherever the user is, so the request does not tell the place.
+- **US agency table.** `us-agencies.tsv` is `us_agencies.tsv` with the newest 12 months from the
+  FBI's monthly file. A row keeps its bundled year when a month is missing, when an agency with
+  10,000 residents sent a month of zeros, or when a count of 20 or more fell under a fifth.
 
 ---
 
@@ -13734,6 +13770,8 @@ is separate and also never committed. The `MAPTILER_KEY` secret reaches `BuildCo
   issue when their source stops updating.
 - `tolls.yml` rebuilds the toll price file on Mondays on its own cron (section 4.3) and publishes
   it only when it changed.
+- `crime-grid.yml` counts police feeds per map square and refreshes the US agency table (section
+  7.8). `bake-conductor.yml` starts it.
 - `cronet-build.yml` publishes the newest Chrome for Android stable build to the `cronet-runtime`
   release daily at 06:20 UTC, and moves the app's Cronet pin (`vela.cronetVersion`, section 3.6)
   on canary. It never commits to main.
