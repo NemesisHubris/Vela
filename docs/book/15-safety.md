@@ -96,7 +96,8 @@ disclaimer. A route card shows the same warning for its destination. **Settings 
   page has neither; before this table it showed the prefecture's 2023 violence and theft. The police files are open
   data compatible with CC BY 4.0; outlines and residents are the 2020 census from e-Stat, on the same terms.
 - **Small outlines.** The area tables keep their outlines as encoded polylines, about half the size of lists of numbers once
-  packed. Every point reads back exactly as published in the table.
+  packed. Every point reads back exactly as published in the table. All the tables outside the US and Canada together are about
+  3.4 MB packed.
 - **Fallback tiers.** Where no finer source answers, a bundled table of published rates answers for the city, and below that
   for the country, against the national rate or the world median. It is refreshed from the network at most once a month.
 - **Which country.** The outlines behind the lookup are one baked file (`outlines.bin`). A first world view of the map layer takes
@@ -243,4 +244,48 @@ area's own figures (`SafetyAssessment.wholeScope`, set by `SafetyArea.apply`).
   geoBoundaries (CC BY 4.0, CC BY 3.0 IGO or public domain by country), and a source block whose cells do not add up to the report's own total is left out. South Africa keeps its police precincts. These are
   police-recorded offences and reporting varies by country, so a row compares a unit only with its own country's average.
 - Uganda by district (2025, 129 districts whose police stations carry the district's name, Jinja from the three stations of its KIIRA region) joins the same list. Kampala, Wakiso and Mukono are one metropolitan unit shown as "Kampala" (metropolitan police area level): the report's three Kampala Metropolitan policing regions summed, over the outlines of the three districts every one of their divisions lies in; Kasese, Arua and Buikwe read the country row.
-- A table of totals only, with no offence kinds, now has a row: Malawi by district (2023, Malawi Police Service, 28 districts, the cities counted in their districts). The page shows one line, "All crime", compared with the Malawian average in the usual words ("Above the Malawian average") and the usual Low, Moderate and High bands; the row's second line reads "<district> · all reported offenses". The total is never shown as theft or violence, and no kind is invented. Zambia, Namibia and Botswana publish no usable official table by region or district, so they read their country row. Ghana does too: the only regional file covers part of 2018.
+- A table of totals only, with no offence kinds, now has a row: Malawi by district (2023, Malawi Police Service, 28 districts, the cities counted in their districts). The page shows one line, "All crime", compared with the Malawian average in the usual words ("Above the Malawian average") and the usual Low, Moderate and High bands; the row's second line reads "<district> · all reported offenses". The total is never shown as theft or violence, and no kind is invented. Zambia, Namibia and Botswana publish no usable official table by region or district, so they read their country row. Ghana does too: its only regional file covers part of 2018.
+
+## Licenses of the bundled tables outside the US
+
+Each row names the license the publisher states for the crime figures. "None found" means the publisher's pages state no
+license; the table is kept because the place has no licensed source as fine. Each such table is a file of its own, so it can
+be taken out without touching another.
+
+| Place | File | License of the crime figures |
+|---|---|---|
+| Netherlands | `nl_neighborhoods.json` | CC BY 4.0 |
+| Germany, districts | `de_kreise.json` | dl-de/by-2-0 (attribution) |
+| Berlin | `de_berlin.json` | CC BY-SA (no version stated); the file stays under it |
+| Scotland, councils | `scot_councils.json` | Open Government Licence v3.0 |
+| Scotland, wards | `scot_wards.json` | None found (Police Scotland) |
+| Northern Ireland | `gb_ni_districts.json` | Open Government Licence v3.0 |
+| Ireland, Czechia, Slovenia, Finland, Norway, Poland, Sweden | `ie_garda.json`, `cz_obce.json`, `si_upravne_enote.json`, `fi_kunta.json`, `no_kommune.json`, `pl_powiaty.json`, `se_kommun.json` | CC BY 4.0 |
+| Denmark, Portugal, Lithuania | `dk_kommune.json`, `pt_concelhos.json`, `lt_savivaldybes.json` | Not confirmed: the terms pages could not be read |
+| Belgium | `be_communes.json` | None found (Federal Police) |
+| Spain | `es_municipalities.json` | Public sector reuse, Ley 37/2007 |
+| European regions | `eu_regions.json` | Eurostat, reuse with credit |
+| Mexico | `mx_municipalities.json` | CC BY 4.0 |
+| Brazil, municipalities | `br_municipalities.json` | CC BY-ND 3.0 BR: no derivatives, and this table is a reworked one |
+| Sao Paulo | `br_sp_dp.json`, `br_sp_munis.json` | None found (state Public Security Secretariat) |
+| Rio de Janeiro | `br_rio_cisp.json` | None found; the state portal lists it as "license not specified" |
+| Chile | `cl_comunas.json` | None found |
+| Colombia | `co_municipalities.json` | CC BY-SA 4.0; the file stays under it |
+| Peru | `pe_districts.json` | Open Data Commons Attribution |
+| Costa Rica, Buenos Aires | `cr_cantons.json`, `ar_ba_barrios.json`, `ar_ba_comunas.json` | CC BY |
+| Uruguay | `uy_departments.json` | Uruguay open data license |
+| Japan, Tokyo and Osaka | `jp_prefectures.json`, `jp_tokyo_chome.json`, `jp_osaka.json` | Tokyo CC BY 4.0; the others state terms compatible with it |
+| Korea | `kr_districts.json` | "No restriction on use" (data.go.kr) |
+| Taiwan | `tw_townships.json` | Open Government Data License v1 |
+| Singapore | `sg_npc.json` | Singapore Open Data License |
+| Malaysia | `my_districts.json` | CC BY 4.0 |
+| India | `in_states.json` | Government Open Data License, India |
+| Australia | `au_*.json` | CC BY 4.0 or CC BY |
+| New Zealand | `nz_territorial.json` | CC BY 4.0 |
+| Rwanda | `rw_provinces.json` | CC BY 4.0 |
+| Tanzania | `tz_regions.json` | "All rights reserved" (National Bureau of Statistics) |
+| Nigeria, Zimbabwe, Kenya, Uganda, Malawi | `ng_states.json`, `zw_provinces.json`, `ke_counties.json`, `ug_districts.json`, `mw_districts.json` | None found |
+| World cities and countries | `cw_cities.json`, `cw_world.json` | None from the site that gathers them; the figures under them keep their own licenses |
+
+The outlines of Germany, Finland, Poland, Portugal, Belgium, Lithuania and the European regions are Eurostat's GISCO files
+(EuroGeographics), free for non-commercial use only. South Africa is not bundled: its precinct figures are read live.
