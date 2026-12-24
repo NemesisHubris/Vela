@@ -94,7 +94,8 @@ alone until you tap Show traffic on the route list. Until then Google is not ask
 A place is moved to the center of a grid cell of 0.0025 degrees (about 275 m north to south, less
 from east to west away from the equator) before any crime source is asked. `cityalert.live` gets a
 box around that center too, and the phone works out what is near the place. The Safety layer never
-sends the exact view.
+sends the exact view. Outside the United States, where the phone knows only the figure of a country or
+a whole city, a map that rests for a second asks for the cell at its center, as a place there would.
 
 More than one service can see a cell. When a source fails or has nothing, the next one is asked.
 Some places first need a lookup of the district or area name, which sends the cell center to one of

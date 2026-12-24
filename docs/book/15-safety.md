@@ -230,10 +230,13 @@ work). Those are figures for a whole city or county: they belong on a sheet and 
   the center and the corners. Of the 275 m cells of Sacramento that have a neighborhood reading, 83% lie in an outline and are
   right. The other 17% (parks, water, the city's edge) stay clear, while the place sheet there reads the nearest neighborhood.
   Madrid and the other towns of the Spanish municipal table are among them. The outlines of the Eurostat regions are too coarse to draw,
-  so a place that has only those shows its figure in the legend. Paris and Rome have a boundary of their own (`CityOutlines`), and
+  so a place that has only those shows its figure in the legend, with the area and level its page names ("Attiki: Low", "Figure for the
+  whole region, 2024"). Where the phone knows only the country's or the city's figure, the source of the place is asked for a smaller area once
+  the map has rested for a second. Paris and Rome have a boundary of their own (`CityOutlines`), and
   Rome's is the metropolitan city, because that is what its figures count.
-- **Street reports instead of it.** From zoom 13 (from 11 where no area is outlined) street reports are shown, for sources that
-  list them and for every police service whose counts ship in the app. They are counted per map square and drawn as fewer, typical or
+- **Street reports instead of it.** From zoom 13 (from 11 where no area is outlined) street reports are shown when they are whole and
+  reach half of the shaded land in view. Three squares in the middle of Phoenix would leave the rest of a High city blank. They come from sources that
+  list them and from every police service whose counts ship in the app. They are counted per map square and drawn as fewer, typical or
   more than the average square within 3 km. Against the average of the whole police area 91% of the squares of central London were
   "more"; against their surroundings 18% are. A heat map
   over the area shading would give one orange two meanings, a level here and a number of reports there, and a strength fitted to
@@ -334,8 +337,8 @@ West Virginia use 2024 where the 2025 tables are thin. `tools/safety/us_areas.py
 **The zoomed-out layer.** Levels are pale yellow, orange and deep purple (light to dark), so they read apart in a color-blind
 simulation as well as in hue; fills are light with a thin border of the same hue. Land that has only country figures is tinted
 faintly with a dashed border and named "Country data" in the legend, so unshaded never reads as safe. City circles are sized
-by residents and drawn over the municipality fills, which fade below zoom 7. From zoom 9 a city whose neighborhoods
-are bundled shows them in place of its circle. The layer writes no names: the map already has them. While the layer is on, its chips take the place of
+by residents and drawn over the municipality fills, which fade below zoom 7. From zoom 9 a city whose areas
+are drawn has no circle, and US cities, Paris and Rome are drawn in their boundary instead. The layer writes no names: the map already has them. While the layer is on, its chips take the place of
 the category chips under the search bar.
 
 **Page content by tier (`SafetyPageModels`, `core/safety/SafetyPageModel.kt`).** The row and the page read one model built from the
@@ -346,7 +349,7 @@ area's own figures (`SafetyAssessment.wholeScope`, set by `SafetyArea.apply`).
 - Point and neighborhood: per-category counts and the period, as before.
 - City, region and borough: per-category rate per 100,000 (and the count where the source has it), headed "City: Paris" or
   "Region: Ile-de-France", with the year, a caption "These figures cover the whole city of X, not this spot", and one sentence
-  saying that the level is on the scale the map uses and naming the average each row is compared with. A table that names its own level in its tier label ("district level", "county level", "state level", "council area level", "territorial authority level") is headed and captioned with that noun, "District: Lilongwe", never "City".
+  saying that the level is on the scale the map uses and naming the average each row is compared with. A table that names its own level in its tier label ("district level", "county level", "state level", "council area level", "borough level", "territorial authority level") is headed and captioned with that noun, "District: Lilongwe", never "City".
 - Country: the homicide rate per 100,000 with its year (the level's own basis), then the offence rates the table carries, shown
   outside the level because they are not comparable across countries; two sentences say what the level rests on ("The rating for X uses its homicide rate: 0.7 per 100,000 people. The middle value for all countries is 5.9."). Never an empty page.
 - One level: the headline is the classification's label, and a row under it shows the level the map's chip shows for that kind. The

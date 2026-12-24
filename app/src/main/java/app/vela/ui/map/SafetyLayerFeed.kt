@@ -6,12 +6,13 @@ import app.vela.core.model.LatLngBounds
 import app.vela.core.safety.AdminNames
 import app.vela.core.safety.CityOutlines
 import app.vela.core.safety.HoodShape
+import app.vela.core.safety.FigureScope as PageScope
 import app.vela.core.safety.OverviewTier
 import app.vela.core.safety.ReportSquares
+import app.vela.core.safety.SafetyAssessment
 import app.vela.core.safety.SafetyCategory
-import app.vela.core.safety.SafetyClassifier
-import app.vela.core.safety.SafetyHoods
 import app.vela.core.safety.SafetyOverview
+import app.vela.core.safety.SafetyPageModels
 import app.vela.core.safety.SafetyRepository
 import app.vela.core.safety.SafetyResult
 import app.vela.core.safety.SafetyTier
@@ -19,6 +20,7 @@ import app.vela.core.safety.SafetyUsLocal
 import app.vela.core.safety.UsScope
 import app.vela.ui.MemoryPressure
 import app.vela.ui.place.SafetyNotes
+import app.vela.ui.place.SafetyTexts
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -37,15 +39,18 @@ import kotlinx.coroutines.withContext
 /** Report counts that came with the app. [current] is true when a request could add nothing to them. */
 class BakedReports(val reports: SafetyReports?, val current: Boolean)
 
-/** Where [SafetyFeed] gets its figures. Only [boundary] and [reports] may use the network. */
+/** Where [SafetyFeed] gets its figures. Only [boundary], [closerFigure] and [reports] may use the network. */
 interface SafetyFigures {
     fun overview(view: LayerView): SafetyOverviewShown
 
     /** The outlined areas in and around the view. */
     fun areas(view: LayerView): List<HoodShape>
 
-    /** The figure that stands for the view when no area holds its center; null in the open sea. */
-    fun figure(view: LayerView): AreaFigure?
+    /** The figure that stands for the view when no area holds its center, from what is on the phone; null in the open sea. */
+    suspend fun figure(view: LayerView): AreaFigure?
+
+    /** The same figure from the source a place at the center is answered by, which may know a smaller area than its country. */
+    suspend fun closerFigure(view: LayerView): AreaFigure?
 
     /** [figure] with its boundary, or null when nobody has one. */
     suspend fun boundary(figure: AreaFigure): AreaFigure?
@@ -73,6 +78,8 @@ class SafetyFeed(
     /** The waits before a failed load is tried again. After the last one only a new view or [retry] asks. */
     private val retryAfterMs: List<Long> = listOf(10_000, 30_000),
     private val now: () -> Long = System::currentTimeMillis,
+    /** How long the map rests before a figure for a smaller area is asked for. */
+    private val restMs: Long = 1_000,
 ) {
     private class Kept(val box: List<Double>, val atMs: Long, val reports: SafetyReports?)
 
@@ -139,20 +146,20 @@ class SafetyFeed(
             onPhone = null
             val areas = if (view.zoom >= SafetyLayerLogic.AREA_ZOOM) figures.areas(view) else emptyList()
             shown.value = SafetyMapState(answered = true, overview = figures.overview(view), areas = areas)
+            note(shown.value)
         } else {
             showClose(view)
         }
-        note(shown.value)
     }
 
     private suspend fun showClose(view: LayerView) {
         val areas = figures.areas(view)
-        val outlined = areas.any { it.holds(view.centerLat, view.centerLng) }
+        val outlined = SafetyLayerLogic.standFor(view, areas)
         val figure = if (outlined) null else figures.figure(view)
         val before = shown.value
         shown.value = SafetyMapState(
             answered = true, areas = areas, figure = if (figure?.sameAs(before.figure) == true) before.figure else figure,
-            reports = before.reports, reportState = before.reportState,
+            reports = before.reports, reportState = before.reportState, box = boxOf(view),
         )
         val box = boxOf(view)
         val useful = !outlined || view.zoom >= SafetyLayerLogic.REPORTS_ZOOM
@@ -170,7 +177,21 @@ class SafetyFeed(
                 if (old != null) publish(old) else shown.update { it.copy(reports = onPhone, reportState = state) }
             }
         }
-        if (view.held == null) askBoundary()
+        note(shown.value)
+        if (view.held != null) return
+        askBoundary()
+        // Last, because this function is left when the map moves on.
+        askCloser(view)
+    }
+
+    /** Asks for a smaller area than the country or city in the legend, unless street reports are what the map shows. */
+    private suspend fun askCloser(view: LayerView) {
+        val figure = shown.value.figure ?: return
+        if (figure.us != null || figure.scope !in WIDE || shown.value.streets) return
+        delay(restMs)
+        val closer = figures.closerFigure(view)?.takeIf { it.scope != FigureScope.COUNTRY && it.name != figure.name } ?: return
+        shown.update { if (it.figure === figure) it.copy(figure = closer) else it }
+        note(shown.value)
     }
 
     private fun askBoundary() {
@@ -223,7 +244,8 @@ class SafetyFeed(
     }
 
     private fun publish(k: Kept) {
-        val r = k.reports ?: onPhone
+        // Part of the reports says less than whole counts that are already on the phone.
+        val r = k.reports?.takeIf { !it.partial || onPhone == null } ?: onPhone
         shown.update {
             it.copy(reports = r, reportState = if (r == null || (r.squares.isEmpty() && !r.partial)) ReportState.EMPTY else ReportState.SHOWN)
         }
@@ -245,11 +267,14 @@ class SafetyFeed(
 
     private fun note(s: SafetyMapState, text: String = "layer ${if (s.overview != null) "overview" else "close view"}") {
         val ov = s.overview?.let { " tier=${it.tier.name.lowercase()} items=${it.items.size} backdrop=${it.backdrop.size}" }.orEmpty()
-        val points = s.reports?.let { " ${if (it.bakedPeriod != null) "baked" else "squares"}=${it.squares.size} partial=${it.partial}" }.orEmpty()
+        val points = s.reports?.let { " streets=${s.streets} ${if (it.bakedPeriod != null) "baked" else "squares"}=${it.squares.size} partial=${it.partial}" }.orEmpty()
         runCatching { android.util.Log.i("VelaSafety", "$text$ov areas=${s.areas.size} figure=${s.figure?.scope?.name?.lowercase()} reports=${s.reportState.name.lowercase()}$points") }
     }
 
     companion object {
+        /** Figures of areas so large that the page of a place in them may name a smaller one. */
+        private val WIDE = setOf(FigureScope.COUNTRY, FigureScope.CITY)
+
         /** How long street reports are drawn again without asking. */
         const val KEEP_MS = 10 * 60_000L
 
@@ -312,7 +337,11 @@ private object AppSafetyFigures : SafetyFigures {
         val key = SafetyLayerLogic.wideBox(view, MIN_STEP) to outlined
         region?.takeIf { it.first == key }?.let { return it.second }
         val all = overviewIn(tier, key.first)
-        val drawn = if (outlined) SafetyOverviewShown(tier, all.items.filterNot { hasOutlines(it.lat, it.lng) }, all.backdrop) else all
+        // A city whose areas are drawn needs no circle, and one whose boundary is known is drawn in it.
+        val drawn = if (outlined) {
+            val areas = areas(view)
+            SafetyOverviewShown(tier, all.items.filterNot { c -> areas.any { it.holds(c.lat, c.lng) } }.map(SafetyOverview::inBoundary), all.backdrop)
+        } else all
         return drawn.also { region = key to it }
     }
 
@@ -325,25 +354,44 @@ private object AppSafetyFigures : SafetyFigures {
         return SafetyOverviewShown(tier, items, land)
     }
 
-    /** A city whose neighborhoods are drawn needs no circle. */
-    private fun hasOutlines(lat: Double, lng: Double) =
-        SafetyHoods.index().any { lat in it.box[0]..it.box[2] && lng in it.box[1]..it.box[3] }
-
     override fun areas(view: LayerView): List<HoodShape> {
         val (south, west, north, east) = SafetyLayerLogic.wideBox(view, MIN_STEP)
         return SafetyNotes.repository.shapesIn(south, west, north, east)
     }
 
-    override fun figure(view: LayerView): AreaFigure? {
+    override suspend fun figure(view: LayerView): AreaFigure? {
         val center = LatLng(view.centerLat, view.centerLng)
         SafetyUsLocal.inView(LatLngBounds(view.south, view.west, view.north, view.east))?.let { us ->
             val scope = when (us.scope) { UsScope.CITY -> FigureScope.CITY; UsScope.COUNTY -> FigureScope.COUNTY; UsScope.STATE -> FigureScope.STATE }
             return AreaFigure(us.name, us.label, scope, us.year, us.item.byCategory.filterKeys { it in us.chipCategories }, us.item.rings, us)
         }
-        val c = SafetyClassifier.at(center) ?: return null
-        val country = c.tier == SafetyTier.COUNTRY
-        val kinds = if (country) mapOf(SafetyCategory.VIOLENCE to c.label) else c.labelsByCategory()
-        return AreaFigure(AdminNames.display(c.areaName), c.label, if (country) FigureScope.COUNTRY else FigureScope.CITY, c.monthsLabel, kinds, if (country) emptyList() else CityOutlines.at(center))
+        return attempt { SafetyNotes.repository.local(center) }?.let { figureOf(it, center) }
+    }
+
+    override suspend fun closerFigure(view: LayerView): AreaFigure? {
+        val center = LatLng(view.centerLat, view.centerLng)
+        return attempt { SafetyNotes.repository.assess(center) }?.let { figureOf(it, center) }
+    }
+
+    /** The area and the level the safety page of [center] names, so the map and the page agree. */
+    private fun figureOf(a: SafetyAssessment, center: LatLng): AreaFigure? {
+        val words = SafetyTexts.current()
+        val page = SafetyPageModels.of(a, words) ?: return null
+        val c = a.classification ?: return null
+        // The page of a spot counts the reports around it; the figure is the one its level comes from.
+        val spot = page.scope == PageScope.POINT
+        val country = page.scope == PageScope.COUNTRY || spot && c.tier == SafetyTier.COUNTRY
+        val scope = when {
+            country -> FigureScope.COUNTRY
+            spot || page.scopeWord == words.areaWord(PageScope.CITY.phrase) -> FigureScope.CITY
+            else -> FigureScope.AREA
+        }
+        return AreaFigure(
+            name = if (spot) AdminNames.display(c.areaName) else page.area, label = page.level, scope = scope,
+            period = if (spot) words.period(c.monthsLabel) else page.sourcePeriod,
+            byCategory = c.labelsByCategory().ifEmpty { mapOf(SafetyCategory.VIOLENCE to c.label) },
+            rings = if (scope == FigureScope.CITY) CityOutlines.at(center) else emptyList(), unit = page.scopeWord,
+        )
     }
 
     override suspend fun boundary(figure: AreaFigure): AreaFigure? {

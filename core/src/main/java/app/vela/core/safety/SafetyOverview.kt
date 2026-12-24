@@ -131,6 +131,14 @@ object SafetyOverview {
     private fun item(cls: CrimeClassification, lat: Double, lng: Double, radiusKm: Double, rings: List<DoubleArray>, year: String) =
         OverviewItem(cls.areaName, lat, lng, radiusKm, rings, cls.label, cls.labelsByCategory(), year)
 
+    /** [item] in the boundary of its city where that is bundled, instead of a circle that covers water and neighbors. */
+    fun inBoundary(item: OverviewItem): OverviewItem {
+        if (item.dot || item.rings.isNotEmpty()) return item
+        val p = LatLng(item.lat, item.lng)
+        val rings = if (SafetyWorld.countryIsoAt(p) == "US") UsAgencies.at(p)?.takeIf { it.scope == UsScope.CITY && it.name == item.name }?.rings.orEmpty() else CityOutlines.at(p)
+        return if (rings.isEmpty()) item else OverviewItem(item.name, item.lat, item.lng, item.radiusKm, rings, item.label, item.byCategory, item.year)
+    }
+
     /** The categories at least one item publishes (a chip with none of them is shown disabled). */
     fun categoriesIn(items: List<OverviewItem>): Set<SafetyCategory> = items.flatMapTo(HashSet()) { it.byCategory.keys }
 

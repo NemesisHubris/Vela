@@ -35,7 +35,11 @@ class SafetyLayerFeedTest {
 
         override fun overview(view: LayerView) = SafetyOverviewShown(OverviewTier.CITY, emptyList(), emptyList())
         override fun areas(view: LayerView) = emptyList<HoodShape>()
-        override fun figure(view: LayerView) = AreaFigure("City at ${view.south}", CrimeLabel.LOW, FigureScope.CITY, "2025", emptyMap())
+        var scope = FigureScope.CITY
+        override suspend fun figure(view: LayerView) = AreaFigure("City at ${view.south}", CrimeLabel.LOW, scope, "2025", emptyMap())
+        var closer: AreaFigure? = null
+        var closerAsked = 0
+        override suspend fun closerFigure(view: LayerView): AreaFigure? { closerAsked++; return closer }
         override suspend fun boundary(figure: AreaFigure): AreaFigure? = null
         var live = true
         override fun hasReports(view: LayerView) = live
@@ -54,7 +58,7 @@ class SafetyLayerFeedTest {
         val job = Job()
         val fake = Fake()
         try {
-            withTimeout(10_000) { body(SafetyFeed(fake, CoroutineScope(coroutineContext + job), retryAfterMs, clock), fake) }
+            withTimeout(10_000) { body(SafetyFeed(fake, CoroutineScope(coroutineContext + job), retryAfterMs, clock, restMs = 1), fake) }
         } finally {
             job.cancel()
         }
@@ -172,6 +176,28 @@ class SafetyLayerFeedTest {
         assertEquals(baked, feed.until(ReportState.LOADING).reports)
         fake.answer(boxOf(london)).complete(reports(5))
         assertEquals(5, feed.until(ReportState.SHOWN).reports!!.squares.size)
+    }
+
+    @Test fun `part of the live reports never takes the place of whole counts on the phone`() = test { feed, fake ->
+        fake.onPhone = BakedReports(baked, current = false)
+        fake.answer(boxOf(sacramento)).complete(SafetyResult.Data(SafetyReports(List(9) { square }, 20_000, partial = true)))
+        feed.onView(sacramento)
+        assertEquals(baked, feed.until(ReportState.SHOWN).reports)
+    }
+
+    @Test fun `where only the country or city has a figure the source of the place is asked for a closer one`() = test { feed, fake ->
+        fake.live = false
+        fake.scope = FigureScope.COUNTRY
+        fake.closer = AreaFigure("Somewhere", CrimeLabel.HIGH, FigureScope.AREA, "2025", emptyMap(), unit = "district")
+        feed.onView(sacramento.copy(held = ReportState.OFFLINE)); settle()
+        assertEquals("nobody is asked while offline", 0, fake.closerAsked)
+        feed.onView(sacramento)
+        assertEquals("Somewhere", feed.state.first { it.figure?.scope == FigureScope.AREA }.figure!!.name)
+        fake.live = true
+        fake.answer(boxOf(london)).complete(reports(3))
+        fake.onPhone = BakedReports(baked, true)
+        feed.onView(london); feed.until(ReportState.SHOWN); settle()
+        assertEquals("street reports are close enough", 1, fake.closerAsked)
     }
 
     @Test fun `a view with no reports says so and the layer switched off shows nothing`() = test { feed, fake ->

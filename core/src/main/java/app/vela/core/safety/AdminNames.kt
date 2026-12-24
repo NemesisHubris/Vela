@@ -107,6 +107,8 @@ object AdminNames {
         if (n.isEmpty()) return n
         COUNTRY_DISPLAY[n.lowercase()]?.let { return it }
         if (n.equals("the surrounding area", ignoreCase = true)) return "Nearby"
+        // Singapore's neighborhood police centers are known by their neighborhood.
+        if (n.endsWith(" NPC")) return n.removeSuffix(" NPC")
         COMMA_SUFFIX.matchEntire(n)?.let { return it.groupValues[1] }
         BEAT.matchEntire(n)?.let { m ->
             val city = cityName?.trim().orEmpty()

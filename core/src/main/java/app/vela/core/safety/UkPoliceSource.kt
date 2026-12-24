@@ -114,12 +114,22 @@ class UkPoliceSource(
     /** The map: the newest months, over every square of the view. A month with a square missing is left out whole. */
     private suspend fun loadMap(req: SafetyRequest): SafetyResult<SafetyData> {
         val retries = AtomicInteger(0)
-        // The place's months go first: where the force lookup answers 404 (Scotland, the sea), their replies keep the host out of its pause.
-        val place = fetchPlace(req.center, newestPublished(req.window.end), retries)
-        val reply = fetcher.getWithStatus(UkForceRates.locateUrl(req.center)) ?: return SafetyResult.Failed
-        if (reply.status == 404) return SafetyResult.Empty
-        val force = reply.body?.let { parseObject(it) }?.s("force") ?: return SafetyResult.Failed
-        if (UkForceRates.baseline(force) == null) return SafetyResult.Empty // a force that sends no data
+        // The place's months are waited for: where the force lookup answers 404 (Scotland, the sea), their replies keep the host out of its pause.
+        val (reply, place) = coroutineScope {
+            val months = async { fetchPlace(req.center, newestPublished(req.window.end), retries) }
+            val reply = fetcher.getWithStatus(UkForceRates.locateUrl(req.center))
+            val force = reply?.body?.let { parseObject(it) }?.s("force")
+            // A force that sends no data: its months would only be waited for.
+            if (force != null && UkForceRates.baseline(force) == null) {
+                months.cancel()
+                reply to null
+            } else {
+                reply to months.await()
+            }
+        }
+        if (reply == null) return SafetyResult.Failed
+        if (reply.status == 404 || place == null) return SafetyResult.Empty
+        if (reply.body?.let { parseObject(it) }?.s("force") == null) return SafetyResult.Failed
 
         val tiles = tiles(req)
         val wanted = withoutGaps(place).keys.sortedDescending().take((MAX_TILE_REQUESTS / tiles.size).coerceAtLeast(1))

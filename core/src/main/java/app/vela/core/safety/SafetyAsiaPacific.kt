@@ -422,13 +422,17 @@ class IsraelPoliceSource(
     override suspend fun load(req: SafetyRequest) = (loadResult(req) as? SafetyResult.Data)?.value
 
     override suspend fun loadResult(req: SafetyRequest): SafetyResult<SafetyData> {
-        val addr = Nominatim.lookup(fetcher, req.center.lat, req.center.lng, "he") ?: return SafetyResult.Failed
+        // Both lookups are slow, and the second one is kept for a month: they run side by side.
+        val (found, table) = coroutineScope {
+            val names = async { localities() }
+            Nominatim.lookup(fetcher, req.center.lat, req.center.lng, "he") to names.await()
+        }
+        val addr = found ?: return SafetyResult.Failed
         val city = (addr["city"] ?: addr["town"] ?: addr["village"] ?: addr["municipality"])?.str()?.takeIf { it.isNotBlank() } ?: return SafetyResult.Empty
-        val table = localities() ?: return SafetyResult.Failed
-        val (code, residents) = table[Nominatim.loose(city)] ?: return SafetyResult.Empty
+        val (code, residents) = (table ?: return SafetyResult.Failed)[Nominatim.loose(city)] ?: return SafetyResult.Empty
         // The English name comes from the bundled CBS locality list by the code the source holds, never from the geocoder.
         val display = NameTables.load("il_localities_en.json")[code.toString()] ?: "Israel (locality)"
-        val gate = Semaphore(4)
+        val gate = Semaphore(8)
         // A missing answer is never 0: a type that fails drops its whole category.
         val fetched: List<Pair<Int, Int?>> = coroutineScope {
             TYPES.keys.map { type ->

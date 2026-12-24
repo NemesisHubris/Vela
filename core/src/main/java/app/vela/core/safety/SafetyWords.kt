@@ -68,7 +68,8 @@ interface SafetyWords {
 
     /** Why the level and the lines under it can point different ways: for a circle, with the [city] its counts are held against. */
     fun scaleSpot(city: String?): String =
-        "The level uses one scale for every country. The lines below compare this spot with " + (city?.let { "the usual number for $it." } ?: "the area around it.")
+        "The level uses one scale for every country. The lines below compare this spot with " + (city?.let { "the usual number for $it." } ?: "the area around it.") +
+            " Fewer, Typical and More on the map compare it with the streets nearby."
 
     /** The same for a whole area read against [ref]. */
     fun scaleArea(area: String, ref: String): String = "The level uses one scale for every country. The lines below compare $area with $ref."

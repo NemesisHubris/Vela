@@ -43,6 +43,31 @@ class SafetyLevelWordsTest {
         check(LatLng(-6.7924, 39.2083), "Region")
     }
 
+    @Test fun `Indian states, Korean and Peruvian districts and Mexico City boroughs are not worded as cities`() {
+        check(LatLng(18.9388, 72.8354), "State")
+        check(LatLng(37.5665, 126.9780), "District")
+        check(LatLng(-12.0464, -77.0428), "District")
+        check(LatLng(19.4326, -99.1332), "Borough")
+        check(LatLng(20.6597, -103.3496), "Municipality")
+    }
+
+    @Test fun `a Singapore police center reads as its neighborhood`() {
+        val m = model(LatLng(1.2897, 103.8501))
+        assertEquals(FigureScope.NEIGHBOURHOOD, m.scope)
+        assertTrue(m.area, "NPC" !in m.area)
+    }
+
+    @Test fun `a precinct rated by its city is worded as the city`() {
+        val m = model(LatLng(-22.9068, -43.1729))
+        assertEquals("City: Rio de Janeiro", m.heading)
+    }
+
+    @Test fun `Hong Kong is not compared with itself`() {
+        val m = model(LatLng(22.2819, 114.1589))
+        assertTrue(m.figures.isNotEmpty())
+        assertTrue(m.figures.all { it.comparison == null && it.line != null })
+    }
+
     @Test fun `Zimbabwe keeps its province wording`() = check(LatLng(-17.8292, 31.0522), "Province")
 
     @Test fun `German districts, Scottish council areas, New Zealand territorial authorities and Finnish municipalities`() {

@@ -75,7 +75,7 @@ class BakedAnswerTest {
         val r = repository(day, store)
         val c = r.snap(unionSquare)
         val live = SafetyScorer.scorePoints(PointData("sf", emptyList(), "live"), SafetyRequest(c, SafetyWindow(day)), CityBaseline("San Francisco", emptyMap()), null, "live", now)
-        store.put("a:sf:%.4f:%.4f".format(java.util.Locale.ROOT, c.lat, c.lng), now, SafetyCodec.encode(live))
+        store.put("a2:sf:%.4f:%.4f".format(java.util.Locale.ROOT, c.lat, c.lng), now, SafetyCodec.encode(live))
         assertEquals("live", r.assess(unionSquare)!!.periodLabel)
     }
 
@@ -92,7 +92,7 @@ class BakedAnswerTest {
         val first = r.assess(unionSquare)!!
         assertEquals(null, first.busiest)
         val now = bakedOn.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-        store.put("a:sf:%.4f:%.4f".format(java.util.Locale.ROOT, c.lat, c.lng), now, SafetyCodec.encode(liveAnswer(c, now)))
+        store.put("a2:sf:%.4f:%.4f".format(java.util.Locale.ROOT, c.lat, c.lng), now, SafetyCodec.encode(liveAnswer(c, now)))
         for (full in listOf(r.details(first, unionSquare)!!, r.assess(unionSquare)!!)) {
             assertEquals(18, full.busiest!!.startHour)
             assertEquals(first.counts, full.counts)

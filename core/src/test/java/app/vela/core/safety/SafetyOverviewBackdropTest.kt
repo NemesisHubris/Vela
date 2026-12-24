@@ -6,6 +6,16 @@ import org.junit.Test
 
 /** Country figures under a regional view, city circles by population, land shaded in the country view. */
 class SafetyOverviewBackdropTest {
+    @Test fun `a city whose boundary is bundled is drawn in it, any other as its circle`() {
+        fun city(south: Double, west: Double, north: Double, east: Double, name: String) =
+            SafetyOverview.items(OverviewTier.CITY, south, west, north, east).first { it.name == name }
+        for (c in listOf(city(48.5, 2.0, 49.2, 2.7, "Paris"), city(33.0, -112.6, 33.9, -111.5, "Phoenix"))) {
+            assertTrue(c.name, c.rings.isEmpty() && SafetyOverview.inBoundary(c).rings.isNotEmpty())
+        }
+        val seoul = city(37.0, 126.5, 38.0, 127.5, "Seoul")
+        assertTrue(SafetyOverview.inBoundary(seoul) === seoul)
+    }
+
     // The Sao Paulo state view of the overview fixture: neighboring Parana and Minas Gerais are in view, so is the sea.
     private val south = -27.0; private val west = -52.0; private val north = -19.0; private val east = -43.0
 

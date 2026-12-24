@@ -1848,7 +1848,7 @@
     <string name="safety_source_only">Source: %1$s</string>
     <string name="safety_learn_more">Learn more</string>
     <string name="safety_about_title">About safety data</string>
-    <string name="safety_about_default">Every place is rated on one scale from Low to High, using police and government statistics. The map uses the same scale.</string>
+    <string name="safety_about_default">Every place is rated on one scale from Low to High, using police and government statistics. On the map, Low, Moderate and High use the same scale. Fewer, Typical and More compare a block with the streets nearby.</string>
     <string name="safety_about_note">Police forces record crime in different ways, and some crimes are never reported. Some kinds of crime may be missing.</string>
     <string name="safety_about_ok">Got it</string>
     <string name="safety_partial_counts">The real number is higher for %1$s: the police list some of these reports under another name or without a location.</string>
@@ -1858,9 +1858,9 @@
     <string name="safety_per_area_context">Few or no people live in this district, so its rating compares reports per square kilometer with the city average.</string>
     <string name="safety_disclaimer_total">These figures cover all of %1$s, not this spot. The source publishes one total for all reported crime.</string>
     <string name="safety_few_residents">Few people live here compared with the number who work or visit, so this page shows report counts and no comparison with an average.</string>
-    <string name="safety_scale_spot">The level uses one scale for every country. The lines below compare this spot with the area around it.</string>
+    <string name="safety_scale_spot">The level uses one scale for every country. The lines below compare this spot with the area around it. Fewer, Typical and More on the map compare it with the streets nearby.</string>
     <!-- %1$s is a city or police area. -->
-    <string name="safety_scale_spot_city">The level uses one scale for every country. The lines below compare this spot with the usual number for %1$s.</string>
+    <string name="safety_scale_spot_city">The level uses one scale for every country. The lines below compare this spot with the usual number for %1$s. Fewer, Typical and More on the map compare it with the streets nearby.</string>
     <!-- %1$s is an area, %2$s one of the safety_ref texts (the national average). -->
     <string name="safety_scale_area">The level uses one scale for every country. The lines below compare %1$s with %2$s.</string>
     <string name="safety_basis_country">The rating for %1$s uses its homicide rate: %2$s per 100,000 people. The middle value for all countries is %3$s.</string>
@@ -1950,6 +1950,10 @@
     <string name="safety_area_district">district</string>
     <string name="safety_area_county">county</string>
     <string name="safety_area_state">state</string>
+    <string name="safety_area_prefecture">prefecture</string>
+    <string name="safety_area_department">department</string>
+    <string name="safety_area_canton">canton</string>
+    <string name="safety_area_council">council area</string>
     <string name="safety_area_police">police district</string>
     <string name="safety_area_metro">metro area</string>
     <string name="layers_safety">Safety</string>
@@ -1975,6 +1979,8 @@
     <string name="safety_figure_city">Figure for the whole city, %1$s</string>
     <string name="safety_figure_county">Figure for the whole county, %1$s</string>
     <string name="safety_figure_state">Figure for the whole state, %1$s</string>
+    <!-- A figure for another kind of area: %1$s is "region" or "district", %2$s the period. -->
+    <string name="safety_figure_area">Figure for the whole %1$s, %2$s</string>
     <string name="safety_figure_country">Figure for the whole country, %1$s</string>
     <!-- Street reports: single crime reports with a location, counted per map square. -->
     <string name="safety_reports_loading">Loading street reports</string>
