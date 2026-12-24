@@ -32,7 +32,7 @@ internal class FineKinds(
     }
 
     /** This table first, then [base] for a point in none of its units. */
-    fun before(base: SafetySource): SafetySource = FineFirstSource(base, attribution, ::at)
+    fun before(base: SafetySource): SafetySource = FineFirstSource(base, attribution, ::at, { FineTables.load(resource) })
 
     companion object {
         private val KINDS = SafetyCategory.entries.associateBy { it.name }

@@ -219,7 +219,7 @@ class MapLayerOrderTest {
                 place(L(id, if (id.endsWith("line")) "line" else if (id.endsWith("heat")) "heatmap" else "fill"), shape)
                 if (shape is MapLayerOrder.Slot.Above) shape = MapLayerOrder.Slot.Above(id)
             }
-            for (id in MapLayerOrder.SAFETY_NAMES) place(L(id, if (id.endsWith("dot")) "circle" else "symbol"), MapLayerOrder.drawingLabels(stack))
+            for (id in MapLayerOrder.SAFETY_DOTS) place(L(id, "circle"), MapLayerOrder.drawingLabels(stack))
             val labels = MapLayerOrder.drawingLabels(stack)
             place(L("vela-shapes-label", "symbol"), labels); place(L("vela-shapes-area-label", "symbol"), labels)
             place(L("vela-shapes-dots", "circle"), labels)
@@ -425,6 +425,9 @@ class MapLayerOrderTest {
         // The route's second copies, the turn arrow shafts, the drawn lines.
         "VelaMapView.kt: LineLayer(id" to listOf("vela-route-tail-b", "vela-turn-arrows", "vela-shapes-line", "vela-shapes-draft-line"),
         "VelaMapView.kt: FillLayer(id" to listOf("vela-shapes-fill", "vela-shapes-draft-fill"),
+        // The safety layer's fill() and line() helpers.
+        "SafetyLayerDraw.kt: FillLayer(id" to MapLayerOrder.SAFETY_SHADING.filter { it.endsWith("fill") },
+        "SafetyLayerDraw.kt: LineLayer(id" to MapLayerOrder.SAFETY_SHADING.filter { it.endsWith("line") },
         // The live car map's line(), head() and glyph() helpers.
         "CarLiveMap.kt: LineLayer(id" to MapLayerOrder.CAR_ROUTE + listOf("vela-car-arrow-edge", "vela-car-arrow-body"),
         "CarLiveMap.kt: SymbolLayer(id" to listOf("vela-car-arrow-head-edge", "vela-car-arrow-head", "vela-car-stops", "vela-car-lights"),

@@ -28,6 +28,9 @@ class FineUnit(val key: String, val name: String, val residents: Int, val counts
  * [ref] is the wider region's counts over [refResidents] (the reference rate); the Rio file names it `state` and has no `ref_res`.
  */
 class FineTable(val period: String, val refResidents: Long, val ref: Map<String, Int>, val units: List<FineUnit>) {
+    /** The map shape of each unit asked for so far (null = it has no level), dropped with the table. */
+    internal val shapes = HashMap<String, HoodShape?>()
+
     fun unitAt(lat: Double, lng: Double): FineUnit? = units.firstOrNull { it.holds(lat, lng) }
 
     /**
@@ -120,8 +123,11 @@ object FineLevels {
         return out
     }
 
+    /** The file names no reference population, so whoever loads it first must give one. */
+    fun rioTable(): FineTable = FineTables.load(RIO_RESOURCE, RioSource.STATE_POP.toLong())
+
     fun rio(lat: Double, lng: Double): AreaData? {
-        val t = FineTables.load(RIO_RESOURCE, RioSource.STATE_POP.toLong())
+        val t = rioTable()
         if (t.units.isEmpty() || t.refResidents <= 0) return null
         val u = t.unitNear(lat, lng) ?: return null
         val state = rioCounts(t.ref).filterValues { it > 0 }
@@ -148,7 +154,24 @@ class FineFirstSource(
     private val base: SafetySource,
     private val fineAttribution: String,
     private val fine: (Double, Double) -> AreaData?,
+    /** The bundled table behind [fine], for the outlines of its units. */
+    private val fineTable: () -> FineTable? = { null },
 ) : SafetySource {
+    /** Each unit is read through [fine] at a point inside it, so the map and the place sheet cannot differ. */
+    override fun shapesIn(south: Double, west: Double, north: Double, east: Double): List<HoodShape> {
+        val table = fineTable() ?: return base.shapesIn(south, west, north, east)
+        return synchronized(table.shapes) {
+            table.units.filter { boxMeetsView(doubleArrayOf(it.south, it.west, it.north, it.east), south, west, north, east) }.mapNotNull { unit ->
+                if (unit.key !in table.shapes) {
+                    val p = pointInside(unit.rings)
+                    table.shapes[unit.key] = fine(p.lat, p.lng)?.takeIf { it.areaName == unit.name }
+                        ?.let { shapeOf(it, unit.rings, doubleArrayOf(unit.south, unit.west, unit.north, unit.east)) }
+                }
+                table.shapes[unit.key]
+            }
+        }.ifEmpty { base.shapesIn(south, west, north, east) }
+    }
+
     override val id: String get() = base.id
     // Tokyo's fine level and its ward source name the same police table: say it once.
     override val attribution: String = if (base.attribution.contains(fineAttribution)) base.attribution else "$fineAttribution; ${base.attribution}"

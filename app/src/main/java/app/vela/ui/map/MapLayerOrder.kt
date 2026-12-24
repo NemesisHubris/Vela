@@ -76,9 +76,9 @@ object MapLayerOrder {
      *  names and dots of the zoomed-out view, placed by [drawingLabels]. */
     val SAFETY_SHADING = listOf(
         "vela-safety-ov-back-fill", "vela-safety-ov-back-line", "vela-safety-ov-fill", "vela-safety-ov-line",
-        "vela-safety-ov-circ-fill", "vela-safety-ov-circ-line", "vela-safety-fill", "vela-safety-heat",
+        "vela-safety-ov-circ-fill", "vela-safety-ov-circ-line", "vela-safety-fill", "vela-safety-line", "vela-safety-squares",
     )
-    val SAFETY_NAMES = listOf("vela-safety-ov-dot", "vela-safety-ov-dot-label", "vela-safety-ov-label")
+    val SAFETY_DOTS = listOf("vela-safety-ov-dot")
 
     /** Camera badges the street callouts yield to. */
     val CAMERA_BADGES = setOf(FLOCK, "vela-flock-cluster", "vela-speedcam")
@@ -181,7 +181,7 @@ object MapLayerOrder {
         Group("search results", 170, setOf(MARKERS, "vela-stopnums", "vela-gpx-start")),
         Group("pins", 175, setOf("vela-parking", "vela-saved", "vela-sv")),
         Group("drawing labels and points", 175, setOf("vela-shapes-label", "vela-shapes-area-label", "vela-shapes-dots")),
-        Group("safety names", 175, SAFETY_NAMES.toSet()),
+        Group("safety dots", 175, SAFETY_DOTS.toSet()),
         Group("stations", 180, setOf("vela-osm-stations", "vela-bikeshare", TRANSIT_STOPS)),
         Group("location", 185, setOf("vela-me-accuracy", "vela-me-accuracy-edge", "vela-me-arrow", "vela-me")),
         Group("on top", 190, setOf("vela-preview", "vela-route-bubbles", "vela-nav-exit", NAV_TURN, NAV_TURN_CARD, "vela-nav-roadlabels-fade")),

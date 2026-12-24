@@ -15,7 +15,7 @@ internal object UsTownAreas {
     }
 
     fun read(table: String): List<Town> =
-        (UsTownAreas::class.java.getResourceAsStream("us_towns_$table.tsv") ?: error("us_towns_$table.tsv is missing"))
+        (UsTownAreas::class.java.getResourceAsStream("/app/vela/core/safety/us_towns_$table.tsv") ?: error("us_towns_$table.tsv is missing"))
             .bufferedReader().useLines { lines -> lines.filter { it.isNotBlank() && !it.startsWith("#") }.map(::town).toList() }
 
     private fun town(line: String): Town {

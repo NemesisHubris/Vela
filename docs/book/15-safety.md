@@ -148,7 +148,7 @@ are deleted when the app starts.
 `crime-grid.yml` counts police feeds into map squares, so the phone can answer from its own storage. The files ship in the app
 (590 KB), and a newer bake is downloaded at launch once a release has one; none is published yet. A place inside a square is
 answered at once, also offline. The live feed is asked where there is no square, and behind the answer for the busiest hours or when the
-bake is over 45 days old. The Safety map layer does not draw the squares yet. [SPEC 7.8](../../SPEC.md#78-crime-grid) has the file format and the rules.
+bake is over 45 days old. The Safety map layer draws the squares in three flat steps with rounded corners. [SPEC 7.8](../../SPEC.md#78-crime-grid) has the file format and the rules.
 
 A square is 1/200 of a degree on each side, about 550 m north to south. The files hold counts per square and kind of crime for
 the newest 12 full months, never a single report or its position. A square that is missing means no report or no source, so it
@@ -216,11 +216,18 @@ work). Those are figures for a whole city or county: they belong on a sheet and 
   within 100 m) is drawn once. All sides start on the same day, the latest any of them reaches, so a cut list does not look calmer than
   its neighbor. A corner's source is asked only when the 12 km circle reaches its city, and a failure there makes the corners skip it
   for a minute; its own places still ask it.
-- **Neighborhood shading.** An area view paints up to 36 blocks, each from the 275 m cell in its corner. In a zoom 11 view of
-  Sacramento 67% of the cells get their own label that way, and 70% of the High ones do not read High. `SafetyHoods.shapesIn`
-  gives the neighborhoods' own outlines and labels instead: every cell inside an outline is right, which is 83% of the cells
-  that have a neighborhood reading. The other 17% lie in no outline (parks, water, the city's edge), where the place sheet
-  reads the nearest neighborhood and the map would stay clear. The layer does not draw the outlines yet.
+- **Area shading.** A close view paints every bundled area in its own outline, with the label its place sheet shows
+  (`SafetyRepository.shapesIn`): neighborhoods, else the police precincts, suburbs, districts or municipalities of the sources at
+  the center and the corners. Of the 275 m cells of Sacramento that have a neighborhood reading, 83% lie in an outline and are
+  right. The other 17% (parks, water, the city's edge) stay clear, while the place sheet there reads the nearest neighborhood.
+  The Eurostat regions have no bundled outlines, so a place that has only those shows its figure in the legend.
+- **Street reports instead of it.** From zoom 13 (from 11 where no area is outlined) street reports are shown, for sources that
+  list them. They are counted per map square and drawn as fewer, typical or more than the average square. A heat map
+  over the area shading would give one orange two meanings, a level here and a number of reports there, and a strength fitted to
+  the screen changes a street's color with the view. So the areas keep only a gray outline there.
+  The words are not Low, Moderate and High because the comparison is another one: a level is on the world scale, a square is
+  compared with its own city. The legend says what the comparison is and which months it covers, that reports are loading, that
+  there are none, or that they did not load, with a button to try again. A failed load never clears the area shading.
 
 ## The label: low, moderate or high
 
@@ -293,15 +300,14 @@ The count of buildings, shops and stops around a place goes through the same Ove
 
 See SPEC 5.10.
 
-## The US fallback and the zoomed-out layer (2026-12-01)
+## The US fallback and the zoomed-out layer
 
-**A close view with no police feed.** A US city that publishes no incident data (Davis is the fixture) used to draw nothing
-at zoom 12. It now draws the city, county or state the view center is in, tinted by its own level, with a pill that says what
-is shown: "Davis: Low · city data, 2025". The figures come from the FBI's "Offenses Known to Law Enforcement" tables for
+**A close view with no police feed.** Where a US city publishes no incident data (Davis is the fixture) the legend names the city,
+county or state the view center is in with its level: "Davis: Moderate", "Only a figure for the whole city, 2025". The figures come from the FBI's "Offenses Known to Law Enforcement" tables for
 2025, bundled as `us_agencies.tsv` (8,736 city agencies, 2,540 county sheriffs, 50 state rows). The Census Bureau's 2024 outlines of the
 cities and counties are bundled beside it (`us_outlines.bin`, 13,411 outlines, 2.1 MB, public domain, `UsAreas`), and the figure is tinted over them. A point
 reads the city whose outline holds it, else the county's sheriff, else the state. An agency without an outline (43 cities and 20 counties)
-keeps a circle, and `UsOutlineSource` asks Nominatim for its boundary once. 1,595 cities have their own police and no full year of figures; a place in one reads
+has no tint until `UsOutlineSource` has asked Nominatim for its boundary, once; a stand-in circle would claim streets the figure does not cover. 1,595 cities have their own police and no full year of figures; a place in one reads
 the state, because the sheriff's figure is about the land around it. The label is the one the place sheet shows for the same place, through
 the same classifier. Chips: Violence and Theft work (theft is larceny-theft); Car break-ins stays off, because the table has motor
 vehicle theft and no theft-from-vehicle count. Limits: a county sheriff's figure covers the unincorporated area and the cities
@@ -311,7 +317,8 @@ West Virginia use 2024 where the 2025 tables are thin. `tools/safety/us_areas.py
 **The zoomed-out layer.** Levels are pale yellow, orange and deep purple (light to dark), so they read apart in a color-blind
 simulation as well as in hue; fills are light with a thin border of the same hue. Land that has only country figures is tinted
 faintly with a dashed border and named "Country data" in the legend, so unshaded never reads as safe. City circles are sized
-by residents and drawn over the municipality fills, which fade below zoom 7. While the layer is on, its chips take the place of
+by residents and drawn over the municipality fills, which fade below zoom 7. From zoom 9 a city whose neighborhoods
+are bundled shows them in place of its circle. The layer writes no names: the map already has them. While the layer is on, its chips take the place of
 the category chips under the search bar.
 
 **Page content by tier (`SafetyPageModels`, `core/safety/SafetyPageModel.kt`).** The row and the page read one model built from the
