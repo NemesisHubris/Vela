@@ -146,13 +146,20 @@ are deleted when the app starts.
 ## The baked crime grid
 
 `crime-grid.yml` counts police feeds into map squares, so the phone can answer from its own storage. The files ship in the app
-(590 KB), and a newer bake is downloaded at launch once a release has one; none is published yet. A place inside a square is
+(626 KB), and a newer bake is downloaded at launch once a release has one; none is published yet. A place inside a square is
 answered at once, also offline. The live feed is asked where there is no square, and behind the answer for the busiest hours or when the
 bake is over 45 days old. The Safety map layer draws the squares in three flat steps with rounded corners. [SPEC 7.8](../../SPEC.md#78-crime-grid) has the file format and the rules.
 
 A square is 1/200 of a degree on each side, about 550 m north to south. The files hold counts per square and kind of crime for
 the newest 12 full months, never a single report or its position. A square that is missing means no report or no source, so it
 must stay blank and never read as quiet. A kind the police service does not publish is missing too, not zero.
+
+Some police services withhold where a crime happened, mostly for assaults and sexual offenses, and such a report is in no
+square. The bake measures how many are lost that way. From 10% of a kind on, the safety page says that its real number is higher.
+It says the same where a feed files thefts from cars under a general "larceny" group, so only stolen cars are counted.
+Vancouver gives no usable location for any violent crime, so its squares have no violence figure. Greater Manchester has no squares.
+Lithuania's figures are violent crimes only, per 250 m cell; a crime with no exact address is placed there by its publisher's estimate.
+In Estonia, petty thefts in shops and fuel stations are not counted as pickpocketing.
 
 On a desktop JVM in December 2026, with live police servers for comparison, one run each: a place in San Francisco, New York,
 London, Philadelphia, Dallas or Chicago took 6.5 to 26 seconds from the feeds and 0.7 to 4.1 ms from the files. The first read after an
@@ -170,20 +177,21 @@ labels was counted. To drop a feed, delete its line; the next bake leaves it out
 | --- | --- |
 | PDDL 1.0 | San Diego, CA; San Francisco, CA; Boston, MA; Cambridge, MA |
 | ODC-By 1.0 | Dallas, TX |
-| Public domain | Montgomery County, MD; Seattle, WA; East Baton Rouge Parish, LA; Cincinnati, OH; Buffalo, NY; Kansas City, MO |
+| Public domain | Montgomery County, MD; Seattle, WA; East Baton Rouge Parish, LA; Cincinnati, OH; Buffalo, NY; Kansas City, MO; Gainesville, FL; East Baton Rouge Sheriff's Office, LA |
 | CC0 1.0 | Columbus, OH; Minneapolis, MN |
 | ODbL 1.0 | Cleveland, OH; Marin County, CA |
-| CC BY 4.0 | Tempe, AZ; Washington, DC; Service de police de la Ville de Montréal; New Zealand Police |
+| CC BY 4.0 | Tempe, AZ; Washington, DC; Service de police de la Ville de Montréal; New Zealand Police; Hoyo de Crimen, Mexico City |
 | Open Government Licence - Ontario | Toronto Police Service |
-| CC BY | Buenos Aires Ciudad, Mapa del Delito |
+| CC BY | Buenos Aires Ciudad, Mapa del Delito; Service de police de Sherbrooke; Milwaukee, WI |
 | Open Government Licence v3.0 | data.police.uk |
+| Open Government Licence - Maple Ridge | Maple Ridge, BC |
 
 These publish the data openly but name no license, so nothing states that a reworked copy may be shared. They are marked
 `none stated` in the list and sit in the `-unlicensed` files, apart from the rest. Delete a line to drop one, or set
-`BAKE_UNLICENSED = False` in the script to drop all of them: New York, NY; Los Angeles, CA; Chicago, IL; Houston, TX; Los Angeles County, CA; Las Vegas, NV; Philadelphia, PA; Fort Worth, TX; Mesa, AZ; Denver, CO; Nashville, TN; Colorado Springs, CO; Detroit, MI; Portland, OR; Memphis, TN; Douglas County, NE; Baltimore, MD; Grand Rapids, MI; Sacramento, CA; DeKalb County, GA; St. Louis County, MO; Miami, FL; Omaha, NE; King County, WA; Oakland, CA; Bakersfield, CA; Tampa, FL; Riverside, CA; Boise, ID; Des Moines, IA; Sonoma County, CA; Charleston, SC; Alameda County, CA; Dayton, OH; Columbia, MO; Athens, GA; Florence County, SC; Concord, CA; Independence, MO; Ventura, CA; Woodland, CA; Duluth, MN; Pittsburgh, PA; Ottawa Police Service; Hoyo de Crimen, Mexico City.
+`BAKE_UNLICENSED = False` in the script to drop all of them: New York, NY; Los Angeles, CA; Chicago, IL; Houston, TX; Los Angeles County, CA; Las Vegas, NV; Philadelphia, PA; Fort Worth, TX; Mesa, AZ; Denver, CO; Nashville, TN; Colorado Springs, CO; Detroit, MI; Portland, OR; Memphis, TN; Douglas County, NE; Baltimore, MD; Grand Rapids, MI; Sacramento, CA; DeKalb County, GA; St. Louis County, MO; Miami, FL; Omaha, NE; King County, WA; Oakland, CA; Bakersfield, CA; Tampa, FL; Riverside, CA; Boise, ID; Des Moines, IA; Sonoma County, CA; Charleston, SC; Alameda County, CA; Dayton, OH; Columbia, MO; Athens, GA; Florence County, SC; Concord, CA; Independence, MO; Ventura, CA; Woodland, CA; Duluth, MN; Pittsburgh, PA; Ottawa Police Service; Politsei- ja Piirivalveamet, Estonia; Informatikos ir ryšių departamentas, Lithuania; Vancouver Police Department; Windsor Police Service; Halton Regional Police Service; Durham Regional Police Service; Prince George's County, MD; Baltimore County, MD; Pierce County, WA; Chesterfield County, VA; Lakewood, CO; Syracuse, NY; Allentown, PA; Boulder, CO; Bend, OR; Everett, WA.
 
 Left out because their terms rule a reworked copy out: Yakima, WA (no derivatives), Gresham, OR (no copying), York Region, ON
-(no commercial use). London's ward table is left out because data.police.uk already has the same reports by street.
+(no commercial use), Edmonton, AB (no commercial use). London's ward table is left out because data.police.uk already has the same reports by street.
 
 `scripts/build-us-agencies.py`, in the same workflow, refreshes the US agency table from the FBI's monthly file (US government
 work). Those are figures for a whole city or county: they belong on a sheet and must not color a street.

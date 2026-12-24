@@ -206,7 +206,7 @@ object SafetyPageModels {
         val shaped = if (comparable) lined.map { withComparison(it, refName, period, words) } else lined.map { countsOnly(it, period, words) }
         val elevated = shaped.filter { f -> f.included && (f.level == CrimeLabel.HIGH || (!useClass && a.notices.any { it.category == f.category && it.level >= SafetyLevel.HIGH })) }
         val totalsOnly = useClass && shaped.isNotEmpty() && shaped.all { it.category == SafetyCategory.ALL_OFFENSES }
-        val kinds = if (totalsOnly) words.allReported() else kindsFor(c.label, shaped, if (useClass) c else null, words)
+        val kinds = if (totalsOnly) words.allReported() else kindsFor(c.label, shaped, if (useClass) c else null, words).takeUnless { !useClass && c.label == CrimeLabel.LOW && a.partial.isNotEmpty() }
         val whole2 = scope != FigureScope.POINT && scope != FigureScope.NEIGHBOURHOOD
         val tier = when (scope) {
             FigureScope.POINT -> SafetyTier.POINT

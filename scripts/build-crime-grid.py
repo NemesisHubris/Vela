@@ -26,10 +26,23 @@ to drop them all. A feed whose terms forbid a reworked copy is not listed.
   nzpolice  the New Zealand Police workbook, counts per census block (needs tableauhyperapi)
   policeuk  the data.police.uk archive; every force in it becomes a source of its own
 
+  gridcells an ArcGIS layer of map cells with a count per half-year: "counts" (field to label), "year",
+            "period" and "periods" (the value of a half-year to its months)
+
 Optional: "where" (a filter in the feed's own language, socrata and arcgis), "case" (the report
-number, when a feed has several rows per report), "without" (texts that rule a label out), "skip"
-(forces of policeuk to leave out), "reach" (how many degrees from its middle a feed's reports lie,
-1 unless given).
+number, so that several rows of one report count once per kind), "code" (the column with the NIBRS
+offense code, read before the words), "without" (patterns that rule a label out), "read" (words to
+put in the place of others before a label is read), "omits" (kinds a feed does not really publish: a
+stray report of one is dropped, so the app does not read it as a figure of zero elsewhere),
+"partial" (kinds of which a feed has only a part, such as car thefts without thefts from cars),
+"skip" (forces of policeuk to leave out), "outside" (areas of gb_districts.json with no force data,
+whose stray reports are dropped), "reach" (how many degrees from its middle a feed's reports lie, 1
+unless given), "projection" ("lest97" or "utm10") of "lat" (north) and "lng" (east). "date" may be a
+list: year, month and day columns. An arcgis table without points can have "lat" and "lng" too.
+
+Reports without a position cannot be counted in a square. The share of each kind that is lost that
+way is written as "unplaced" (percent); from PARTIAL_PERCENT on the kind is listed under "partial",
+which the app says on the page, and from LOST_PERCENT on it is left out.
 
 Exit 0: built. Exit 3: no source answered, and the published files should stay.
 """
@@ -39,9 +52,11 @@ import collections
 import concurrent.futures
 import csv
 import datetime as dt
+import functools
 import http.client
 import io
 import json
+import math
 import os
 import re
 import statistics
@@ -58,6 +73,7 @@ import crime_grid  # noqa: E402
 import offence_mapper  # noqa: E402
 
 CATALOG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools", "crime-sources.json")
+DISTRICTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "core", "src", "main", "resources", "app", "vela", "core", "safety", "gb_districts.json")
 UA = "VelaMaps-bake (https://github.com/PimpinPumpkin/Vela)"
 NOTHING_ANSWERED = 3
 TRIES = 4
@@ -81,15 +97,19 @@ MAX_BLOCK_M2 = 1_000_000
 REACH_DEG = 1.0
 # More than this share dropped that way means the feed covers more ground than its "reach".
 MAX_FAR = 0.2
+# Of a kind with this share of its reports unplaced the app says that the count is a part.
+PARTIAL_PERCENT = 10
+# With this share it is not published at all.
+LOST_PERCENT = 90
 
 LICENSES = {
     "Public domain", "CC0 1.0", "PDDL 1.0", "CC BY", "CC BY 4.0", "ODC-By 1.0", "ODbL 1.0",
-    "Open Government Licence v3.0", "Open Government Licence - Ontario",
+    "Open Government Licence v3.0", "Open Government Licence - Maple Ridge", "Open Government Licence - Ontario",
 }
 NO_LICENSE = "none stated"
 BAKE_UNLICENSED = True
 
-Report = collections.namedtuple("Report", "day lat lng label case number", defaults=[None, 1])
+Report = collections.namedtuple("Report", "day lat lng label case number code", defaults=[None, 1, None])
 
 
 class Unusable(Exception):
@@ -150,6 +170,9 @@ def day_of(value):
         if re.fullmatch(r"\d{4}-\d{2}", text):
             year, month = int(text[:4]), int(text[5:])
             return dt.date(year, month, calendar.monthrange(year, month)[1])
+        if m := re.fullmatch(r"(\d{4}) (\d{1,2}|[A-Z][a-z]{2}) (\d{1,2})", text):
+            month = int(m[2]) if m[2].isdigit() else list(calendar.month_abbr).index(m[2])
+            return dt.date(int(m[1]), month, int(m[3]))
         if m := re.match(r"(\d{1,2})/(\d{1,2})/(\d{4})", text):
             return dt.date(int(m[3]), int(m[1]), int(m[2]))
         if re.fullmatch(r"\d{8}", text):
@@ -166,14 +189,80 @@ def number(value):
         return None
 
 
+def columns_of(entry):
+    """The columns of an entry other than its position."""
+    return [*dates_of(entry), *entry["text"], *(entry[c] for c in ("case", "code") if c in entry)]
+
+
+def dates_of(entry):
+    return entry["date"] if isinstance(entry["date"], list) else [entry["date"]]
+
+
+def date_of(row, entry):
+    if isinstance(entry["date"], list):
+        return day_of(" ".join(str(row.get(c) or "") for c in entry["date"]))
+    return day_of(row.get(entry["date"]))
+
+
 def label_of(row, entry):
     return " ".join(str(row[c]).strip() for c in entry["text"] if row.get(c))
+
+
+def cell_middle(value):
+    """A coordinate, or the middle of a cell written as "6589500-6589999"."""
+    if m := re.fullmatch(r"\s*(\d+)-(\d+)\s*", str(value or "")):
+        return (int(m[1]) + int(m[2])) / 2
+    return number(value)
+
+
+def from_lest97(north, east):
+    """L-EST97 (EPSG:3301) meters to latitude and longitude, as EstoniaPoliceSource does."""
+    a, f = 6378137.0, 1 / 298.257222101
+    e = math.sqrt(2 * f - f * f)
+
+    def m(p):
+        return math.cos(p) / math.sqrt(1 - (e * math.sin(p)) ** 2)
+
+    def t(p):
+        return math.tan(math.pi / 4 - p / 2) / ((1 - e * math.sin(p)) / (1 + e * math.sin(p))) ** (e / 2)
+
+    p1, p2, p0 = math.radians(58), math.radians(59 + 20 / 60), math.radians(57 + 31 / 60 + 3.19415 / 3600)
+    n = (math.log(m(p1)) - math.log(m(p2))) / (math.log(t(p1)) - math.log(t(p2)))
+    big_f = m(p1) / (n * t(p1) ** n)
+    x, y = east - 500_000, a * big_f * t(p0) ** n - (north - 6_375_000)
+    tp = (math.hypot(x, y) / (a * big_f)) ** (1 / n)
+    phi = math.pi / 2 - 2 * math.atan(tp)
+    for _ in range(8):
+        phi = math.pi / 2 - 2 * math.atan(tp * ((1 - e * math.sin(phi)) / (1 + e * math.sin(phi))) ** (e / 2))
+    return math.degrees(phi), math.degrees(math.atan2(x, y) / n) + 24
+
+
+def from_utm10(north, east):
+    """UTM zone 10 north meters to latitude and longitude (Snyder 1987, page 63)."""
+    a, f, k = 6378137.0, 1 / 298.257222101, 0.9996
+    e2 = 2 * f - f * f
+    ep2 = e2 / (1 - e2)
+    mu = north / k / (a * (1 - e2 / 4 - 3 * e2 ** 2 / 64 - 5 * e2 ** 3 / 256))
+    e1 = (1 - math.sqrt(1 - e2)) / (1 + math.sqrt(1 - e2))
+    p = (mu + (3 * e1 / 2 - 27 * e1 ** 3 / 32) * math.sin(2 * mu) + (21 * e1 ** 2 / 16 - 55 * e1 ** 4 / 32) * math.sin(4 * mu)
+         + 151 * e1 ** 3 / 96 * math.sin(6 * mu))
+    c, t = ep2 * math.cos(p) ** 2, math.tan(p) ** 2
+    n = a / math.sqrt(1 - e2 * math.sin(p) ** 2)
+    r = a * (1 - e2) / (1 - e2 * math.sin(p) ** 2) ** 1.5
+    d = (east - 500_000) / (n * k)
+    lat = p - n * math.tan(p) / r * (d ** 2 / 2 - (5 + 3 * t + 10 * c - 4 * c ** 2 - 9 * ep2) * d ** 4 / 24)
+    lng = (d - (1 + 2 * t + c) * d ** 3 / 6) / math.cos(p)
+    return math.degrees(lat), math.degrees(lng) - 123
+
+
+PROJECTIONS = {"lest97": from_lest97, "utm10": from_utm10}
 
 
 def position_of(row, entry):
     """Latitude and longitude from two columns or from a Socrata point."""
     if "point" not in entry:
-        return number(row.get(entry["lat"])), number(row.get(entry["lng"]))
+        lat, lng = cell_middle(row.get(entry["lat"])), cell_middle(row.get(entry["lng"]))
+        return PROJECTIONS[entry["projection"]](lat, lng) if "projection" in entry and lat and lng else (lat, lng)
     point = row.get(entry["point"]) or {}
     if "coordinates" in point:
         lng, lat = point["coordinates"][:2]
@@ -181,13 +270,14 @@ def position_of(row, entry):
     return number(point.get("latitude")), number(point.get("longitude"))
 
 
-def report_of(row, entry):
-    return Report(day_of(row.get(entry["date"])), *position_of(row, entry), label_of(row, entry), row.get(entry.get("case")))
+def report_of(row, entry, at=None):
+    return Report(date_of(row, entry), *(at or position_of(row, entry)), label_of(row, entry), row.get(entry.get("case")),
+                  1, row.get(entry.get("code")))
 
 
 def read_socrata(entry, url, since):
     place = [entry["point"]] if "point" in entry else [entry["lat"], entry["lng"]]
-    columns = dict.fromkeys([entry["date"], *place, *entry["text"], *([entry["case"]] if "case" in entry else [])])
+    columns = dict.fromkeys([*columns_of(entry), *place])
     date, more = entry["date"], f" AND ({entry['where']})" if "where" in entry else ""
     # The newest date first, so a feed that is up to date sends one year and not all that MAX_AGE_MONTHS allows.
     now = dt.datetime.now().isoformat(timespec="seconds")
@@ -221,25 +311,25 @@ def layer_url(entry, url, year):
 def read_arcgis(entry, url, since):
     about = fetch_json(url, {"f": "json"})
     fields = {f["name"]: f["type"] for f in about["fields"]}
-    missing = [c for c in [entry["date"], *entry["text"]] if c not in fields]
+    missing = [c for c in columns_of(entry) if c not in fields]
     if missing:
         raise Unusable(f"no field {missing}")
     key = about.get("objectIdField") or next(n for n, t in fields.items() if t == "esriFieldTypeOID")
     filters = [entry["where"]] if "where" in entry else []
-    if fields[entry["date"]] == "esriFieldTypeDate":
+    if fields[dates_of(entry)[0]] == "esriFieldTypeDate":
         filters.append(f"{entry['date']} >= timestamp '{since} 00:00:00'")
-    columns = dict.fromkeys([key, entry["date"], *entry["text"], *([entry["case"]] if "case" in entry else [])])
+    place = [entry["lat"], entry["lng"]] if "lat" in entry else []
+    columns = dict.fromkeys([key, *columns_of(entry), *place])
     last = -1
     while True:
         # Paging by key: an offset skips and repeats rows when the server's order is not stable.
         where = " AND ".join(f"({f})" for f in [*filters, f"{key} > {last}"])
         page = fetch_json(f"{url}/query", {"where": where, "outFields": ",".join(columns), "orderByFields": key,
-                                           "returnGeometry": "true", "outSR": 4326, "f": "json"})
+                                           "returnGeometry": "false" if place else "true", "outSR": 4326, "f": "json"})
         rows = page.get("features", [])
         for row in rows:
             values, at = row["attributes"], row.get("geometry") or {}
-            yield Report(day_of(values[entry["date"]]), number(at.get("y")), number(at.get("x")),
-                         label_of(values, entry), values.get(entry.get("case")))
+            yield report_of(values, entry, None if place else (number(at.get("y")), number(at.get("x"))))
         if not rows:
             return
         last = rows[-1]["attributes"][key]
@@ -267,6 +357,29 @@ def read_ckan(entry, url, since):
 
 def read_json(entry, url, since):
     yield from (report_of(row, entry) for row in json.loads(fetch(url))["rows"])
+
+
+def read_gridcells(entry, url, since):
+    """A layer of cells with a count per half-year. The count is spread over the six months, for the
+    file has no finer date; the remainder goes to months in turn, so no month stands out."""
+    last = -1
+    while True:
+        page = fetch_json(f"{url}/query", {"where": f"OBJECTID > {last} AND {entry['year']} >= {since.year}", "outFields": "*", "orderByFields": "OBJECTID",
+                                           "returnGeometry": "true", "outSR": 4326, "geometryPrecision": 6, "f": "json"})
+        rows = page.get("features", [])
+        for row in rows:
+            values = row["attributes"]
+            months = entry["periods"].get(str(values[entry["period"]]))
+            if months is None or not row.get("geometry"):
+                continue
+            lngs, lats = zip(*(p[:2] for ring in row["geometry"]["rings"] for p in ring))
+            at = (min(lats) + max(lats)) / 2, (min(lngs) + max(lngs)) / 2
+            for field, label in entry["counts"].items():
+                for i in range(int(values[field] or 0)):
+                    yield Report(day_of(f"{values[entry['year']]}-{months[(values['OBJECTID'] + i) % len(months)]:02}"), *at, label)
+        if not rows:
+            return
+        last = rows[-1]["attributes"]["OBJECTID"]
 
 
 def middle_of(outline):
@@ -299,7 +412,7 @@ def read_nzpolice(entry, url, since):
 
 
 READERS = {"socrata": read_socrata, "arcgis": read_arcgis, "csv": read_csv, "ckan": read_ckan,
-           "json": read_json, "nzpolice": read_nzpolice}
+           "json": read_json, "nzpolice": read_nzpolice, "gridcells": read_gridcells}
 
 
 def read_feed(entry, since, today):
@@ -403,34 +516,100 @@ def usable_months(per_month, newest, today):
 
 
 def near(reports, reach):
-    """[reports] without the ones whose position is far from the others (a zero, a swapped sign)."""
+    """[reports] in two lists: the ones near the others, and those far away (a zero, a swapped sign)."""
     if not reports:
-        return reports
+        return reports, []
     lat, lng = (statistics.median(r[i] for r in reports) for i in (1, 2))
-    kept = [r for r in reports if abs(r[1] - lat) <= reach and abs(r[2] - lng) <= reach]
+    kept, far = [], []
+    for r in reports:
+        (kept if abs(r[1] - lat) <= reach and abs(r[2] - lng) <= reach else far).append(r)
     if len(kept) < (1 - MAX_FAR) * len(reports):
         raise Unusable(f"{len(reports) - len(kept)} of {len(reports)} reports are over {reach} degrees from the middle one")
-    return kept
+    return kept, far
+
+
+def unpacked(line, digits):
+    """The points of an encoded polyline."""
+    points, at, value, shift, step = [], [0, 0], 0, 0, 0
+    for c in line:
+        value |= (ord(c) - 63 & 0x1F) << shift
+        shift += 5
+        if ord(c) - 63 < 0x20:
+            at[step] += ~(value >> 1) if value & 1 else value >> 1
+            value, shift, step = 0, 0, 1 - step
+            if step == 0:
+                points.append((at[0] / 10 ** digits, at[1] / 10 ** digits))
+    return points
+
+
+@functools.lru_cache(maxsize=None)
+def outlines(codes):
+    """The rings of areas in gb_districts.json, each with its bounds."""
+    with open(DISTRICTS, encoding="utf-8") as f:
+        table = json.load(f)
+    rings = [unpacked(line, table["geo_digits"]) for code in codes for line in table["geo"][code]]
+    return [(min(p[0] for p in r), max(p[0] for p in r), min(p[1] for p in r), max(p[1] for p in r), r) for r in rings]
+
+
+def inside(lat, lng, rings):
+    for south, north, west, east, ring in rings:
+        if south <= lat <= north and west <= lng <= east:
+            odd = False
+            for (a, b), (c, d) in zip(ring, ring[1:] + ring[:1]):
+                if (a > lat) != (c > lat) and lng < (d - b) * (lat - a) / (c - a) + b:
+                    odd = not odd
+            if odd:
+                return True
+    return False
+
+
+def outside(squares, codes):
+    """[squares] without the ones whose middle is in an area that has no data of its own."""
+    rings = outlines(tuple(codes))
+    side = crime_grid.SQUARES_PER_DEGREE
+    return {(row, col): counts for (row, col), counts in squares.items() if not inside((row + 0.5) / side, (col + 0.5) / side, rings)}
+
+
+def kinds_in(r, entry):
+    """The kinds of one row: a code column can hold several codes ("13B;520")."""
+    if any(re.search(t, r.label) for t in entry.get("without", [])):
+        return {None}
+    label = r.label
+    for old, new in entry.get("read", {}).items():
+        label = label.replace(old, new)
+    kinds = {offence_mapper.kind_of_row(code, label) for code in str(r.code or "").split(";")}
+    return kinds - {None, *entry.get("omits", [])} or {None}
 
 
 def count(entry, reports, today, labels):
     """The Source for one entry's reports."""
-    placed, seen = [], set()
+    placed, lost, seen = [], [], set()
     newest = None
     for r in reports:
         if r.day is None or r.day > today:
             continue
         newest = max(newest or r.day, r.day)
-        kind = None if any(t in r.label for t in entry.get("without", [])) else offence_mapper.kind_of(r.label)
-        labels[r.label, kind] += r.number
-        if kind is None or not r.lat or not r.lng:
-            continue
-        if r.case is not None:
-            if (r.case, kind) in seen:
+        case = "" if r.case is None else str(r.case).strip()
+        for kind in kinds_in(r, entry):
+            labels[entry["id"], r.label, kind] += r.number
+            if kind is None:
                 continue
-            seen.add((r.case, kind))
-        placed.append((month_number(r.day), r.lat, r.lng, crime_grid.KINDS.index(kind), r.number))
-    placed = near(placed, entry.get("reach", REACH_DEG))
+            row = month_number(r.day), r.lat, r.lng, crime_grid.KINDS.index(kind), r.number
+            if not r.lat or not r.lng:
+                lost.append((case, row))
+                continue
+            if case and (case, kind) in seen:
+                continue
+            seen.add((case, kind))
+            placed.append(row)
+    unplaced = []
+    for case, row in lost:
+        key = case, crime_grid.KINDS[row[3]]
+        if not case or key not in seen:
+            seen.add(key)
+            unplaced.append(row)
+    placed, far = near(placed, entry.get("reach", REACH_DEG))
+    unplaced += far
     if newest is None or len(placed) < MIN_REPORTS:
         raise Unusable(f"only {len(placed)} reports with a place and a known kind")
     per_month = collections.Counter()
@@ -441,8 +620,30 @@ def count(entry, reports, today, labels):
     for month, lat, lng, kind, n in placed:
         if month in months:
             squares[crime_grid.square_of(lat, lng)][kind] += n
+    if "outside" in entry:
+        squares = outside(squares, entry["outside"])
+    if not squares:
+        raise Unusable("no square in its own area")
     info = {"id": entry["id"], "name": entry["name"], "license": entry["license"], "from": month_text(months[0]), "to": month_text(months[-1]), "months": len(months)}
-    return crime_grid.Source(info, dict(squares))
+    source = crime_grid.Source(info, dict(squares))
+    mark_partial(entry, source, collections.Counter({k: sum(r[4] for r in unplaced if r[3] == k and r[0] in months) for k in range(len(crime_grid.KINDS))}))
+    return source
+
+
+def mark_partial(entry, source, unplaced):
+    """Writes what share of each kind has no position, and which kinds are only a part of the true count."""
+    percent = [round(100 * unplaced[k] / (n + unplaced[k])) if n + unplaced[k] else 0 for k, n in enumerate(source.totals())]
+    for k, share in enumerate(percent):
+        if share >= LOST_PERCENT:
+            for counts in source.squares.values():
+                counts[k] = 0
+    source.squares = {at: counts for at, counts in source.squares.items() if any(counts)}
+    if any(percent):
+        source.info["unplaced"] = percent
+    partial = [kind for k, kind in enumerate(crime_grid.KINDS)
+               if source.totals()[k] and (percent[k] >= PARTIAL_PERCENT or kind in entry.get("partial", []))]
+    if partial:
+        source.info["partial"] = partial
 
 
 def bake(entry, today, labels):
@@ -463,7 +664,8 @@ def settle(entry, built, error, published, today):
         built, error = None, f"{yearly(built):.0f} reports a year, {yearly(published):.0f} published"
     if built:
         info = built.info
-        return built, f"{sum(built.totals()):>8} reports {len(built.squares):>6} squares  {info['from']} to {info['to']} ({info['months']})"
+        partial = f"  partial: {', '.join(info['partial'])} {info.get('unplaced', '')}" if "partial" in info else ""
+        return built, f"{sum(built.totals()):>8} reports {len(built.squares):>6} squares  {info['from']} to {info['to']} ({info['months']}){partial}"
     if published:
         year, month = map(int, published.info["to"].split("-"))
         if month_number(today) - (year * 12 + month - 1) <= MAX_AGE_MONTHS:
@@ -557,7 +759,7 @@ def main():
     os.makedirs(args.out, exist_ok=True)
     if args.labels:
         with open(args.labels, "w", encoding="utf-8") as f:
-            f.writelines(f"{n}\t{kind or '-'}\t{label}\n" for (label, kind), n in labels.most_common())
+            f.writelines(f"{n}\t{kind or '-'}\t{source}\t{label}\n" for (source, label, kind), n in labels.most_common())
     if not answered:
         print("no source answered", file=sys.stderr)
         sys.exit(NOTHING_ANSWERED)

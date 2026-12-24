@@ -79,14 +79,24 @@ class SafetyUiTest {
         assertEquals("Moss Park", SafetyUiLogic.secondLine(SafetyView(ShownLevel.HIGH, "Moss Park", emptyList(), "")))
     }
 
+    @Test fun `the kinds a source publishes only in part are named when the page has them`() {
+        val whole = assessment(emptyList(), mapOf(SafetyCategory.VIOLENCE to 4, SafetyCategory.VEHICLE to 9))
+        val part = SafetyAssessment(
+            whole.center, whole.sourceId, whole.attribution, whole.periodLabel, whole.unitPhrase, whole.cityName, whole.notices, whole.counts, null,
+            exposureAdjusted = false, truncated = false, computedAtMs = 0L, partial = setOf(SafetyCategory.VIOLENCE, SafetyCategory.ROBBERY),
+        )
+        assertNull(SafetyUiLogic.partialKinds(whole))
+        assertEquals("violent crime", SafetyUiLogic.partialKinds(part))
+    }
+
     @Test fun `the adapter names the city for a point answer and the counts line reads singular plural thousands`() {
         val a = assessment(listOf(notice(SafetyCategory.VIOLENCE, SafetyLevel.HIGH, 214, ratio = 3.6)), mapOf(SafetyCategory.VIOLENCE to 214, SafetyCategory.ROBBERY to 1))
         val v = SafetyUiLogic.view(a)!!
         assertEquals("Toronto", v.area)
-        assertEquals("in the past 12 months", v.periodPhrase)
+        assertEquals("in Jan to Dec 2025", v.periodPhrase)
         assertEquals(SafetyCategory.VIOLENCE, v.figures.first().category)
-        assertEquals("214 reports in the past 12 months", SafetyUiLogic.countsLine(v.figures[0], v.periodPhrase))
-        assertEquals("1 report in the past 12 months", SafetyUiLogic.countsLine(v.figures[1], v.periodPhrase))
+        assertEquals("214 reports in Jan to Dec 2025", SafetyUiLogic.countsLine(v.figures[0], v.periodPhrase))
+        assertEquals("1 report in Jan to Dec 2025", SafetyUiLogic.countsLine(v.figures[1], v.periodPhrase))
         assertEquals("1,234 reports", SafetyUiLogic.countsLine(fig(SafetyCategory.VEHICLE, 1234), ""))
     }
 

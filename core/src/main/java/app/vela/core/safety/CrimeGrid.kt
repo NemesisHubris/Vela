@@ -15,11 +15,12 @@ import kotlin.math.floor
 /**
  * One police service's year in a [CrimeGrid]. [from] and [to] are its first and last month ("2025-12"), [months] how many of
  * them it delivered in full, [squares] how many map squares hold a report, [totals] its reports in the order of the file's kinds.
+ * [partial] names the kinds it publishes only in part: many of those reports have no public location, or the feed files some elsewhere.
  */
 @Serializable
 class CrimeGridSource(
     val id: String, val name: String, val license: String, val from: String, val to: String, val months: Int,
-    val squares: Int, val totals: List<Int>,
+    val squares: Int, val totals: List<Int>, val partial: List<String> = emptyList(),
 ) {
     /** "Dec 2025 to Nov 2026". */
     val periodLabel: String get() = "${monthLabel(from)} to ${monthLabel(to)}"
@@ -35,6 +36,8 @@ class CrimeGridSource(
 class CrimeSquare(
     val bounds: LatLngBounds, val counts: Map<SafetyCategory, Int>, val source: CrimeGridSource,
     private val typical: Map<SafetyCategory, Double>, val bakedOn: LocalDate? = null,
+    /** The kinds whose real number here is higher than the count. */
+    val partial: Set<SafetyCategory> = emptySet(),
 ) {
     /** How [category] here compares with the average square of [source] that has any report. */
     fun level(category: SafetyCategory): SafetyLevel = compare(category).first
@@ -53,7 +56,7 @@ class CrimeSquare(
     internal operator fun plus(other: CrimeSquare): CrimeSquare {
         val main = if (counts.values.sum() >= other.counts.values.sum()) this else other
         val sum = (counts.keys + other.counts.keys).associateWith { (counts[it] ?: 0) + (other.counts[it] ?: 0) }
-        return CrimeSquare(bounds, sum, main.source, main.typical, main.bakedOn)
+        return CrimeSquare(bounds, sum, main.source, main.typical, main.bakedOn, partial + other.partial)
     }
 }
 
@@ -142,9 +145,10 @@ class CrimeGrid private constructor(private val file: File, private val header: 
         val counts = HashMap<SafetyCategory, Int>()
         for (r in reports) byKind(sources[r.source]) { r.counts[it] }.forEach { (kind, count) -> counts.merge(kind, count, Int::plus) }
         val main = reports.maxBy { it.counts.sum() }
+        val partial = reports.flatMap { sources[it.source].partial }.mapNotNull { key -> SafetyCategory.entries.firstOrNull { it.key == key } }.toSet()
         val n = header.squaresPerDegree.toDouble()
         val bounds = LatLngBounds(main.row / n, main.col / n, (main.row + 1) / n, (main.col + 1) / n)
-        return CrimeSquare(bounds, counts, sources[main.source], typical[main.source], bakedOn)
+        return CrimeSquare(bounds, counts, sources[main.source], typical[main.source], bakedOn, partial)
     }
 
     companion object {

@@ -1,7 +1,7 @@
 """OffenceMapper of :core for the bakes: the kind of crime a police label names.
 
-The patterns are read out of OffenceMapper.kt, so there is one copy of them. The order of the tests
-is repeated here. core/src/test/resources/safety/offence_labels.tsv holds real labels with their
+The patterns and the NIBRS codes are read out of OffenceMapper.kt, so there is one copy of them. The
+order of the tests is repeated here. core/src/test/resources/safety/offence_labels.tsv holds real labels with their
 kinds; test_offence_mapper.py and OffenceLabelsTest check both sides against it.
 """
 import functools
@@ -21,6 +21,18 @@ def read_patterns(path=KOTLIN):
 
 
 P = read_patterns()
+
+
+def read_codes(path=KOTLIN):
+    """The kind of each NIBRS offense code the app shows."""
+    keys = {"VIOLENCE": "violence", "ROBBERY": "robbery", "THEFT_PERSON": "theft_person", "VEHICLE": "vehicle", "WEAPONS": "weapons"}
+    with open(path, encoding="utf-8") as f:
+        table = f.read().split("val CODES", 1)[1].split("flatMap", 1)[0]
+    return {code: keys[name] for name, codes in re.findall(r"SafetyCategory\.(\w+) to listOf\(([^)]*)\)", table)
+            for code in re.findall(r'"(\w+)"', codes)}
+
+
+CODES = read_codes()
 
 
 def plain(label):
@@ -57,3 +69,17 @@ def kind_of(label):
     if has("VIOLENT_WORDS"):
         return "violence"
     return None
+
+
+def code_of(value):
+    """The NIBRS code at the start of a code column ("13B", "9A ", "13B-Simple Assault"), or None."""
+    m = re.match(r"\s*(\d{2}[A-Z0-9]|\d[A-Z])(?![A-Z0-9])", str(value or "").upper())
+    return m[1].rjust(3, "0") if m else None
+
+
+def kind_of_row(code, label):
+    """The kind of a row that may have a NIBRS code; the words then only tell a bike theft."""
+    code = code_of(code)
+    if code is None:
+        return kind_of(label)
+    return CODES.get(code) or ("bike" if kind_of(label) == "bike" else None)

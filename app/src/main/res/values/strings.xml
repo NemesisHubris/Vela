@@ -1851,6 +1851,7 @@
     <string name="safety_about_default">Every place is rated on one scale from Low to High, using police and government statistics. The map uses the same scale.</string>
     <string name="safety_about_note">Police forces record crime in different ways, and some crimes are never reported. Some kinds of crime may be missing.</string>
     <string name="safety_about_ok">Got it</string>
+    <string name="safety_partial_counts">The real number is higher for %1$s: the police list some of these reports under another name or without a location.</string>
     <string name="safety_disclaimer">These are crimes reported to police near this spot. A kind of crime that is not listed is not published here.</string>
     <string name="safety_disclaimer_area">These figures cover all of %1$s, not this spot. A kind of crime that is not listed is not published for %1$s.</string>
     <string name="safety_disclaimer_hood">These figures cover all of %1$s, not only this spot. A kind of crime that is not listed is not published there.</string>

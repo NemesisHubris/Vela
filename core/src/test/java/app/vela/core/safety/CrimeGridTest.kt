@@ -51,10 +51,10 @@ class CrimeGridTest {
         val city = varints(0, 2, 851, 4, 0, 300, 2, 0, 0, 1, 1, 0, 0, 0, 0, 0)
         val county = varints(1, 1, 851, 0, 0, 0, 5, 0, 0)
         val tile = deflate(city + county)
-        fun source(id: String, squares: Int, totals: String) =
-            """{"id":"$id","name":"$id","license":"CC0 1.0","from":"2025-12","to":"2026-11","months":12,"squares":$squares,"totals":$totals}"""
+        fun source(id: String, squares: Int, totals: String, more: String = "") =
+            """{"id":"$id","name":"$id","license":"CC0 1.0","from":"2025-12","to":"2026-11","months":12,"squares":$squares,"totals":$totals$more}"""
         val header = """{"version":$version,"squaresPerDegree":200,"tileSquares":100,"kinds":["theft_person","vehicle","robbery","violence","bike","new_kind"],
-            "sources":[${source("city", 100, "[50,0,1000,200,0,9]")},${source("county", 10, "[0,0,0,20,0,0]")}],"tiles":[77,-244,${tile.size}]}"""
+            "sources":[${source("city", 100, "[50,0,1000,200,0,9]")},${source("county", 10, "[0,0,0,20,0,0]", ""","unplaced":[0,0,0,50,0,0],"partial":["violence","new_kind"]""")}],"tiles":[77,-244,${tile.size}]}"""
         val packed = deflate(header.toByteArray())
         return ByteArrayOutputStream().also { out ->
             DataOutputStream(out).run { writeBytes("VELACRM1"); writeInt(packed.size); write(packed); write(tile) }
@@ -75,6 +75,13 @@ class CrimeGridTest {
     @Test fun `a kind the source never reports is missing and not zero`() {
         val counts = grid().squares(view).map { it.counts.keys }
         assertTrue(counts.none { SafetyCategory.VEHICLE in it || SafetyCategory.BIKE_THEFT in it })
+    }
+
+    @Test fun `a kind published only in part is marked on the square and its answer`() {
+        val both = grid().squares(view).first { it.counts.size > 2 }
+        assertEquals(setOf(SafetyCategory.VIOLENCE), both.partial)
+        assertEquals(setOf(SafetyCategory.VIOLENCE), SafetyScorer.scoreSquare(both, both.bounds.center, "Davis", 0L).partial)
+        assertTrue(grid().squares(view).filter { it !== both && it.source.id == "city" }.all { it.partial.isEmpty() || it.counts.size > 2 })
     }
 
     @Test fun `a square far above the source's average is not typical`() {

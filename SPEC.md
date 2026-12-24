@@ -9513,7 +9513,17 @@ published yet, so the app has the bundled files only.
   median month was not delivered and is left out. A feed with under 6 months, under 100 reports, or
   that stopped 18 months ago is refused.
 - **Labels.** `scripts/offence_mapper.py` reads its patterns out of `OffenceMapper.kt`.
-  `offence_labels.tsv` holds both to the same answers.
+  `offence_labels.tsv` holds both to the same answers. A NIBRS code column (`code`) is read before the
+  words, as in the app. With `case`, the rows of one report count once per kind.
+- **Withheld locations.** A report without a position is in no square. The header's `unplaced` holds
+  the percent of each kind lost that way. From 10% on the kind is in `partial`, and from 90% on it is
+  not published. `partial` in the catalog adds a kind that the feed files partly under other names,
+  such as thefts from cars under "larceny". `omits` drops a kind a feed has only stray reports of.
+  The safety page names the partial kinds under the counts (`safety_partial_counts`).
+- **Areas without data.** Greater Manchester Police sends data.police.uk nothing, so squares inside it
+  (`outside`, by the outlines in `gb_districts.json`) hold only strays of its neighbors and are dropped.
+- **Half-years.** Lithuania publishes counts per 250 m cell and half-year. They are spread evenly over
+  the six months, so only the sum of its 12 months means something.
 - **Positions.** A report over `reach` degrees (1 unless the source sets it) from its feed's middle
   has a wrong position. When over 20% are, the feed is refused, since `reach` is too small.
 - **Failures.** A feed that does not answer, or has under half the published yearly count, keeps its
@@ -9526,7 +9536,7 @@ published yet, so the app has the bundled files only.
   report or no source, and a missing kind one the source does not publish: neither is "quiet". Two
   sources in one square are added, also across files, and the one with more reports is named. `CrimeSquare.level`
   compares a square with the average square of its source through `SafetyScorer.levelFor` (5.10).
-- **Bundled files.** `assets/crimegrid/` holds the 9 files (590 KB) and `version.txt`. `CrimeGridStore`
+- **Bundled files.** `assets/crimegrid/` holds the 11 files (626 KB) and `version.txt`. `CrimeGridStore`
   copies them to `filesDir/crimegrid/` the first time they are read after an install or an update
   that has a newer bake, unless a download is newer; `bundled.txt` there holds the version copied. To
   refresh them, run the bake, copy `crime-*.bin` and write the manifest's version to `version.txt`.

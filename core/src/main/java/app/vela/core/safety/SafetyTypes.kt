@@ -208,13 +208,15 @@ class SafetyAssessment(
     val areaSource: AreaData? = null,
     /** The area the notices compare this place with ([CityBaseline.usualFor]). */
     val usualFor: String = cityName,
+    /** The kinds the source publishes only in part ([CrimeSquare.partial]): their real number is higher, so a low count is not called few. */
+    val partial: Set<SafetyCategory> = emptySet(),
 ) {
     val topLevel: SafetyLevel get() = notices.maxOfOrNull { it.level } ?: SafetyLevel.NONE
 
     /** The same assessment carrying [c]. */
     fun withClassification(c: CrimeClassification?, whole: SafetyArea.Scope? = wholeScope): SafetyAssessment = SafetyAssessment(
         center, sourceId, attribution, periodLabel, unitPhrase, cityName, notices, counts, busiest, exposureAdjusted, truncated,
-        computedAtMs, tier, areaName, dataYear, ratesPer100k, tierLabel, c, whole, generalTheft, areaSource, usualFor,
+        computedAtMs, tier, areaName, dataYear, ratesPer100k, tierLabel, c, whole, generalTheft, areaSource, usualFor, partial,
     )
 }
 
