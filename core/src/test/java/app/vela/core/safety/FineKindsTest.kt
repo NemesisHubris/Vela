@@ -68,4 +68,21 @@ class FineKindsTest {
         assertNull(FineKinds.NETHERLANDS.at(51.05, 3.73))
         assertNull(FineKinds.NETHERLANDS.at(53.0, 3.9))
     }
+
+    @Test fun `places in Scotland read their own ward`() = check(
+        FineKinds.SCOTLAND,
+        listOf(
+            Place(55.86375, -4.25125, "S13002976", 34926, 3031, 96, 141, null, 204),
+            Place(55.95375, -3.18875, "S13002929", 32104, 1683, 77, 154, null, 272),
+            Place(57.14875, -2.09375, "S13002842", 19588, 618, 36, 62, null, 92),
+            Place(55.07125, -3.60625, "S13002888", 13335, 332, 5, 17, null, 16),
+        ),
+    )
+
+    @Test fun `the Scottish wards add up to the national total and the Western Isles read their council`() {
+        checkSums(FineKinds.SCOTLAND, 342, 0.98)
+        val stornoway = LatLng(58.2090, -6.3890)
+        assertNull(FineKinds.SCOTLAND.at(stornoway.lat, stornoway.lng))
+        assertEquals("council area level", assess(stornoway.lat, stornoway.lng)!!.tierLabel)
+    }
 }

@@ -78,6 +78,11 @@ disclaimer. A route card shows the same warning for its destination. **Settings 
   pickpocketing. A municipality under 15,000 residents is read together with its neighbors in the same state, and its
   name says "and nearby municipalities". The outlines are geoBoundaries (CC BY 4.0) of 2012; a municipality founded
   since then is read with the one it was part of. The six largest cities keep their live source.
+- **Scotland by ward.** A place reads its electoral ward (342, January to December 2025): assault and homicide,
+  robbery, vehicle crime and bike theft against the Scottish rate, over mid-2021 residents, the newest published by
+  ward. Wards the police file names by older boundaries are joined. The Western Isles, whose wards were redrawn, read
+  their council. License status: the counts are Police Scotland's open workbook, which states no license; only the
+  residents and outlines are under the Open Government Licence. The council figures do not depend on this table.
 - **Small outlines.** The area tables keep their outlines as encoded polylines, about half the size of lists of numbers once
   packed. Every point reads back exactly as published in the table.
 - **Fallback tiers.** Where no finer source answers, a bundled table of published rates answers for the city, and below that

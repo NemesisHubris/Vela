@@ -3,7 +3,6 @@ package app.vela.core.safety
 import app.vela.core.model.LatLng
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -19,8 +18,10 @@ class ScotlandAreasTest {
         override suspend fun get(url: String, headers: Map<String, String>, body: String?): SafetyReply? = null
     }
 
-    private fun answer(p: LatLng): SafetyAssessment =
-        runBlocking { SafetyRepository(SafetySources.default(SafetyFetcher(Http())), world = SafetyWorldSource()).assess(p) } ?: error("no answer at $p")
+    /** The council table alone: a place in a ward reads the ward first ([FineKindsTest]). */
+    private fun answer(p: LatLng): AreaData = runBlocking {
+        ScotlandAreas.source(SafetyFetcher(Http())).load(SafetyRequest(p, SafetyWindow(java.time.LocalDate.of(2026, 12, 1)))) as? AreaData
+    } ?: error("no answer at $p")
 
     @Test fun `the table holds the 32 councils with residents, three counts each and outlines`() {
         val t = AreaTables.load(ScotlandAreas.RESOURCE)
@@ -47,8 +48,7 @@ class ScotlandAreasTest {
             val a = answer(p)
             assertEquals(p.toString(), "scot-council", a.sourceId)
             assertEquals(name, a.areaName)
-            assertEquals("council area level", a.tierLabel)
-            assertNotNull(a.classification)
+            assertEquals("council area level", a.levelLabel)
         }
     }
 

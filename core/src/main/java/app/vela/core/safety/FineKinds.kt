@@ -42,5 +42,12 @@ internal class FineKinds(
             "Dutch police and Statistics Netherlands, recorded crime by neighborhood (CC BY 4.0); neighborhood outlines and residents 2026 (CC BY 4.0)",
             AreaUnit.NEIGHBOURHOOD, "neighborhood level", "the Dutch national rate",
         )
+
+        /** Police Scotland states no license for its ward workbook. */
+        val SCOTLAND = FineKinds(
+            "scot-council", "scot_wards.json",
+            "Police Scotland, recorded crime by ward 2025; National Records of Scotland residents 2021 and Office for National Statistics ward outlines (Open Government Licence v3.0)",
+            AreaUnit.NEIGHBOURHOOD, "ward level", "the Scottish rate",
+        )
     }
 }
