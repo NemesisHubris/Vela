@@ -9540,12 +9540,19 @@ published yet, so the app has the bundled files only.
   copies them to `filesDir/crimegrid/` the first time they are read after an install or an update
   that has a newer bake, unless a download is newer; `bundled.txt` there holds the version copied. To
   refresh them, run the bake, copy `crime-*.bin` and write the manifest's version to `version.txt`.
+  A second bake on one day needs the next day's number in the files and in `version.txt`, or phones
+  keep the first.
 - **Place.** Where the first source for a place lists single reports (`SafetyProfile.listsReports`),
   the square that holds its cell answers (`SafetyScorer.scoreSquare`). It has no busiest hours, trend
   or weapon count: an open place sheet or safety page asks the live source for them behind the answer
   (`SafetyRepository.details`), and they are added to it. Counts, levels and period stay the
   square's. Nothing is asked while Safety notes is off, offline or in low data mode. The level of the place is the classifier's, as for a live answer. An area
   table keeps its place. With no square there, the live source is asked as before.
+- **Place with no live source.** Some police services are read by the bake only. Their square answers
+  where no profile holds the place, named after the service's area. Four of them lie under a coarser
+  area table (`BAKED_OVER_AREAS`: Lithuania, Durham Region, Sherbrooke, Maple Ridge): the square gives
+  the counts there and the area keeps the level. Nothing is asked, however old the bake is. The
+  Safety map layer does not draw these squares yet.
 - **Newer data.** Up to 45 days after the bake (`BAKED_CURRENT_DAYS`) the square stands alone. Later it
   still answers at once, and the live source is asked behind it; its answer is stored, and is used
   the next time the place is opened. From then on a stored live answer from after the bake comes first.

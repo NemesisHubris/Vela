@@ -28,7 +28,7 @@ class AreaShapesTest {
     }
 
     @Test fun `an area's color is the label of its place sheet`() = runBlocking {
-        val cities = listOf(LatLng(-33.8688, 151.2093), LatLng(52.5200, 13.4050), LatLng(-34.6037, -58.3816), LatLng(28.6139, 77.2090), LatLng(4.7110, -74.0721), LatLng(6.5244, 3.3792), LatLng(52.2297, 21.0122))
+        val cities = listOf(LatLng(-33.8688, 151.2093), LatLng(52.5200, 13.4050), LatLng(-34.6037, -58.3816), LatLng(28.6139, 77.2090), LatLng(4.7110, -74.0721), LatLng(-6.7924, 39.2083), LatLng(52.2297, 21.0122))
         for (p in cities) {
             assertEquals("$p", repository.assess(p)!!.classification!!.label, shapeAt(p).label)
         }

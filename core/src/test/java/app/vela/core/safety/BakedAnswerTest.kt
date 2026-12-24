@@ -1,6 +1,7 @@
 package app.vela.core.safety
 
 import app.vela.core.model.LatLng
+import app.vela.core.model.LatLngBounds
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
@@ -123,6 +124,39 @@ class BakedAnswerTest {
     @Test fun `a place with no square is left to the live feed`() = runBlocking {
         repository().assess(LatLng(37.7500, -122.5150)) // the ocean beside San Francisco, inside its box
         assertTrue(http.asked.isNotEmpty())
+    }
+
+    /** A square from the middle of [id]'s list in file crime-[file].bin. */
+    private fun placeIn(file: String, id: String): LatLng {
+        val b = CrimeGrid.open(File(assets, "crime-$file.bin")).squares(LatLngBounds(-90.0, -180.0, 90.0, 180.0)).filter { it.source.id == id }.let { it[it.size / 2] }.bounds
+        return LatLng((b.south + b.north) / 2, (b.west + b.east) / 2)
+    }
+
+    @Test fun `a police service only the bake reads is answered from its square, by name`() = runBlocking {
+        val names = mapOf(
+            placeIn("us-unlicensed", "us-wa-pierce-county") to "Pierce County", placeIn("us-unlicensed", "us-co-boulder") to "Boulder",
+            placeIn("lt-unlicensed", "lt") to "Lithuania", placeIn("ca", "ca-sherbrooke") to "Sherbrooke",
+        )
+        for ((place, name) in names) for (r in listOf(repository(), repository(bakedOn.plusDays(300)))) {
+            val a = r.assess(place)!!
+            assertEquals(name, SafetyScorer.SQUARE_SOURCE, a.sourceId)
+            assertEquals(name, a.cityName)
+            assertEquals(name, FigureScope.POINT, SafetyPageModels.of(a)!!.scope)
+            assertEquals(name, null, r.details(a, place))
+        }
+        assertEquals(emptyList<String>(), http.asked)
+    }
+
+    @Test fun `a square over an area table keeps the level of the area`() = runBlocking {
+        for (place in listOf(placeIn("lt-unlicensed", "lt"), placeIn("ca", "ca-sherbrooke"), placeIn("ca", "ca-maple-ridge"), placeIn("ca-unlicensed", "ca-durham"))) {
+            val fetcher = SafetyFetcher(http)
+            val without = SafetyRepository(SafetySources.default(fetcher), store = MemorySafetyStore(), world = SafetyWorldSource(fetcher), today = { bakedOn })
+            assertEquals("$place", without.local(place)!!.classification!!.label, repository().assess(place)!!.classification!!.label)
+        }
+    }
+
+    @Test fun `an area table without such a source still answers first`() = runBlocking {
+        assertFalse(repository().local(placeIn("mx", "mx-mexico-city"))!!.sourceId == SafetyScorer.SQUARE_SOURCE)
     }
 
     @Test fun `a map view of a baked city needs nothing live until the bake is old`() = runBlocking {

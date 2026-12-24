@@ -339,8 +339,8 @@ class SafetyRepository(
         val c = snap(p)
         val profiles = SafetyProfiles.matching(c, placeIso)
         bakedAt(profiles, c)?.let { (profile, square) ->
-            if (!isCurrent(square)) refreshScope.launch { assessThrough(profiles, c, p, placeIso) }
-            return bakedAnswer(square, profile, c)
+            if (profile != null && !isCurrent(square)) refreshScope.launch { assessThrough(profiles, c, p, placeIso) }
+            return bakedAnswer(square, profile, c, p, placeIso)
         }
         return assessThrough(profiles, c, p, placeIso)
     }
@@ -350,32 +350,46 @@ class SafetyRepository(
         val c = snap(p)
         val hood = if (preferHood) hoodAssess(p) else null
         val a = hood ?: bakedAt(SafetyProfiles.matching(c, placeIso), c)?.let { (profile, square) ->
-            bakedAnswer(square, profile, c)
+            bakedAnswer(square, profile, c, p, placeIso)
         } ?: storedAt(c, p, placeIso) ?: bundledAt(c, p, placeIso)
         return classified(p, a, placeIso)
     }
 
-    /** The baked square that holds [c], where a feed of single reports answers. An area table keeps its place: its figures carry the level. */
-    private suspend fun bakedAt(profiles: List<SafetyProfile>, c: LatLng): Pair<SafetyProfile, CrimeSquare>? {
-        val profile = profiles.firstOrNull { it.sourceId in sources }?.takeIf { it.listsReports } ?: return null
+    /**
+     * The baked square that holds [c] and the profile of the live feed behind it, null when only the bake reads that police service. An area
+     * table keeps its place, because its figures carry the level, except under the sources of [BAKED_OVER_AREAS].
+     */
+    private suspend fun bakedAt(profiles: List<SafetyProfile>, c: LatLng): Pair<SafetyProfile?, CrimeSquare>? {
+        val first = profiles.firstOrNull { it.sourceId in sources }
         val square = grid?.squares(LatLngBounds(c.lat, c.lng, c.lat, c.lng))?.firstOrNull { it.counts.isNotEmpty() } ?: return null
-        return profile to square
+        return when {
+            first?.listsReports == true -> first to square
+            square.source.id in BAKED_OVER_AREAS || (first == null && hoodAssess(c) == null) -> null to square
+            else -> null
+        }
     }
 
-    /** The answer from [square], with the details of a stored live answer; once the bake is old, a live answer from after it comes first. */
-    private fun bakedAnswer(square: CrimeSquare, profile: SafetyProfile, c: LatLng): SafetyAssessment {
-        val live = pointCachedQuiet(profile, c)
+    /**
+     * The answer from [square], with the details of a stored live answer; once the bake is old, a live answer from after it comes first.
+     * With no [profile] there is no live feed, and a place under an area table keeps the level of its area.
+     */
+    private suspend fun bakedAnswer(square: CrimeSquare, profile: SafetyProfile?, c: LatLng, p: LatLng, placeIso: String?): SafetyAssessment {
+        val live = profile?.let { pointCachedQuiet(it, c) }
         if (live != null && !isCurrent(square)) {
             val bakedOn = square.bakedOn
             if (bakedOn == null || Instant.ofEpochMilli(live.computedAtMs).atZone(ZoneOffset.UTC).toLocalDate() > bakedOn) return live
         }
         val baked = SafetyScorer.scoreSquare(square, c, bakedArea(square, profile), clock())
+        if (square.source.id in BAKED_OVER_AREAS && profile == null) return baked.withClassification(classified(p, bundledAt(c, p, placeIso), placeIso)?.classification)
         return if (live == null) baked else SafetyScorer.withDetails(baked, live)
     }
 
-    /** What a place in [square] is labeled with: the police force's area where one profile covers many forces, else the profile's city. */
-    private fun bakedArea(square: CrimeSquare, profile: SafetyProfile): String =
-        if (profile.sourceId == "uk-police") UkForceRates.areaName(square.source.id.substringAfter('/')) else profile.cityName
+    /** What a place in [square] is labeled with: the police force's area where one profile covers many forces, else the profile's city, else the source's area. */
+    private fun bakedArea(square: CrimeSquare, profile: SafetyProfile?): String = when {
+        profile == null -> BAKED_OVER_AREAS[square.source.id] ?: square.source.name.substringBefore(",")
+        profile.sourceId == "uk-police" -> UkForceRates.areaName(square.source.id.substringAfter('/'))
+        else -> profile.cityName
+    }
 
     /**
      * [shown], an answer from a baked square, with the details only the live feed has ([SafetyScorer.withDetails]). Asks the feed unless its
@@ -837,6 +851,9 @@ class SafetyRepository(
 
         /** Two sources' reports of one day and kind this close are one crime: each city moves a point to its own block or crossing. */
         const val SAME_REPORT_M = 100.0
+
+        /** Police services that only the bake reads, in places an area table covers too: their squares are finer than its areas. By id, with the name of the area. */
+        private val BAKED_OVER_AREAS = mapOf("lt" to "Lithuania", "ca-durham" to "Durham Region", "ca-sherbrooke" to "Sherbrooke", "ca-maple-ridge" to "Maple Ridge")
 
         /** How long after a bake its squares stand alone: the bake runs every 30 days and the feeds add a month at a time. */
         const val BAKED_CURRENT_DAYS = 45L

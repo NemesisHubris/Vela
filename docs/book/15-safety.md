@@ -148,7 +148,7 @@ are deleted when the app starts.
 `crime-grid.yml` counts police feeds into map squares, so the phone can answer from its own storage. The files ship in the app
 (626 KB), and a newer bake is downloaded at launch once a release has one; none is published yet. A place inside a square is
 answered at once, also offline. The live feed is asked where there is no square, and behind the answer for the busiest hours or when the
-bake is over 45 days old. The Safety map layer draws the squares in three flat steps with rounded corners. [SPEC 7.8](../../SPEC.md#78-crime-grid) has the file format and the rules.
+bake is over 45 days old. Where only the bake reads a police service, its square is the whole answer and nothing is asked. The Safety map layer draws the squares in three flat steps with rounded corners. [SPEC 7.8](../../SPEC.md#78-crime-grid) has the file format and the rules.
 
 A square is 1/200 of a degree on each side, about 550 m north to south. The files hold counts per square and kind of crime for
 the newest 12 full months, never a single report or its position. A square that is missing means no report or no source, so it
