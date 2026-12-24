@@ -14,9 +14,9 @@ enum class SafetyCategory(val key: String, val noun: String, val headline: Strin
     ROBBERY("robbery", "robberies", "Robbery", 8, "robberies"),
     VIOLENCE("violence", "violent crime", "Violent crime", 30, "violent crimes"),
     BIKE_THEFT("bike", "bike theft", "Bike theft", 10, "bicycle thefts"),
-    WEAPONS("weapons", "weapons crime", "Weapons crime", 5, "weapons crimes"),
+    WEAPONS("weapons", "weapon offenses", "Weapon offenses", 5, "weapon offenses"),
     /** Every crime a police service records, as one total: only a table that publishes no kinds (Zambia, Malawi, Botswana, Namibia) carries it, and then it is the only row. Never a kind of crime. */
-    ALL_OFFENSES("all_offenses", "all crime", "All crime", 30, "reported crimes of every kind"),
+    ALL_OFFENSES("all_offenses", "all reported crime", "All reported crime", 30, "reported crimes of every kind"),
 }
 
 /**
@@ -163,11 +163,13 @@ class SafetyNotice(
 class BusiestHours(val startHour: Int, val share: Double) {
     val label: String get() = "${hour12(startHour)} to ${hour12((startHour + 3) % 24)}"
 
-    private fun hour12(h: Int): String = when {
-        h == 0 -> "12 am"
-        h < 12 -> "$h am"
-        h == 12 -> "12 pm"
-        else -> "${h - 12} pm"
+    companion object {
+        fun hour12(h: Int): String = when {
+            h == 0 -> "12 am"
+            h < 12 -> "$h am"
+            h == 12 -> "12 pm"
+            else -> "${h - 12} pm"
+        }
     }
 }
 
@@ -204,6 +206,8 @@ class SafetyAssessment(
     val generalTheft: Boolean = false,
     /** The area table row this answer came from when its page compares every kind with a reference ([AreaData.compare]); kept in the stored copy so the comparison survives a cache read. */
     val areaSource: AreaData? = null,
+    /** The area the notices compare this place with ([CityBaseline.usualFor]). */
+    val usualFor: String = cityName,
     /** The kinds the source publishes only in part ([CrimeSquare.partial]): their real number is higher, so a low count is not called few. */
     val partial: Set<SafetyCategory> = emptySet(),
 ) {
@@ -212,7 +216,7 @@ class SafetyAssessment(
     /** The same assessment carrying [c]. */
     fun withClassification(c: CrimeClassification?, whole: SafetyArea.Scope? = wholeScope): SafetyAssessment = SafetyAssessment(
         center, sourceId, attribution, periodLabel, unitPhrase, cityName, notices, counts, busiest, exposureAdjusted, truncated,
-        computedAtMs, tier, areaName, dataYear, ratesPer100k, tierLabel, c, whole, generalTheft, areaSource, partial,
+        computedAtMs, tier, areaName, dataYear, ratesPer100k, tierLabel, c, whole, generalTheft, areaSource, usualFor, partial,
     )
 }
 

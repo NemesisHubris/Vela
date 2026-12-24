@@ -2,6 +2,7 @@ package app.vela.core.safety
 
 import app.vela.core.model.LatLng
 import app.vela.core.model.LatLngBounds
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 
@@ -100,6 +101,8 @@ class EurostatRegionSource(
     override val id = "eurostat-region"
     override val attribution = spainFirst?.let { "$ATTRIBUTION; ${it.attribution}" } ?: ATTRIBUTION
 
+    override fun creditFor(data: SafetyData): String = if (data.sourceId == id) ATTRIBUTION else spainFirst?.creditFor(data) ?: ATTRIBUTION
+
     private val cache = HashMap<String, Pair<Long, AreaData>>()
 
     override suspend fun load(req: SafetyRequest) = (loadResult(req) as? SafetyResult.Data)?.value
@@ -122,7 +125,8 @@ class EurostatRegionSource(
             )
             else -> null
         } ?: return SafetyResult.Empty
-        synchronized(cache) { cache[region.code] = clock() to data }
+        // The bundled figures read while nothing may be asked do not stand in for the live ones later.
+        if (live != null || currentCoroutineContext()[NoRequestsKey] == null) synchronized(cache) { cache[region.code] = clock() to data }
         return SafetyResult.Data(data)
     }
 

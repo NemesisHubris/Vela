@@ -115,7 +115,7 @@ fun interface AreaLocator {
  */
 class AreaTableSource(
     override val id: String,
-    attribution: String,
+    private val ownAttribution: String,
     private val resource: String,
     private val unit: AreaUnit,
     private val locator: AreaLocator,
@@ -126,7 +126,9 @@ class AreaTableSource(
     /** A unit whose level differs from the table's ([levelLabel]): its key to its own tier label (Uganda's "Kampala Metropolitan area"). */
     private val levelByKey: Map<String, String> = emptyMap(),
 ) : SafetySource {
-    override val attribution: String = otherwise?.let { "$attribution; ${it.attribution}" } ?: attribution
+    override val attribution: String = otherwise?.let { "$ownAttribution; ${it.attribution}" } ?: ownAttribution
+
+    override fun creditFor(data: SafetyData): String = if (data.sourceId == id) ownAttribution else otherwise?.creditFor(data) ?: attribution
 
     private val cache = HashMap<String, Pair<Long, AreaData?>>()
 

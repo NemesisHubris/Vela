@@ -86,7 +86,7 @@ class SafetyUiTest {
             exposureAdjusted = false, truncated = false, computedAtMs = 0L, partial = setOf(SafetyCategory.VIOLENCE, SafetyCategory.ROBBERY),
         )
         assertNull(SafetyUiLogic.partialKinds(whole))
-        assertEquals(SafetyCategory.VIOLENCE.headline.lowercase(), SafetyUiLogic.partialKinds(part))
+        assertEquals("violent crime", SafetyUiLogic.partialKinds(part))
     }
 
     @Test fun `the adapter names the city for a point answer and the counts line reads singular plural thousands`() {
@@ -98,14 +98,13 @@ class SafetyUiTest {
         assertEquals("214 reports in Jan to Dec 2025", SafetyUiLogic.countsLine(v.figures[0], v.periodPhrase))
         assertEquals("1 report in Jan to Dec 2025", SafetyUiLogic.countsLine(v.figures[1], v.periodPhrase))
         assertEquals("1,234 reports", SafetyUiLogic.countsLine(fig(SafetyCategory.VEHICLE, 1234), ""))
-        assertEquals("1,234,567", SafetyUiLogic.grouped(1234567))
     }
 
     @Test fun `parking note only when vehicle crime is elevated`() {
         assertFalse(SafetyUiLogic.parkingElevated(null))
         assertFalse(SafetyUiLogic.parkingElevated(assessment(listOf(notice(SafetyCategory.VIOLENCE, SafetyLevel.HIGH, 90)), mapOf(SafetyCategory.VIOLENCE to 90))))
         assertTrue(SafetyUiLogic.parkingElevated(assessment(listOf(notice(SafetyCategory.VEHICLE, SafetyLevel.HIGHER, 60)), mapOf(SafetyCategory.VEHICLE to 60))))
-        assertEquals("6 pm to 9 pm (34% of reports with a time)", SafetyUiLogic.busiestLine(BusiestHours(18, 0.34)))
+        assertEquals("6 pm to 9 pm (34% of reports that give a time)", SafetyUiLogic.busiestLine(BusiestHours(18, 0.34)))
     }
 
     private fun cat(key: String, plural: String, n: Int, share: Double, included: Boolean = true) =

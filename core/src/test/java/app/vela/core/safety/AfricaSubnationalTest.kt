@@ -243,17 +243,17 @@ class AfricaSubnationalTest {
 
     @Test fun `a totals-only page names no kind, compares the total rate with the country's own and says what the figure is`() {
         val m = SafetyPageModels.of(answer(LatLng(-13.9626, 33.7741)) ?: error("no answer")) ?: error("no model")
-        assertTrue(m.totalsOnly); assertEquals("all crime", m.kinds)
+        assertTrue(m.totalsOnly); assertEquals("all reported crime", m.kinds)
         assertEquals(1, m.figures.size)
         val f = m.figures.single()
         assertEquals(SafetyCategory.ALL_OFFENSES, f.category); assertEquals(10_400, f.count)
         // Lilongwe's rate per resident is about 1.6 times the national one
         assertNotNull(f.ratio); assertTrue(f.ratio!! in 1.4..1.9)
         assertTrue(f.comparison!!, f.comparison!!.endsWith("the Malawian average")); assertTrue(f.detail!!.contains("Malawian average"))
-        assertTrue(m.caption!!.contains("all kinds together")); assertEquals("2023", m.sourcePeriod)
+        assertTrue(m.caption!!.contains("one total for all reported crime")); assertEquals("2023", m.sourcePeriod)
         // a quiet district reads as a comparison too, never as a kind: Kasungu is under the average
         val k = SafetyPageModels.of(answer(LatLng(-13.0254, 33.4783)) ?: error("no answer")) ?: error("no model")
-        assertEquals("all crime", k.kinds); assertTrue(k.figures.single().comparison!!.endsWith("the Malawian average"))
+        assertEquals("all reported crime", k.kinds); assertTrue(k.figures.single().comparison!!.endsWith("the Malawian average"))
     }
 
     @Test fun `a sweep of Malawian district towns reads each its own unit, and a neighbor reads none`() {

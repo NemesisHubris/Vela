@@ -76,7 +76,12 @@ object SafetyModel {
 }
 
 /** The per-city rate relative to London's, per category (1.0 when unknown), computed once per city from [SafetyModel.LONDON_TOTALS]. */
-class CityBaseline(val cityName: String, val scale: Map<SafetyCategory, Double>) {
+class CityBaseline(
+    val cityName: String,
+    val scale: Map<SafetyCategory, Double>,
+    /** The area [scale] was measured in, which "the usual number for" names. It differs from [cityName] when that area does not hold the place. */
+    val usualFor: String = cityName,
+) {
     fun scaleFor(c: SafetyCategory): Double = scale[c] ?: 1.0
 
     /** False for a kind the city's own totals never had in a year: its feed does not publish it, so a place shows no figure and never "0". */
@@ -161,7 +166,7 @@ object SafetyScorer {
             val p = prior[c] ?: 0
             val trend = if (data.priorYearCovered && !data.truncated && p >= 10) ((n - p) * 100.0 / p).roundToInt() else null
             val span = if (data.monthsCovered >= 12) "in the last 12 months" else "in the last ${data.monthsCovered} months with data"
-            notices += notice(c, level, n, expected, ratio, weapon[c] ?: 0, trend, "within ${req.radiusM} m", baseline.cityName, span, atLeast = data.truncated)
+            notices += notice(c, level, n, expected, ratio, weapon[c] ?: 0, trend, "within ${req.radiusM} m", baseline.usualFor, span, atLeast = data.truncated)
         }
         notices.sortWith(compareByDescending<SafetyNotice> { it.level }.thenByDescending { it.ratio })
         val flagged = notices.map { it.category }.toSet()
@@ -170,7 +175,7 @@ object SafetyScorer {
             center = req.center, sourceId = data.sourceId, attribution = attribution, periodLabel = data.periodLabel,
             unitPhrase = "within ${req.radiusM} m", cityName = baseline.cityName, notices = notices,
             counts = SafetyCategory.entries.filter { it in recorded }.associateWith { cur[it] ?: 0 }, busiest = busiestHours(hours),
-            exposureAdjusted = exposure != null, truncated = data.truncated, computedAtMs = nowMs, tier = SafetyTier.POINT,
+            exposureAdjusted = exposure != null, truncated = data.truncated, computedAtMs = nowMs, tier = SafetyTier.POINT, usualFor = baseline.usualFor,
         )
     }
 
@@ -191,7 +196,7 @@ object SafetyScorer {
         return SafetyAssessment(
             square.center, square.sourceId, square.attribution, square.periodLabel, square.unitPhrase, square.cityName, notices, square.counts,
             live.busiest, square.exposureAdjusted, square.truncated, square.computedAtMs, square.tier, square.areaName, square.dataYear,
-            square.ratesPer100k, square.tierLabel, square.classification, square.wholeScope, square.generalTheft, square.areaSource, square.partial,
+            square.ratesPer100k, square.tierLabel, square.classification, square.wholeScope, square.generalTheft, square.areaSource, square.usualFor, square.partial,
         )
     }
 

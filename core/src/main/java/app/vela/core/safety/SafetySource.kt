@@ -19,6 +19,9 @@ interface SafetySource {
     /** Attribution line the safety page must show. */
     val attribution: String
 
+    /** The credit for [data] alone. A source that hands places on to another one names the source that answered. */
+    fun creditFor(data: SafetyData): String = attribution
+
     /** The data for the circle around the request's center, or null when the source failed or had nothing parseable. */
     suspend fun load(req: SafetyRequest): SafetyData?
 
