@@ -4,7 +4,7 @@ package app.vela.core.safety
  * The second round of finer rows, tried before the level the city already answers at ([FineFirstSource] falls through for a point in no unit):
  * Sao Paulo by police district (SSP-SP occurrence records of the newest 12 statistical months, counted per district of jurisdiction), Sydney by
  * suburb (BOCSAR monthly suburb counts of the newest 12 months over ABS suburb outlines and 2021 census residents) and Buenos Aires by barrio (BA Data
- * delitos of 2025 over 2022 census residents). A unit under [FineLevels.MIN_RESIDENTS] residents is a count-only row.
+ * delitos of 2025 over 2022 census residents). A unit under [FineLevels.MIN_SUBURB_RESIDENTS] residents is a count-only row.
  */
 object FineLevels2 {
     const val SAO_PAULO_RESOURCE = "br_sp_dp.json"
@@ -15,12 +15,13 @@ object FineLevels2 {
     const val SYDNEY_ATTRIBUTION = "NSW Bureau of Crime Statistics and Research, recorded criminal incidents by suburb (CC BY 4.0); ABS Suburbs and Localities 2021 outlines and Census 2021 residents (CC BY 4.0)"
     const val BUENOS_AIRES_ATTRIBUTION = "Gobierno de la Ciudad de Buenos Aires, BA Data delitos 2025 by barrio (CC BY); barrio outlines (BA Data); Instituto de Estadistica y Censos de la Ciudad (IDECBA), Censo 2022 residents by barrio (INDEC data, private households)"
 
-    /** Each offence text of a table to its category, or nothing for text the mapper does not track. [generalTheft] reads a text starting "hurto" as general theft too (the comuna row's rule). */
+    /** Each offence text of a table to its category, or nothing for text the mapper does not track. [generalTheft] reads a text starting "hurto" as general theft too, unless it is a vehicle theft (the comuna row's rule). */
     private fun mapCounts(c: Map<String, Int>, generalTheft: Boolean): Map<SafetyCategory, Int> {
         val out = HashMap<SafetyCategory, Int>()
         for ((text, n) in c) {
-            OffenceMapper.map(text)?.category?.let { out.merge(it, n, Int::plus) }
-            if (generalTheft && text.startsWith("Hurto", ignoreCase = true)) out.merge(SafetyCategory.THEFT_PERSON, n, Int::plus)
+            val kind = OffenceMapper.map(text)?.category
+            kind?.let { out.merge(it, n, Int::plus) }
+            if (generalTheft && kind != SafetyCategory.VEHICLE && text.startsWith("Hurto", ignoreCase = true)) out.merge(SafetyCategory.THEFT_PERSON, n, Int::plus)
         }
         return out
     }
@@ -37,7 +38,7 @@ object FineLevels2 {
         val counts = tracked.keys.associateWith { mine[it] ?: 0 }
         val ref = tracked.mapValues { it.value * 1000.0 / t.refResidents }
         return AreaData(
-            sourceId, u.name, unit, counts, u.residents.takeIf { it >= FineLevels.MIN_RESIDENTS }, ref, refName, t.period, tracked.keys,
+            sourceId, u.name, unit, counts, u.residents.takeIf { it >= FineLevels.MIN_SUBURB_RESIDENTS }, ref, refName, t.period, tracked.keys,
             generalTheft = generalTheft && SafetyCategory.THEFT_PERSON in tracked, compare = true, levelLabel = level,
         )
     }

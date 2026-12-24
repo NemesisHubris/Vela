@@ -36,11 +36,10 @@ class SafetyLevelWordsTest {
         assertNull(SafetyPageModels.levelNounOf(""))
     }
 
-    @Test fun `Malawi and Uganda read district, Kenya county, Nigeria state, Tanzania region`() {
+    @Test fun `Malawi and Uganda read district, Kenya county, Tanzania region`() {
         check(LatLng(-13.9626, 33.7741), "District")
         check(LatLng(2.7747, 32.2990), "District")        // Gulu
         check(LatLng(-1.2864, 36.8172), "County")
-        check(LatLng(6.5244, 3.3792), "State")
         check(LatLng(-6.7924, 39.2083), "Region")
     }
 

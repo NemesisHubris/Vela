@@ -31,8 +31,9 @@ class BuenosAiresBarrioTest {
     private fun expected(raw: Map<String, Int>): Map<SafetyCategory, Int> {
         val out = HashMap<SafetyCategory, Int>()
         for ((text, n) in raw) {
-            OffenceMapper.map(text)?.category?.let { out.merge(it, n, Int::plus) }
-            if (text.startsWith("Hurto")) out.merge(SafetyCategory.THEFT_PERSON, n, Int::plus)
+            val kind = OffenceMapper.map(text)?.category
+            kind?.let { out.merge(it, n, Int::plus) }
+            if (kind != SafetyCategory.VEHICLE && text.startsWith("Hurto")) out.merge(SafetyCategory.THEFT_PERSON, n, Int::plus)
         }
         return out
     }
@@ -84,6 +85,8 @@ class BuenosAiresBarrioTest {
         assertTrue(SafetyCategory.ROBBERY in d.tracked && SafetyCategory.VIOLENCE in d.tracked && SafetyCategory.VEHICLE in d.tracked)
         val t = FineTables.load(FineLevels2.BUENOS_AIRES_RESOURCE)
         assertEquals(48, t.units.size)
+        // Every theft that is not of a car, and no car theft twice.
+        assertEquals(44_970 * 1000.0 / t.refResidents, d.referencePer1000[SafetyCategory.THEFT_PERSON]!!, 1e-9)
         assertEquals(expected(t.ref)[SafetyCategory.ROBBERY]!! * 1000.0 / t.refResidents, d.referencePer1000[SafetyCategory.ROBBERY]!!, 1e-9)
     }
 }

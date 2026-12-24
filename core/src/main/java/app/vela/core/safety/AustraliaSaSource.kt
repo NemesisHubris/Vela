@@ -79,7 +79,7 @@ class AustraliaSaSource(
                 SafetyCategory.VIOLENCE to t.state.violence, SafetyCategory.ROBBERY to t.state.robbery,
                 SafetyCategory.VEHICLE to t.state.vehicle, SafetyCategory.THEFT_PERSON to t.state.person,
             ).mapValues { it.value.toDouble() / t.state.residents * 1000.0 }
-            AreaData(id, name, AreaUnit.NEIGHBOURHOOD, counts, row.residents, ref, "the South Australian rate", t.period, counts.keys.toSet())
+            AreaData(id, name, AreaUnit.NEIGHBOURHOOD, counts, row.residents.takeIf { it >= FineLevels.MIN_SUBURB_RESIDENTS }, ref, "the South Australian rate", t.period, counts.keys.toSet())
         }
         synchronized(cache) { cache[code] = clock() to data }
         return data.orEmptyResult()

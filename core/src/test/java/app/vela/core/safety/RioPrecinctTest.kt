@@ -21,9 +21,9 @@ class RioPrecinctTest {
     private class Fx(val lat: Double, val lng: Double, val key: String, val prefix: String, val homicides: Int, val residents: Int)
 
     private val inside = listOf(
-        Fx(-22.87625, -43.55125, "35", "CISP 35 (Campo Grande", 45, 587400),
-        Fx(-22.94875, -43.42625, "32", "CISP 32 (Anil", 122, 399893),
-        Fx(-22.87875, -43.25125, "21", "CISP 21 (Benfica", 30, 288505),
+        Fx(-22.87625, -43.55125, "35", "CISP 35 (Campo Grande", 43, 587400),
+        Fx(-22.94875, -43.42625, "32", "CISP 32 (Anil", 131, 399893),
+        Fx(-22.87875, -43.25125, "21", "CISP 21 (Benfica", 34, 288505),
         Fx(-22.91375, -43.73875, "36", "CISP 36 (Paciencia", 71, 338037),
     )
 
@@ -36,7 +36,7 @@ class RioPrecinctTest {
 
     @Test fun `four places in different precincts read their own rows`() = runBlocking {
         val r = repo()
-        val t = FineTables.load(FineLevels.RIO_RESOURCE)
+        val t = FineTables.load(FineLevels.RIO_RESOURCE, RioSource.STATE_POP.toLong())
         for (f in inside) {
             val a = r.assess(LatLng(f.lat, f.lng))
             assertNotNull(f.key, a)
@@ -46,7 +46,7 @@ class RioPrecinctTest {
             assertEquals(SafetyTier.NEIGHBOURHOOD, a.tier)
             assertEquals("police precinct level", a.tierLabel)
             assertEquals("in the police precinct", a.unitPhrase)
-            assertEquals("Nov 2025 to Oct 2026", a.periodLabel)
+            assertEquals("Dec 2025 to Nov 2026", a.periodLabel)
             val u = t.units.first { it.key == f.key }
             assertEquals(f.homicides, u.counts["hom_doloso"])
             assertEquals(f.residents, u.residents)
@@ -57,15 +57,22 @@ class RioPrecinctTest {
         }
     }
 
+    @Test fun `the business district with under 2,000 residents shows counts and no rate`() {
+        val u = FineTables.load(FineLevels.RIO_RESOURCE, RioSource.STATE_POP.toLong()).units.first { it.key == "1" }
+        assertTrue(u.residents < FineLevels.MIN_PRECINCT_RESIDENTS)
+        val d = FineLevels.rio(-22.90125, -43.17875)
+        if (d != null && d.areaName == u.name) assertNull(d.residents)
+    }
+
     @Test fun `every precinct name is plain Latin letters`() {
-        val t = FineTables.load(FineLevels.RIO_RESOURCE)
+        val t = FineTables.load(FineLevels.RIO_RESOURCE, RioSource.STATE_POP.toLong())
         val bad = t.units.filter { u -> u.name.any { it.code > 126 } }.map { it.name }
         assertTrue("non-Latin names: ${bad.take(5)}", bad.isEmpty())
     }
 
     @Test fun `a point on the beach side of a simplified outline reads the nearest precinct`() = runBlocking {
         val p = LatLng(-22.98125, -43.18875)
-        assertNull("the point is in no outline", FineTables.load(FineLevels.RIO_RESOURCE).unitAt(p.lat, p.lng))
+        assertNull("the point is in no outline", FineTables.load(FineLevels.RIO_RESOURCE, RioSource.STATE_POP.toLong()).unitAt(p.lat, p.lng))
         val a = repo().assess(p)!!
         assertEquals("br-isp", a.sourceId)
         assertEquals("CISP 13 (Copacabana)", a.areaName)

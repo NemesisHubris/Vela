@@ -13,7 +13,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Nigeria by state (NBS 2017) and Tanzania by region (NBS / Police 2025), one generic loader over bundled outlines. */
+/** African countries by region, province, county or district, one generic loader over bundled outlines. */
 class AfricaSubnationalTest {
     private class Http : SafetyHttp {
         override suspend fun get(url: String, headers: Map<String, String>, body: String?): SafetyReply? = null
@@ -34,23 +34,21 @@ class AfricaSubnationalTest {
     private val mwanza = LatLng(-2.5164, 32.9175)
     private val zanzibar = LatLng(-6.1659, 39.2026)
 
-    @Test fun `the first profile of a Nigerian or Tanzanian place is its own table, never a neighbor's`() {
-        for (p in listOf(abuja, lagos, kano, portHarcourt)) assertEquals(p.toString(), "ng-state", SafetyProfiles.at(p, "NG")?.sourceId)
+    @Test fun `the first profile of a Tanzanian place is its own table, never a neighbor's`() {
+        for (p in listOf(abuja, lagos, kano, portHarcourt)) assertNull(p.toString(), SafetyProfiles.at(p, "NG"))
         for (p in listOf(dodoma, dar, mwanza, zanzibar)) assertEquals(p.toString(), "tz-region", SafetyProfiles.at(p, "TZ")?.sourceId)
         for (p in listOf(LatLng(-17.8292, 31.0522), LatLng(-20.1325, 28.6265))) assertEquals(p.toString(), "zw-province", SafetyProfiles.at(p, "ZW")?.sourceId)
         for (p in listOf(LatLng(-1.2864, 36.8172), LatLng(-4.0435, 39.6682))) assertEquals(p.toString(), "ke-county", SafetyProfiles.at(p, "KE")?.sourceId)
         assertEquals("rw-province", SafetyProfiles.at(LatLng(-1.9441, 30.0619), "RW")?.sourceId)
     }
 
-    @Test fun `the capital and three more Nigerian cities answer at state level`() {
-        val names = mapOf(abuja to "Federal Capital Territory", lagos to "Lagos", kano to "Kano", portHarcourt to "Rivers")
-        for ((p, name) in names) {
+    @Test fun `Nigerian cities read the country row, because the 2017 state counts follow recording and not crime`() {
+        for (p in listOf(abuja, lagos, kano, portHarcourt)) {
             val a = answer(p) ?: error("no answer at $p")
-            assertEquals(p.toString(), "ng-state", a.sourceId)
-            assertEquals(name, a.areaName)
-            assertEquals("state level", a.tierLabel)
-            assertNotNull(a.classification)
+            assertEquals(p.toString(), "country level", a.tierLabel)
         }
+        assertTrue(AfricaSubnational.countries.none { it.iso == "NG" })
+        assertNull(javaClass.getResource("/app/vela/core/safety/ng_states.json"))
     }
 
     @Test fun `Dodoma and three more Tanzanian places answer at region level`() {
@@ -63,14 +61,14 @@ class AfricaSubnationalTest {
         }
     }
 
-    @Test fun `Harare and Bulawayo answer at province level for one quarter`() {
+    @Test fun `Harare and Bulawayo answer at province level for three quarters`() {
         for ((p, name) in mapOf(LatLng(-17.8292, 31.0522) to "Harare", LatLng(-20.1325, 28.6265) to "Bulawayo")) {
             val a = answer(p) ?: error("no answer at $p")
             assertEquals("zw-province", a.sourceId); assertEquals(name, a.areaName); assertEquals("province level", a.tierLabel)
         }
         val h = load("zw-province", LatLng(-17.8292, 31.0522)) as AreaData
         val row = AreaTables.load("zw_provinces.json").rows["harare"]!!
-        assertEquals(row.violence, h.counts[SafetyCategory.VIOLENCE]); assertEquals("the fourth quarter of 2025", h.period)
+        assertEquals(row.violence, h.counts[SafetyCategory.VIOLENCE]); assertEquals("Oct 2025 to Jun 2026", h.period)
     }
 
     @Test fun `Nairobi and Kigali answer at county and province level`() {
@@ -78,21 +76,12 @@ class AfricaSubnationalTest {
         assertEquals("ke-county", n.sourceId); assertEquals("Nairobi City", n.areaName); assertEquals("county level", n.tierLabel)
         val d = load("ke-county", LatLng(-1.2864, 36.8172)) as AreaData
         val row = AreaTables.load("ke_counties.json").rows["nairobi"]!!
-        assertEquals(row.violence, d.counts[SafetyCategory.VIOLENCE]); assertEquals(row.robbery, d.counts[SafetyCategory.ROBBERY]); assertEquals("2021", d.period)
+        assertEquals(9_958, row.all); assertEquals(mapOf(SafetyCategory.ALL_OFFENSES to 9_958), d.counts); assertEquals("2025", d.period)
         val g = answer(LatLng(-1.9441, 30.0619)) ?: error("no answer")
         assertEquals("rw-province", g.sourceId); assertEquals("City of Kigali", g.areaName)
     }
 
     @Test fun `figures at a city equal the baked row`() {
-        val ng = AreaTables.load("ng_states.json")
-        val lagosRow = ng.rows["lagos"]!!
-        val d = load("ng-state", lagos) as AreaData
-        assertEquals(lagosRow.violence, d.counts[SafetyCategory.VIOLENCE])
-        assertEquals(lagosRow.robbery, d.counts[SafetyCategory.ROBBERY])
-        assertEquals(lagosRow.theft, d.counts[SafetyCategory.THEFT_PERSON])
-        assertTrue(d.generalTheft)
-        assertEquals(lagosRow.residents, d.residents)
-        assertEquals("2017", d.period)
         val tz = AreaTables.load("tz_regions.json")
         val darRow = tz.rows["Dar es Salaam"]!!
         val t = load("tz-region", dar) as AreaData
@@ -103,12 +92,6 @@ class AfricaSubnationalTest {
     }
 
     @Test fun `a sweep of regional capitals reads each its own unit`() {
-        val ng = mapOf(
-            LatLng(7.3775, 3.9470) to "oyo", LatLng(6.4584, 7.5464) to "enugu", LatLng(11.8333, 13.15) to "borno", LatLng(10.5105, 7.4165) to "kaduna",
-            LatLng(6.3350, 5.6037) to "edo", LatLng(9.9167, 8.8833) to "plateau", LatLng(12.9908, 7.6018) to "katsina", LatLng(5.0377, 7.9128) to "akwaibom",
-        )
-        val t = AreaTables.load("ng_states.json")
-        for ((p, key) in ng) assertEquals(p.toString(), key, t.keyAt(p.lat, p.lng) ?: AreaEdge.keyNear(t, p.lat, p.lng))
         val tz = mapOf(
             LatLng(-3.3869, 36.6830) to "Arusha", LatLng(-8.9094, 33.4606) to "Mbeya", LatLng(-5.0689, 39.0988) to "Tanga", LatLng(-4.8769, 29.6269) to "Kigoma",
             LatLng(-10.2736, 40.1828) to "Mtwara", LatLng(-2.8714, 32.2349) to "Geita", LatLng(-1.3314, 31.8120) to "Kagera", LatLng(-6.8211, 37.6595) to "Morogoro",
@@ -144,19 +127,8 @@ class AfricaSubnationalTest {
         for ((p, key) in tz) assertEquals(p.toString(), key, r.keyAt(p.lat, p.lng) ?: AreaEdge.keyNear(r, p.lat, p.lng))
     }
 
-    @Test fun `a state the report prints inconsistently ships only the block that adds up`() {
-        val ng = AreaTables.load("ng_states.json")
-        assertNull(ng.rows["ekiti"]); assertNull(ng.rows["yobe"])
-        assertNotNull(ng.rows["kaduna"]!!.violence); assertNull(ng.rows["kaduna"]!!.robbery)
-        assertNull(ng.rows["ogun"]!!.violence); assertNotNull(ng.rows["ogun"]!!.robbery)
-        // the reference sums only the states that publish every column
-        val complete = ng.rows.values.filter { it.violence != null && it.robbery != null && it.theft != null }
-        assertEquals(complete.sumOf { it.residents }, ng.ref!!.residents)
-        assertEquals(complete.sumOf { it.violence!! }, ng.ref!!.violence)
-    }
-
     @Test fun `tables hold units with outlines and the sums equal the reports national totals within one percent`() {
-        for ((res, units, ids) in listOf(Triple("ng_states.json", 35, "ng"), Triple("tz_regions.json", 31, "tz"), Triple("zw_provinces.json", 10, "zw"), Triple("ke_counties.json", 47, "ke"), Triple("rw_provinces.json", 5, "rw"), Triple("ug_districts.json", 130, "ug"))) {
+        for ((res, units, ids) in listOf(Triple("tz_regions.json", 31, "tz"), Triple("zw_provinces.json", 10, "zw"), Triple("ke_counties.json", 47, "ke"), Triple("rw_provinces.json", 5, "rw"), Triple("ug_districts.json", 130, "ug"))) {
             val t = AreaTables.load(res)
             assertEquals(ids, units, t.rows.size)
             assertEquals(ids, units, t.rings.size)
@@ -172,20 +144,18 @@ class AfricaSubnationalTest {
     }
 
     @Test fun `a point on the coast reads the unit within 600 m and not at 900 m, and a point in a neighbor reads none`() {
-        for ((res, key) in listOf("ng_states.json" to "lagos", "tz_regions.json" to "Dar es Salaam")) {
+        for ((res, key) in listOf("tz_regions.json" to "Dar es Salaam")) {
             val t = AreaTables.load(res)
             val ring = t.rings[key]!!.maxByOrNull { it.size }!!
-            // the outermost vertex towards the border (Lagos, west to Benin) or the sea (Dar es Salaam, east)
+            // the outermost vertex towards the sea (east)
             var bi = 0
-            for (i in ring.indices step 2) if (if (key == "lagos") ring[i + 1] < ring[bi + 1] else ring[i + 1] > ring[bi + 1]) bi = i
+            for (i in ring.indices step 2) if (ring[i + 1] > ring[bi + 1]) bi = i
             val lat = ring[bi]; val lng = ring[bi + 1]
             val mLng = 1.0 / (111_320.0 * Math.cos(Math.toRadians(lat)))
-            val sign = if (key == "lagos") -1.0 else 1.0
-            fun at(m: Double) = AreaEdge.keyNear(t, lat, lng + sign * m * mLng)
+            fun at(m: Double) = AreaEdge.keyNear(t, lat, lng + m * mLng)
             assertEquals(key, at(300.0))
             assertNull(at(900.0))
         }
-        assertNull(load("ng-state", LatLng(6.3703, 2.3912)))   // Cotonou, Benin
         assertNull(load("tz-region", LatLng(-1.2864, 36.8172))) // Nairobi, Kenya
         assertNull(load("zw-province", LatLng(-15.4167, 28.2833))) // Lusaka, Zambia
         assertNull(load("ke-county", LatLng(0.3136, 32.5811)))   // Kampala, Uganda
@@ -193,7 +163,6 @@ class AfricaSubnationalTest {
         // the capital is now the Kampala Metropolitan unit (Kampala, Wakiso and Mukono outlines)
         assertEquals("Kampala", (load("ug-district", LatLng(0.3136, 32.5811)) as AreaData).areaName)
         assertEquals("Kampala", (load("ug-district", LatLng(0.3533, 32.7553)) as AreaData).areaName)
-        assertNull(load("ng-state", LatLng(5.5600, -0.2057)))   // Accra, Ghana
     }
 
     // ---- Jinja from the KIIRA region, and Malawi's districts as a totals-only table
@@ -202,7 +171,7 @@ class AfricaSubnationalTest {
         val a = answer(LatLng(0.4244, 33.2041)) ?: error("no answer")
         assertEquals("ug-district", a.sourceId); assertEquals("Jinja", a.areaName)
         val row = AreaTables.load("ug_districts.json").rows.values.first { it.name == "Jinja" }
-        assertEquals(1031, row.violence); assertEquals(220, row.robbery); assertEquals(864, row.theft)   // 2,076 + 865 + 914 = the region's 3,855 cases, offence columns summed
+        assertEquals(812, row.violence); assertEquals(220, row.robbery); assertEquals(864, row.theft)   // 2,076 + 865 + 914 = the region's 3,855 cases, offence columns summed
         // the KMP East row "Jinja Road Division" is Kampala's, never Jinja's; Kampala is now the Kampala Metropolitan unit
         assertEquals("Kampala", (load("ug-district", LatLng(0.3136, 32.5811)) as AreaData).areaName)
         assertEquals("Kampala", (load("ug-district", LatLng(0.4044, 32.4594)) as AreaData).areaName)   // Wakiso: the same metropolitan unit
@@ -284,9 +253,11 @@ class AfricaSubnationalTest {
         assertEquals("Jinja", a.areaName); assertEquals("district level", a.tierLabel)
         val t = AreaTables.load("ug_districts.json")
         assertEquals(130, t.rows.size)
+        // Violence is homicides, sex-related offenses and assaults, the same three in every row.
+        assertEquals(154, t.rows.getValue("UG3064").violence); assertEquals(t.rows.values.sumOf { it.violence!! }, t.ref!!.violence)
         val k = t.rows.values.filter { it.name == "Kampala" }.single()
         // KMP East + North + South rows (10,388 + 13,340 + 14,203 cases): violence, robbery and theft columns summed
-        assertEquals(9747, k.violence); assertEquals(2455, k.robbery); assertEquals(12488, k.theft)
+        assertEquals(5917, k.violence); assertEquals(2455, k.robbery); assertEquals(12488, k.theft)
         assertEquals(1_820_702 + 3_446_241 + 773_792, k.residents.toInt())   // Kampala + Wakiso + Mukono, UBOS 2022 projection
         assertTrue(t.rows.values.none { it.name == "Wakiso" || it.name == "Mukono" })   // the one row named Kampala is the metropolitan unit
     }

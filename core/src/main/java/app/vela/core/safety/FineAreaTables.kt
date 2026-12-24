@@ -100,13 +100,17 @@ object FineTables {
  */
 object FineLevels {
     const val MIN_RESIDENTS = 200
+    /** The floor for a suburb or a rural district: one or two crimes in a place this small would change its level. */
+    const val MIN_SUBURB_RESIDENTS = 1000
+    /** The floor for a police precinct: one this small is a business district whose crime is its visitors'. */
+    const val MIN_PRECINCT_RESIDENTS = 2000
     const val TOKYO_RESOURCE = "jp_tokyo_chome.json"
     const val RIO_RESOURCE = "br_rio_cisp.json"
 
     const val TOKYO_ATTRIBUTION = "Tokyo Metropolitan Police Department, crimes by neighborhood"
     const val RIO_ATTRIBUTION = "Rio de Janeiro Public Security Institute"
 
-    private fun residentsOrNull(u: FineUnit): Int? = u.residents.takeIf { it >= MIN_RESIDENTS }
+    private fun residentsOrNull(u: FineUnit): Int? = u.residents.takeIf { it >= MIN_PRECINCT_RESIDENTS }
 
     private val TOKYO = FineKinds("tokyo-mpd", TOKYO_RESOURCE, TOKYO_ATTRIBUTION, AreaUnit.NEIGHBOURHOOD, "block level", "the Tokyo rate")
 
