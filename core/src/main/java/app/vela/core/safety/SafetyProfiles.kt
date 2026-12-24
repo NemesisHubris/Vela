@@ -203,7 +203,7 @@ object SafetyProfiles {
     private fun euRegionProfiles(): List<SafetyProfile> =
         // Smallest box first, so no country box is ever fully hidden by a larger one that holds it (Slovenia inside Italy's box).
         EurostatRegionSource.BOXES.entries.sortedBy { (_, b) -> (b.north - b.south) * (b.east - b.west) }.map { (cc, box) ->
-            SafetyProfile("eu-" + cc.lowercase(), EurostatRegionSource.adjective(cc), 1, listOf(box), "eurostat-region", fixedBaseline = true)
+            SafetyProfile("eu-" + cc.lowercase(), EurostatRegionSource.adjective(cc), 1, listOf(box), "eurostat-region", fixedBaseline = true, iso = if (cc == "EL") "GR" else cc)
         }
 
     /**
@@ -215,8 +215,11 @@ object SafetyProfiles {
         val held = all.filter { it.contains(p) }
         if (held.none { it.iso != null }) return held
         val country = try { SafetyWorld.countryIsoAt(p, placeIso) } catch (e: Exception) { null } ?: return held
-        return held.filter { it.iso == null || it.iso == country }
+        return held.filter { it.iso == null || it.iso == country || it.iso == COUNTED_WITH[country] }
     }
+
+    /** Places with a country code of their own whose region figures come through another country's profile. */
+    private val COUNTED_WITH = mapOf("AX" to "FI", "SJ" to "NO", "LI" to "CH")
 
     fun at(p: LatLng, placeIso: String? = null): SafetyProfile? = matching(p, placeIso).firstOrNull()
 
