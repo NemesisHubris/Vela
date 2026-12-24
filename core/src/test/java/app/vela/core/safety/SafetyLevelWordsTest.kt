@@ -46,9 +46,10 @@ class SafetyLevelWordsTest {
 
     @Test fun `Zimbabwe keeps its province wording`() = check(LatLng(-17.8292, 31.0522), "Province")
 
-    @Test fun `German districts, Scottish council areas, New Zealand territorial authorities and Finnish municipalities`() {
+    @Test fun `German districts, Scottish wards and council areas, New Zealand territorial authorities and Finnish municipalities`() {
         check(LatLng(47.9990, 7.8421), "District", "DE")
-        check(LatLng(55.8642, -4.2518), "Council area")
+        check(LatLng(55.8642, -4.2518), "Ward")
+        check(LatLng(58.2090, -6.3890), "Council area")          // Stornoway: no ward figures
         check(LatLng(-36.8485, 174.7633), "District")
         check(LatLng(60.1699, 24.9384), "Municipality", "FI")
     }

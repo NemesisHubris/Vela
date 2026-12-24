@@ -24,7 +24,7 @@ class FineUnit(val key: String, val name: String, val residents: Int, val counts
 /**
  * A bundled table finer than a city:
  * `{"period":"...","ref_res":N,"ref":{key:n},"u":{CODE:[name,residents,{key:n},official-name]},"geo":{CODE:[[lat,lng,...],...]}}`
- * (the name is Latin letters, the optional fourth field is the source's own name, kept for checking and never shown).
+ * (an outline ring may also be an encoded polyline ([AreaRings]); the name is Latin letters, the optional fourth field is the source's own name, kept for checking and never shown).
  * [ref] is the wider region's counts over [refResidents] (the reference rate); the Rio file names it `state` and has no `ref_res`.
  */
 class FineTable(val period: String, val refResidents: Long, val ref: Map<String, Int>, val units: List<FineUnit>) {
@@ -75,14 +75,12 @@ object FineTables {
         val root = parseObject(body) ?: return EMPTY
         fun counts(e: kotlinx.serialization.json.JsonElement?): Map<String, Int> =
             (e as? JsonObject)?.mapNotNull { (k, v) -> v.dbl()?.toInt()?.let { k to it } }?.toMap().orEmpty()
-        val geo = root["geo"] as? JsonObject ?: return EMPTY
+        val outlines = AreaRings(root)
         val units = ArrayList<FineUnit>()
         (root["u"] as? JsonObject)?.forEach { (k, v) ->
             val a = v as? JsonArray ?: return@forEach
             if (a.size < 3) return@forEach
-            val rings = ((geo[k] as? JsonArray) ?: return@forEach).mapNotNull { r ->
-                (r as? JsonArray)?.mapNotNull { it.dbl() }?.takeIf { it.size >= 6 && it.size % 2 == 0 }?.toDoubleArray()
-            }
+            val rings = outlines.of(k)
             if (rings.isEmpty()) return@forEach
             units += FineUnit(k, a[0].str() ?: return@forEach, a[1].dbl()?.toInt() ?: 0, counts(a[2]), rings)
         }
@@ -107,22 +105,9 @@ object FineLevels {
 
     private fun residentsOrNull(u: FineUnit): Int? = u.residents.takeIf { it >= MIN_RESIDENTS }
 
-    private val TOKYO_CATEGORIES: Map<String, SafetyCategory> = SafetyCategory.entries.associateBy { it.name }
+    private val TOKYO = FineKinds("tokyo-mpd", TOKYO_RESOURCE, TOKYO_ATTRIBUTION, AreaUnit.NEIGHBOURHOOD, "block level", "the Tokyo rate")
 
-    fun tokyo(lat: Double, lng: Double): AreaData? {
-        val t = FineTables.load(TOKYO_RESOURCE)
-        if (t.units.isEmpty() || t.refResidents <= 0) return null
-        val u = t.unitNear(lat, lng) ?: return null
-        val tracked = t.ref.keys.mapNotNull { TOKYO_CATEGORIES[it] }.toSet()
-        if (tracked.isEmpty()) return null
-        // A kind counted across Tokyo and absent in this unit is a published zero.
-        val counts = tracked.associateWith { c -> u.counts[c.name] ?: 0 }
-        val ref = tracked.associateWith { c -> (t.ref[c.name] ?: 0) * 1000.0 / t.refResidents }
-        return AreaData(
-            "tokyo-mpd", u.name, AreaUnit.NEIGHBOURHOOD, counts, residentsOrNull(u), ref, "the Tokyo rate", t.period, tracked,
-            compare = true, levelLabel = "block level",
-        )
-    }
+    fun tokyo(lat: Double, lng: Double): AreaData? = TOKYO.at(lat, lng)
 
     /** ISP column to category, the mapping the capital-wide row of [RioSource] reads, so the precinct rows add up to it. */
     private val RIO_COLUMN_CATEGORY: Map<String, SafetyCategory> by lazy {

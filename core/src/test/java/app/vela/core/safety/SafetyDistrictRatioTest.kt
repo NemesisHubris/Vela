@@ -54,7 +54,9 @@ class SafetyDistrictRatioTest {
             println("SWEEP2|${c.city}|${c.kind}|area=${m.area}|scope=${m.scope}|abs=${cls?.label}/${cls?.tier}|headline=${m.level}|kinds=${m.kinds}|residents=$res|rows=" +
                 m.figures.filter { it.included }.joinToString(";") { "${it.name}:${it.count}:${it.comparison ?: "-"}" })
             if (m.scope != FigureScope.COUNTRY && m.level == CrimeLabel.HIGH) assertEquals("${c.city} ${c.kind}", CrimeLabel.HIGH, cls?.label)
-            if (res != null && res < SafetyPageModels.MIN_RATIO_RESIDENTS && m.scope in setOf(FigureScope.CITY, FigureScope.BOROUGH, FigureScope.MUNICIPALITY, FigureScope.REGION)) {
+            // A Berlin neighborhood is read against Berlin's own rate, which stays (the territory rule above).
+            val ownRate = m.figures.any { it.comparison?.contains("Berlin") == true }
+            if (!ownRate && res != null && res < SafetyPageModels.MIN_RATIO_RESIDENTS && m.scope in setOf(FigureScope.CITY, FigureScope.BOROUGH, FigureScope.MUNICIPALITY, FigureScope.REGION)) {
                 assertTrue("${c.city} ${c.kind} no row comparison", m.figures.all { it.comparison == null })
             }
         }

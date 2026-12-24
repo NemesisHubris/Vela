@@ -47,7 +47,7 @@ object WorldAreaProfiles {
             "br-municipality", "Brazil", 213_000_000, AreaIndex.boxes("br_municipalities.json", 0.1), "br-municipality", fixedBaseline = true,
         ),
         SafetyProfile("in-state", "India", 1_400_000_000, AreaIndex.boxes("in_states.json", 0.05), "in-state", fixedBaseline = true),
-        SafetyProfile("mx-state", "Mexico", 126_000_000, AreaIndex.boxes("mx_states.json", 0.05), "mx-state", fixedBaseline = true),
+        SafetyProfile("mx-municipality", "Mexico", 126_000_000, AreaIndex.boxes("mx_municipalities.json", 0.02), "mx-municipality", fixedBaseline = true),
         // Singapore before Malaysia: the Johor district boxes reach the island.
         SafetyProfile("sg-npc", "Singapore", 3_700_000, AreaIndex.boxes("sg_npc.json", 0.005), "sg-npc", fixedBaseline = true),
         SafetyProfile("my-district", "Malaysia", 33_000_000, AreaIndex.boxes("my_districts.json", 0.02), "my-district", fixedBaseline = true),
@@ -87,16 +87,19 @@ object WorldAreaSources {
         "ca_prov.json", AreaUnit.REGION, AreaTableSource.POLYGONS, fetcher, levelLabel = "province level",
     )
 
+    /** Japan by prefecture: also the level a place outside the Osaka neighborhoods answers at. */
+    private fun japanPrefecture(fetcher: SafetyFetcher): SafetySource = AreaTableSource(
+        "jp-prefecture", "National Police Agency recorded offences by prefecture via the e-Stat Statistics Dashboard; GSI reverse geocoder",
+        "jp_prefectures.json", AreaUnit.REGION, AreaTableSource.JAPAN_PREFECTURE, fetcher,
+    )
+
     fun all(fetcher: SafetyFetcher): List<SafetySource> = listOf(
         canadaPolice(fetcher), canadaProvince(fetcher),
         AreaTableSource(
             "au-vic-csa", "Crime Statistics Agency Victoria, recorded offences by local government area (CC BY 4.0); ABS ASGS 2021 boundaries",
             "au_vic_lga.json", AreaUnit.MUNICIPALITY, AreaTableSource.australiaLga(setOf("2")), fetcher,
         ),
-        AreaTableSource(
-            "jp-prefecture", "National Police Agency recorded offences by prefecture via the e-Stat Statistics Dashboard; GSI reverse geocoder",
-            "jp_prefectures.json", AreaUnit.REGION, AreaTableSource.JAPAN_PREFECTURE, fetcher,
-        ),
+        japanPrefecture(fetcher),
         AreaTableSource(
             "ca-cma", "Statistics Canada, police-reported crime by census metropolitan area, table 35-10-0177 (OGL Canada); Esri Canada copy of the 2021 CMA boundaries",
             "ca_cma.json", AreaUnit.MUNICIPALITY, AreaTableSource.POLYGONS, fetcher, otherwise = canadaPolice(fetcher),
@@ -119,8 +122,8 @@ object WorldAreaSources {
             "in_states.json", AreaUnit.REGION, AreaTableSource.POLYGONS, fetcher,
         ),
         AreaTableSource(
-            "mx-state", "Mexico's National Public Security System",
-            "mx_states.json", AreaUnit.REGION, AreaTableSource.POLYGONS, fetcher,
+            "mx-municipality", "Mexico's National Public Security System, crimes reported to prosecutors by municipality (CC BY 4.0); INEGI Census 2020 residents; geoBoundaries outlines (CC BY 4.0)",
+            "mx_municipalities.json", AreaUnit.MUNICIPALITY, ScotlandAreas.LOCATOR, fetcher,
         ),
         AreaTableSource(
             "my-district", "PDRM police-recorded crime by police district via DOSM (CC BY 4.0), mapped to administrative districts; DOSM Census 2020 population and boundaries",
@@ -181,6 +184,10 @@ object WorldAreaSources {
         FineFirstSource(SaoPauloSource(fetcher), FineLevels2.SAO_PAULO_ATTRIBUTION, FineLevels2::saoPaulo),
         FineFirstSource(NswBocsSource(fetcher), FineLevels2.SYDNEY_ATTRIBUTION, FineLevels2::sydney),
         FineFirstSource(buenosAiresComuna(fetcher), FineLevels2.BUENOS_AIRES_ATTRIBUTION, FineLevels2::buenosAires),
+        FineKinds.NETHERLANDS.before(NetherlandsSource(fetcher)),
+        FineKinds.SCOTLAND.before(ScotlandAreas.source(fetcher)),
+        FineKinds.BERLIN.before(EuropeMunicipal.sources(fetcher).first { it.id == "de-kreis" }),
+        FineKinds.OSAKA.before(japanPrefecture(fetcher)),
     )
 
     /** Buenos Aires by comuna: the level a point outside every barrio outline still answers at. */

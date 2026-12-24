@@ -193,19 +193,29 @@ class WorldAreaTablesTest {
         assertNull(source("in-state", http).load(req(LatLng(6.93, 79.86))))
     }
 
-    @Test fun `mexico state table finds oaxaca by outline and leaves the six city profiles first`() = runBlocking {
-        val t = AreaTables.load("mx_states.json")
-        assertEquals(32, t.rows.size)
+    @Test fun `mexico municipal table finds a city by outline and leaves the six city profiles first`() = runBlocking {
+        val t = AreaTables.load("mx_municipalities.json")
+        assertEquals(1291, t.rows.size)
         assertEquals("2025", t.period)
-        assertTrue(t.ref!!.residents in 120_000_000..130_000_000)
-        assertTrue(t.rows.values.all { it.violence != null && it.robbery != null && it.vehicle != null && it.person != null && it.theft == null })
-        val d = source("mx-state", Http { null }).load(req(LatLng(17.06, -96.72))) as AreaData
-        assertEquals("Oaxaca", d.areaName)
+        assertEquals(126_014_024, t.ref!!.residents)
+        assertEquals(t.ref!!.residents, t.rows.values.sumOf { it.residents })
+        assertTrue(t.rows.values.all { it.residents >= 15_000 })
+        // Municipality unknown or outside the state in the source: under one percent of any kind.
+        for ((national, sum) in listOf(
+            t.ref!!.violence!! to t.rows.values.sumOf { it.violence!! }, t.ref!!.robbery!! to t.rows.values.sumOf { it.robbery!! },
+            t.ref!!.vehicle!! to t.rows.values.sumOf { it.vehicle!! }, t.ref!!.person!! to t.rows.values.sumOf { it.person!! },
+        )) assertTrue("$sum of $national", sum <= national && sum > national * 0.99)
+        val d = source("mx-municipality", Http { null }).load(req(LatLng(25.4232, -101.0053))) as AreaData
+        assertEquals("Saltillo", d.areaName)
+        assertEquals(1112, d.counts[SafetyCategory.VIOLENCE])
+        assertEquals(95, d.counts[SafetyCategory.VEHICLE])
         assertEquals(
             setOf(SafetyCategory.VIOLENCE, SafetyCategory.ROBBERY, SafetyCategory.VEHICLE, SafetyCategory.THEFT_PERSON), d.tracked,
         )
+        // A small municipality is read with its neighbors, and the name says so.
+        assertTrue(t.rows.getValue("20067").name.endsWith(" and nearby municipalities"))
         assertEquals("mx-cdmx", SafetyProfiles.at(LatLng(19.43, -99.13))?.id)
-        assertEquals("mx-state", SafetyProfiles.at(LatLng(17.06, -96.72))?.id)
+        assertEquals("mx-municipality", SafetyProfiles.at(LatLng(17.06, -96.72))?.id)
     }
 
     @Test fun `spain table finds the municipality by outline and a small town falls to the province row`() = runBlocking {

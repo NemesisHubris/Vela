@@ -142,6 +142,7 @@ class EuropeMunicipalTest {
 
     private fun chain(list: List<Country>) {
         for (c in list) for (pl in listOf(c.capital, c.mid, c.rural)) {
+            if (c.id == "de-kreis" && pl === c.capital) continue // Berlin reads its neighborhood (FineKindsTest)
             val iso = EuropeMunicipal.countries.first { it.id == c.id }.iso
             assertEquals("${c.id} ${pl.label} profile", c.id, SafetyProfiles.matching(pl.p, iso).firstOrNull()?.sourceId)
             val a = answer(pl.p, iso)

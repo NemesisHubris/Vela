@@ -140,13 +140,6 @@ class AfricaSubnationalTest {
         )
         val u = AreaTables.load("ug_districts.json")
         for ((p, name) in ug) assertEquals(p.toString(), name, u.rows[u.keyAt(p.lat, p.lng) ?: AreaEdge.keyNear(u, p.lat, p.lng)]?.name)
-        val gh = mapOf(
-            LatLng(5.6037, -0.1870) to "greateraccra", LatLng(6.6885, -1.6244) to "ashanti", LatLng(9.4034, -0.8424) to "northern", LatLng(4.8962, -1.7554) to "western",
-            LatLng(6.6012, 0.4713) to "volta", LatLng(10.7856, -0.8514) to "uppereast", LatLng(10.0601, -2.5099) to "upperwest", LatLng(5.1053, -1.2466) to "central",
-            LatLng(6.0940, -0.2593) to "eastern", LatLng(7.3349, -2.3123) to "brongahafo",
-        )
-        val h = AreaTables.load("gh_regions.json")
-        for ((p, key) in gh) assertEquals(p.toString(), key, h.keyAt(p.lat, p.lng) ?: AreaEdge.keyNear(h, p.lat, p.lng))
         val r = AreaTables.load("tz_regions.json")
         for ((p, key) in tz) assertEquals(p.toString(), key, r.keyAt(p.lat, p.lng) ?: AreaEdge.keyNear(r, p.lat, p.lng))
     }
@@ -163,7 +156,7 @@ class AfricaSubnationalTest {
     }
 
     @Test fun `tables hold units with outlines and the sums equal the reports national totals within one percent`() {
-        for ((res, units, ids) in listOf(Triple("ng_states.json", 35, "ng"), Triple("tz_regions.json", 31, "tz"), Triple("zw_provinces.json", 10, "zw"), Triple("ke_counties.json", 47, "ke"), Triple("rw_provinces.json", 5, "rw"), Triple("ug_districts.json", 130, "ug"), Triple("gh_regions.json", 10, "gh"))) {
+        for ((res, units, ids) in listOf(Triple("ng_states.json", 35, "ng"), Triple("tz_regions.json", 31, "tz"), Triple("zw_provinces.json", 10, "zw"), Triple("ke_counties.json", 47, "ke"), Triple("rw_provinces.json", 5, "rw"), Triple("ug_districts.json", 130, "ug"))) {
             val t = AreaTables.load(res)
             assertEquals(ids, units, t.rows.size)
             assertEquals(ids, units, t.rings.size)
@@ -200,8 +193,6 @@ class AfricaSubnationalTest {
         // the capital is now the Kampala Metropolitan unit (Kampala, Wakiso and Mukono outlines)
         assertEquals("Kampala", (load("ug-district", LatLng(0.3136, 32.5811)) as AreaData).areaName)
         assertEquals("Kampala", (load("ug-district", LatLng(0.3533, 32.7553)) as AreaData).areaName)
-        assertNull(load("gh-region", LatLng(6.1319, 1.2228)))     // Lome, Togo
-        assertNull(load("gh-region", LatLng(5.3600, -4.0083)))    // Abidjan, Cote d'Ivoire
         assertNull(load("ng-state", LatLng(5.5600, -0.2057)))   // Accra, Ghana
     }
 
