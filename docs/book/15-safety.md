@@ -111,6 +111,41 @@ oldest go first, and "Clear history" and Android's Clear cache delete them.
   102 ms and 16 MB of allocations with it on a desktop JVM, against 154 ms and 59 MB when the same outlines were parsed from JSON.
 - No Google request is ever made.
 
+## The baked crime grid
+
+Not read by the app yet. `crime-grid.yml` counts police feeds into map squares, so a phone that has the files can answer
+from its own storage. [SPEC 7.8](../../SPEC.md#78-crime-grid) has the file format and the rules.
+
+A square is 1/200 of a degree on each side, about 550 m north to south. The files hold counts per square and kind of crime for
+the newest 12 full months, never a single report or its position. A square that is missing means no report or no source, so it
+must stay blank and never read as quiet. A kind the police service does not publish is missing too, not zero.
+
+To add a feed, add its line to `tools/crime-sources.json` with its license and the page that states it, then try it with
+`python3 scripts/build-crime-grid.py --only <id> --out out --labels labels.tsv`. `labels.tsv` lists how each of the feed's own
+labels was counted. To drop a feed, delete its line; the next bake leaves it out and phones delete a file that has no source left.
+
+| License | Sources |
+| --- | --- |
+| PDDL 1.0 | San Diego, CA; San Francisco, CA; Boston, MA; Cambridge, MA |
+| ODC-By 1.0 | Dallas, TX |
+| Public domain | Montgomery County, MD; Seattle, WA; East Baton Rouge Parish, LA; Cincinnati, OH; Buffalo, NY; Kansas City, MO |
+| CC0 1.0 | Columbus, OH; Minneapolis, MN |
+| ODbL 1.0 | Cleveland, OH; Marin County, CA |
+| CC BY 4.0 | Tempe, AZ; Washington, DC; Service de police de la Ville de Montréal; New Zealand Police |
+| Open Government Licence - Ontario | Toronto Police Service |
+| CC BY | Buenos Aires Ciudad, Mapa del Delito |
+| Open Government Licence v3.0 | data.police.uk |
+
+These publish the data openly but name no license, so nothing states that a reworked copy may be shared. They are marked
+`none stated` in the list and sit in the `-unlicensed` files, apart from the rest. Delete a line to drop one, or set
+`BAKE_UNLICENSED = False` in the script to drop all of them: New York, NY; Los Angeles, CA; Chicago, IL; Houston, TX; Los Angeles County, CA; Las Vegas, NV; Philadelphia, PA; Fort Worth, TX; Mesa, AZ; Denver, CO; Nashville, TN; Colorado Springs, CO; Detroit, MI; Portland, OR; Memphis, TN; Douglas County, NE; Baltimore, MD; Grand Rapids, MI; Sacramento, CA; DeKalb County, GA; St. Louis County, MO; Miami, FL; Omaha, NE; King County, WA; Oakland, CA; Bakersfield, CA; Tampa, FL; Riverside, CA; Boise, ID; Des Moines, IA; Sonoma County, CA; Charleston, SC; Alameda County, CA; Dayton, OH; Columbia, MO; Athens, GA; Florence County, SC; Concord, CA; Independence, MO; Ventura, CA; Woodland, CA; Duluth, MN; Pittsburgh, PA; Ottawa Police Service; Hoyo de Crimen, Mexico City.
+
+Left out because their terms rule a reworked copy out: Yakima, WA (no derivatives), Gresham, OR (no copying), York Region, ON
+(no commercial use). London's ward table is left out because data.police.uk already has the same reports by street.
+
+`scripts/build-us-agencies.py`, in the same workflow, refreshes the US agency table from the FBI's monthly file (US government
+work). Those are figures for a whole city or county: they belong on a sheet and must not color a street.
+
 ## How it is decided
 
 - **Counting.** Six categories within 300 m over 12 months. A place is scored as its 0.0025 degree grid cell, about 275 m.

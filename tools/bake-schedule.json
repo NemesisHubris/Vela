@@ -21,7 +21,8 @@
     {"id": "buildings-chunk", "workflow": "building-overlays.yml", "inputs": {"group": "chunk", "ids": ""}, "everyHours": 2160, "retryInput": "ids"},
     {"id": "addresses", "workflow": "address-overlays.yml", "inputs": {"all": "true", "ids": ""}, "everyHours": 2160, "retryInput": "ids"},
     {"id": "maxspeed-a", "workflow": "maxspeed-overlays.yml", "inputs": {"all": "true", "shard": "a", "ids": ""}, "everyHours": 2160, "retryInput": "ids"},
-    {"id": "maxspeed-b", "workflow": "maxspeed-overlays.yml", "inputs": {"all": "true", "shard": "b", "ids": ""}, "everyHours": 2160, "retryInput": "ids"}
+    {"id": "maxspeed-b", "workflow": "maxspeed-overlays.yml", "inputs": {"all": "true", "shard": "b", "ids": ""}, "everyHours": 2160, "retryInput": "ids"},
+    {"id": "crime-grid", "workflow": "crime-grid.yml", "inputs": {"only": ""}, "everyHours": 720, "retryInput": "only", "retryJoin": ","}
   ],
   "flips": [
     {"id": "obf", "jobs": ["obf-us", "obf-a", "obf-b"], "tag": "obf-regions", "staging": "obf-manifest-staging.json", "live": "obf-manifest.json", "previous": "obf-manifest-previous.json"}
