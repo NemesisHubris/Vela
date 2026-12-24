@@ -2,7 +2,9 @@ package app.vela.ui.map
 
 import app.vela.core.data.LowDataMode
 import app.vela.core.model.LatLng
+import app.vela.core.model.LatLngBounds
 import app.vela.core.safety.AdminNames
+import app.vela.core.safety.CityOutlines
 import app.vela.core.safety.HoodShape
 import app.vela.core.safety.OverviewTier
 import app.vela.core.safety.ReportSquares
@@ -42,7 +44,7 @@ interface SafetyFigures {
     /** The outlined areas in and around the view. */
     fun areas(view: LayerView): List<HoodShape>
 
-    /** The figure that stands for the center of the view when no area holds it; null in the open sea. */
+    /** The figure that stands for the view when no area holds its center; null in the open sea. */
     fun figure(view: LayerView): AreaFigure?
 
     /** [figure] with its boundary, or null when nobody has one. */
@@ -153,16 +155,18 @@ class SafetyFeed(
             reports = before.reports, reportState = before.reportState,
         )
         val box = boxOf(view)
-        val useful = (!outlined || view.zoom >= SafetyLayerLogic.REPORTS_ZOOM) && figures.hasReports(view)
+        val useful = !outlined || view.zoom >= SafetyLayerLogic.REPORTS_ZOOM
+        // Many police services are only in the counts on the phone, so those are drawn whether or not a live feed is there.
+        val live = useful && figures.hasReports(view)
         val baked = if (useful) figures.baked(box) else null
         onPhone = baked?.reports
-        wanted = box.takeIf { useful && baked?.current != true && view.held == null }
+        wanted = box.takeIf { live && baked?.current != true && view.held == null }
         when {
             wanted != null -> askReports(box)
             else -> {
                 stopRequest()
-                val old = keptFor(box).takeIf { useful && baked?.current != true }
-                val state = if (onPhone != null) ReportState.SHOWN else view.held.takeIf { useful } ?: ReportState.NONE
+                val old = keptFor(box).takeIf { live && baked?.current != true }
+                val state = if (onPhone != null) ReportState.SHOWN else view.held.takeIf { live } ?: ReportState.NONE
                 if (old != null) publish(old) else shown.update { it.copy(reports = onPhone, reportState = state) }
             }
         }
@@ -241,7 +245,7 @@ class SafetyFeed(
 
     private fun note(s: SafetyMapState, text: String = "layer ${if (s.overview != null) "overview" else "close view"}") {
         val ov = s.overview?.let { " tier=${it.tier.name.lowercase()} items=${it.items.size} backdrop=${it.backdrop.size}" }.orEmpty()
-        val points = s.reports?.let { " ${if (it.baked != null) "baked" else "squares"}=${it.squares.size} partial=${it.partial}" }.orEmpty()
+        val points = s.reports?.let { " ${if (it.bakedPeriod != null) "baked" else "squares"}=${it.squares.size} partial=${it.partial}" }.orEmpty()
         runCatching { android.util.Log.i("VelaSafety", "$text$ov areas=${s.areas.size} figure=${s.figure?.scope?.name?.lowercase()} reports=${s.reportState.name.lowercase()}$points") }
     }
 
@@ -280,6 +284,9 @@ object SafetyLayerFeed {
     }
 
     fun retry() = feed.retry()
+
+    /** Newer counts were downloaded: the ones kept for the last map box are old. */
+    fun onNewCounts() = AppSafetyFigures.forgetSquares()
 
     /** The phone has a working connection again: street reports that waited for one are asked for without the map moving. */
     fun onConnected() {
@@ -329,14 +336,14 @@ private object AppSafetyFigures : SafetyFigures {
 
     override fun figure(view: LayerView): AreaFigure? {
         val center = LatLng(view.centerLat, view.centerLng)
-        SafetyUsLocal.at(center)?.let { us ->
+        SafetyUsLocal.inView(LatLngBounds(view.south, view.west, view.north, view.east))?.let { us ->
             val scope = when (us.scope) { UsScope.CITY -> FigureScope.CITY; UsScope.COUNTY -> FigureScope.COUNTY; UsScope.STATE -> FigureScope.STATE }
             return AreaFigure(us.name, us.label, scope, us.year, us.item.byCategory.filterKeys { it in us.chipCategories }, us.item.rings, us)
         }
         val c = SafetyClassifier.at(center) ?: return null
         val country = c.tier == SafetyTier.COUNTRY
         val kinds = if (country) mapOf(SafetyCategory.VIOLENCE to c.label) else c.labelsByCategory()
-        return AreaFigure(AdminNames.display(c.areaName), c.label, if (country) FigureScope.COUNTRY else FigureScope.CITY, c.monthsLabel, kinds)
+        return AreaFigure(AdminNames.display(c.areaName), c.label, if (country) FigureScope.COUNTRY else FigureScope.CITY, c.monthsLabel, kinds, if (country) emptyList() else CityOutlines.at(center))
     }
 
     override suspend fun boundary(figure: AreaFigure): AreaFigure? {
@@ -346,16 +353,17 @@ private object AppSafetyFigures : SafetyFigures {
 
     override fun hasReports(view: LayerView) = SafetyNotes.repository.listsReportsAt(LatLng(view.centerLat, view.centerLng))
 
-    private var squares: Pair<List<Double>, BakedReports>? = null
+    @Volatile private var squares: Pair<List<Double>, BakedReports>? = null
+
+    fun forgetSquares() { squares = null }
 
     override suspend fun baked(box: List<Double>): BakedReports {
         squares?.takeIf { it.first == box }?.let { return it.second }
         val (south, west, north, east) = box
         val view = attempt { SafetyNotes.repository.baked(south, west, north, east) } ?: return BakedReports(null, false)
-        // The legend credits the source with the most squares in view first.
-        val sources = view.squares.groupingBy { it.source }.eachCount().entries.sortedByDescending { it.value }.map { it.key }
-        val credit = sources.firstOrNull()?.let { main -> BakedCredit(main.periodLabel, sources.map { it.name.substringBefore(",") }.distinct().joinToString(" / ")) }
-        val reports = credit?.let { SafetyReports(view.squares.map { square -> square.forMap() }, 0, partial = false, baked = it) }
+        // The legend gives the months of the police service with the most squares in view.
+        val main = view.squares.groupingBy { it.source }.eachCount().maxByOrNull { it.value }?.key
+        val reports = main?.let { SafetyReports(view.forMap, 0, partial = false, bakedPeriod = it.periodLabel) }
         return BakedReports(reports, view.current).also { squares = box to it }
     }
 

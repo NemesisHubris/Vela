@@ -1,6 +1,7 @@
 package app.vela.core.safety
 
 import app.vela.core.model.LatLng
+import app.vela.core.model.LatLngBounds
 
 /** The scale a US fallback figure was taken at: the city police agency, the county sheriff, or the state's city agencies. */
 enum class UsScope(val word: String) { CITY("city"), COUNTY("county"), STATE("state") }
@@ -193,6 +194,27 @@ object SafetyUsLocal {
         // Motor vehicle theft is not break-ins: the Car break-ins chip stays disabled even though the figure counts toward the level.
         return UsLocal(place.scope, place.name, cls.label, row.year?.toString() ?: "", item, by.keys - SafetyCategory.VEHICLE)
     }
+
+    /**
+     * The one figure for a map view: the city at its center, else the city that takes up most of the view, else the county or state at the
+     * center. The center alone is not enough: a map of Davis whose center lies just past the city limits is still a map of Davis, not of
+     * the county next door.
+     */
+    fun inView(view: LatLngBounds): UsLocal? {
+        val center = at(view.center)
+        // A view across the antimeridian has its west edge east of its east edge.
+        if (center == null || center.scope == UsScope.CITY || view.west > view.east) return center
+        val steps = (0 until SAMPLES).map { (it + 0.5) / SAMPLES }
+        val cities = steps.flatMap { y -> steps.mapNotNull { x -> at(LatLng(view.south + y * (view.north - view.south), view.west + x * (view.east - view.west))) } }
+            .filter { it.scope == UsScope.CITY }.groupBy { it.name }.values
+        return cities.maxByOrNull { it.size }?.takeIf { it.size >= CITY_SAMPLES }?.first() ?: center
+    }
+
+    /** The view is looked up at this many points each way. */
+    private const val SAMPLES = 7
+
+    /** The points a city must hold to stand for a view whose center is outside it, about a twelfth of the view. */
+    private const val CITY_SAMPLES = 4
 
     const val STATE_DISC_KM = 20.0
 }

@@ -1864,7 +1864,7 @@
     <!-- %1$s is an area, %2$s one of the safety_ref texts (the national average). -->
     <string name="safety_scale_area">The level uses one scale for every country. The lines below compare %1$s with %2$s.</string>
     <string name="safety_basis_country">The rating for %1$s uses its homicide rate: %2$s per 100,000 people. The middle value for all countries is %3$s.</string>
-    <string name="safety_basis_area">Every place is rated on one scale from Low to High, the same one the map uses. The line under each rating compares %1$s with %2$s. A kind of crime can be rated Low and still be above that average.</string>
+    <string name="safety_basis_area">Every place is rated on one scale from Low to High, the same one the map uses. The line under each kind of crime compares %1$s with %2$s. A place can be rated Low and still be above that average.</string>
     <string name="safety_around_spot">Around this spot</string>
     <!-- %1$s is a kind of area (City), %2$s its name. -->
     <string name="safety_heading">%1$s: %2$s</string>
@@ -1958,13 +1958,13 @@
     <string name="safety_chip_theft">Theft</string>
     <string name="safety_chip_car">Car break-ins</string>
     <string name="safety_this_spot">This spot</string>
-    <!-- The one or two lines under the chips of the Safety map layer: what the shading stands for. -->
+    <!-- The second line of the legend of the Safety map layer: what the shading stands for. Each must fit one line of about 50 letters. -->
     <string name="safety_map_loading">Looking up crime data</string>
     <string name="safety_map_countries">Homicide rate by country, against the world</string>
-    <string name="safety_map_cities">Reported crime by city or district, against the world</string>
-    <string name="safety_map_areas">Reported crime by area, against the world</string>
+    <string name="safety_map_cities">Cities and districts, against the world</string>
+    <string name="safety_map_areas">Reported crime, against the world</string>
     <!-- %1$s is a period, such as 2025. -->
-    <string name="safety_map_areas_period">Reported crime by area, against the world, %1$s</string>
+    <string name="safety_map_areas_period">Against the world, %1$s</string>
     <string name="safety_map_none">No crime data here. That does not mean there is no crime.</string>
     <string name="safety_map_gap">No data</string>
     <!-- Beside a gray swatch: this land has no figure at this zoom. -->
@@ -1972,17 +1972,17 @@
     <!-- %1$s is a place, %2$s its level (Low, Moderate, High). -->
     <string name="safety_figure_title">%1$s: %2$s</string>
     <!-- %1$s is a period, such as 2025. -->
-    <string name="safety_figure_city">Only a figure for the whole city, %1$s</string>
-    <string name="safety_figure_county">Only a figure for the whole county, %1$s</string>
-    <string name="safety_figure_state">Only a figure for the whole state, %1$s</string>
-    <string name="safety_figure_country">Only a figure for the whole country, %1$s</string>
+    <string name="safety_figure_city">Figure for the whole city, %1$s</string>
+    <string name="safety_figure_county">Figure for the whole county, %1$s</string>
+    <string name="safety_figure_state">Figure for the whole state, %1$s</string>
+    <string name="safety_figure_country">Figure for the whole country, %1$s</string>
     <!-- Street reports: single crime reports with a location, counted per map square. -->
     <string name="safety_reports_loading">Loading street reports</string>
-    <string name="safety_reports_year">Reported crime against the average here, past 12 months</string>
-    <!-- %1$s names who recorded the reports, such as Chicago; %2$s is a period, such as Dec 2025 to Nov 2026. -->
-    <string name="safety_reports_against">Reported crime against the %1$s average, %2$s</string>
+    <string name="safety_reports_year">Against the average nearby, past 12 months</string>
+    <!-- %1$s is a period, such as Dec 2025 to Nov 2026. -->
+    <string name="safety_reports_against">Against the average nearby, %1$s</string>
     <!-- %1$s is a date: the source could not give all reports of the year. -->
-    <string name="safety_reports_since">Reported crime against the average here, since %1$s</string>
+    <string name="safety_reports_since">Against the average nearby, since %1$s</string>
     <string name="safety_reports_partial">Partial data</string>
     <string name="safety_reports_none">No street reports in this view</string>
     <string name="safety_reports_failed">Street reports did not load</string>
@@ -1991,7 +1991,7 @@
     <string name="safety_reports_retry">Try again</string>
     <string name="safety_reports_offline">Street reports need a connection</string>
     <string name="safety_reports_low_data">Street reports are off in low data mode</string>
-    <string name="safety_reports_notes_off">Street reports are off. Turn on safety notes in Settings.</string>
+    <string name="safety_reports_notes_off">Turn on safety notes to see street reports</string>
     <string name="safety_reports_fewer">Fewer</string>
     <string name="safety_reports_typical">Typical</string>
     <string name="safety_reports_more">More</string>

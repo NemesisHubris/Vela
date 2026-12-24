@@ -279,8 +279,8 @@ object SafetyPageModels {
 
     /**
      * The sentence for a page whose level and lines seem to disagree, since the level follows one world scale and the lines a city or a country:
-     * a circle with a kind above the usual under a level that is not High, or a kind rated Low yet above its average, High yet below it, or
-     * Moderate at under 0.6 or over 2.5 times it.
+     * a circle with a kind above the usual under a level that is not High, or an area rated Low with a kind above its average, High with one
+     * below it, or Moderate with one on either side.
      */
     private fun scaleNote(
         level: CrimeLabel, scope: FigureScope, area: String, figures: List<PageFigure>, a: SafetyAssessment, ref: String, words: SafetyWords,
@@ -288,9 +288,9 @@ object SafetyPageModels {
         if (scope == FigureScope.POINT) return words.scaleSpot(usualCity(a)).takeIf { level != CrimeLabel.HIGH && a.notices.any { n -> figures.any { it.category == n.category } } }
         val odd = figures.any { f ->
             val r = f.ratio.takeIf { f.comparison != null } ?: return@any false
-            when (f.level) {
+            when (level) {
                 CrimeLabel.LOW -> r >= ABOVE_AVERAGE
-                CrimeLabel.MODERATE -> r < 0.6 || r >= MULTIPLIER_RATIO
+                CrimeLabel.MODERATE -> r < BELOW_AVERAGE || r >= ABOVE_AVERAGE
                 CrimeLabel.HIGH -> r < BELOW_AVERAGE
                 else -> false
             }

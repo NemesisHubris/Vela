@@ -92,6 +92,7 @@ import app.vela.core.safety.SafetySources
 import app.vela.core.safety.SafetyTier
 import app.vela.core.safety.SafetyWords
 import app.vela.core.safety.SafetyWorldSource
+import app.vela.ui.map.coversMap
 import app.vela.ui.SheetPalette
 import app.vela.ui.dpadHighlight
 import app.vela.ui.icons.Sym
@@ -134,7 +135,7 @@ object SafetyNotes {
 
     /** Fetches newer baked reports when there are any, while the notes are on. Once per launch, off the main thread. */
     suspend fun refreshGrid() {
-        if (allowed()) grid?.refresh(app.vela.core.config.VelaLinks.crimeManifest())
+        if (allowed() && grid?.refresh(app.vela.core.config.VelaLinks.crimeManifest()) == true) app.vela.ui.map.SafetyLayerFeed.onNewCounts()
     }
 
     /** Where answers are kept between launches; null until [init], as in a unit test. */
@@ -570,9 +571,6 @@ internal fun SafetyPlaceRow(place: Place, dark: Boolean, ink: Color, dim: Color,
     // Only an area's row reads the title, so a business whose name resolves a moment later is not looked up again.
     val area = if (scope == SafetyArea.Scope.PLACE) null else SheetArea(kind, place.name)
     val reading = rememberSafety(place.location, placeIso, SafetyArea.prefersHood(kind, place.category), area) ?: return
-    // The row is up already. The live feed's details are fetched behind it and stored, so the safety page has them or waits less.
-    val live = SafetyNotes.allowed()
-    androidx.compose.runtime.LaunchedEffect(reading, live) { if (live) SafetyNotes.details(reading.assessment, place.location, placeIso) }
     val v = reading.view
     val level = v.level ?: return
     val title = stringResource(if (v.leveled) level.titleRes else R.string.safety_level_none)
@@ -664,8 +662,9 @@ private fun SafetyFigureRow(f: SafetyFigure, periodPhrase: String, dark: Boolean
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(f.name ?: f.category?.let { SafetyTexts.current().kindTitle(it.key, it.headline) }.orEmpty(), style = t.bodyLarge, color = ink, modifier = Modifier.weight(1f))
+                // A row with a comparison leaves its level out: "Moderate" over "above the average" reads as two answers to one question.
                 // The level word at body size in Google's status color: no dot, no bold, no oversized colored word.
-                f.level?.let { l -> Text(stringResource(l.wordRes), style = t.bodyLarge, color = Color(SafetyUiLogic.levelTintArgb(l, dark)), modifier = Modifier.padding(start = 12.dp)) }
+                f.level?.takeIf { f.comparison == null }?.let { l -> Text(stringResource(l.wordRes), style = t.bodyLarge, color = Color(SafetyUiLogic.levelTintArgb(l, dark)), modifier = Modifier.padding(start = 12.dp)) }
                 if (expandable) {
                     Icon(
                         if (open) Sym.ExpandLess else Sym.ExpandMore,
@@ -692,13 +691,14 @@ private fun SafetyFigureRow(f: SafetyFigure, periodPhrase: String, dark: Boolean
 
 /**
  * The safety page: a full-height page in the "Your visits" style (title bar with back, scrolling body): the area name,
- * one row per category with data (worst first, each with its own label), the busiest hours, the parking note, recent
+ * one row per category with data (worst first, each with its comparison, or its level where there is none), the busiest hours, the parking note, recent
  * incidents and a dim caption with the source and the months covered. Categories the source does not record are absent,
  * never a placeholder; those it records but leaves out of the level sit under "Not used in the rating".
  */
 @Composable
 private fun SafetyPage(req: SafetyOverlay.Req, onClose: () -> Unit) {
     BackHandler(onBack = onClose)
+    app.vela.ui.map.CoversWholeMap() // docs/dpad.md, map keys
     val dark = isAppInDarkTheme()
     // #E3E3E3 / #ABABAB on #131314, #1F1F1F / #5E5E5E on white.
     val ink = if (dark) SheetPalette.InkDark else SheetPalette.PageInkLight
@@ -712,7 +712,7 @@ private fun SafetyPage(req: SafetyOverlay.Req, onClose: () -> Unit) {
     var recent by androidx.compose.runtime.remember(req.loc.lat, req.loc.lng) { mutableStateOf<List<RecentIncident>>(emptyList()) }
     var aboutOpen by androidx.compose.runtime.remember { mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(req.loc.lat, req.loc.lng) { recent = SafetyNotes.recent(req.loc) }
-    Surface(Modifier.fillMaxSize(), color = bg, contentColor = ink) {
+    Surface(Modifier.fillMaxSize().coversMap(), color = bg, contentColor = ink) {
         Column(Modifier.fillMaxSize()) {
             Row(
                 Modifier.fillMaxWidth().statusBarsPadding().padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),

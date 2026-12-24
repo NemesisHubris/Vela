@@ -166,7 +166,7 @@ London, Philadelphia, Dallas or Chicago took 6.5 to 26 seconds from the feeds an
 install copies and opens the files, 0.3 seconds there. Phone times have not been measured.
 
 A square's figures cover the square and not a 300 m circle, so its counts differ a little from the feed's. The files hold no
-times, so the busiest hours come from the live feed: it is asked behind an open place sheet or safety page, and they appear when
+times, so the busiest hours come from the live feed: it is asked behind an open safety page, never for a place sheet alone, and they appear when
 it answers. The level and the counts stay as they were.
 
 To add a feed, add its line to `tools/crime-sources.json` with its license and the page that states it, then try it with
@@ -223,19 +223,24 @@ work). Those are figures for a whole city or county: they belong on a sheet and 
   view's corners add theirs, so a view across a city limit is filled on both sides. A report both cities list (same day and kind,
   within 100 m) is drawn once. All sides start on the same day, the latest any of them reaches, so a cut list does not look calmer than
   its neighbor. A corner's source is asked only when the 12 km circle reaches its city, and a failure there makes the corners skip it
-  for a minute; its own places still ask it.
+  for a minute; its own places still ask it. Reports with no date (crimemapping.com) cannot be cut to a later start, so a neighbor's are
+  left out when the common start is later than the start of its list.
 - **Area shading.** A close view paints every bundled area in its own outline, with the label its place sheet shows
   (`SafetyRepository.shapesIn`): neighborhoods, else the police precincts, suburbs, districts or municipalities of the sources at
   the center and the corners. Of the 275 m cells of Sacramento that have a neighborhood reading, 83% lie in an outline and are
   right. The other 17% (parks, water, the city's edge) stay clear, while the place sheet there reads the nearest neighborhood.
-  The Eurostat regions have no bundled outlines, so a place that has only those shows its figure in the legend.
+  Madrid and the other towns of the Spanish municipal table are among them. The outlines of the Eurostat regions are too coarse to draw,
+  so a place that has only those shows its figure in the legend. Paris and Rome have a boundary of their own (`CityOutlines`), and
+  Rome's is the metropolitan city, because that is what its figures count.
 - **Street reports instead of it.** From zoom 13 (from 11 where no area is outlined) street reports are shown, for sources that
-  list them. They are counted per map square and drawn as fewer, typical or more than the average square. A heat map
+  list them and for every police service whose counts ship in the app. They are counted per map square and drawn as fewer, typical or
+  more than the average square within 3 km. Against the average of the whole police area 91% of the squares of central London were
+  "more"; against their surroundings 18% are. A heat map
   over the area shading would give one orange two meanings, a level here and a number of reports there, and a strength fitted to
   the screen changes a street's color with the view. So the areas keep only a gray outline there.
   The words are not Low, Moderate and High because the comparison is another one: a level is on the world scale, a square is
-  compared with its own city. The legend says what the comparison is and which months it covers, that reports are loading, that
-  there are none, or that they did not load, with a button to try again. A failed load never clears the area shading.
+  compared with the streets around it. The legend says in its second line what the comparison is and which months it covers, or that
+  reports are loading, that there are none, or that they did not load, with a button to try again. A failed load never clears the area shading.
 
 ## The label: low, moderate or high
 
@@ -261,6 +266,8 @@ different source happened to answer.
   Norway, Iceland and Canada read low as countries; the United States moderate; Mexico, Brazil and South Africa high. Inside
   Chicago the West Side reads high and the far northwest low; in Seattle Pioneer Square reads high and Matthews Beach low;
   in Toronto Moss Park reads moderate and Lawrence Park North low.
+- **What the page says.** The page has one level at the top. Under it each kind of crime says how it compares with the average of the city
+  or the country, or its own level where there is no comparison. When the two point different ways, one sentence says what each compares with.
 - **What the row says.** The label, then the one or two kinds that make up most of the weighted crime ("Mostly violent crime
   and robberies"; every kind has one short noun: pickpocketing, car crime, robberies, violent crime, bike theft, weapons crime,
   break-ins, theft, all crime); a low area where one kind still stands out on its own says which.
@@ -311,7 +318,9 @@ See SPEC 5.10.
 ## The US fallback and the zoomed-out layer
 
 **A close view with no police feed.** Where a US city publishes no incident data (Davis is the fixture) the legend names the city,
-county or state the view center is in with its level: "Davis: Moderate", "Only a figure for the whole city, 2025". The figures come from the FBI's "Offenses Known to Law Enforcement" tables for
+county or state of the view with its level: "Davis: Moderate", "Figure for the whole city, 2025". It is the city at the center, else
+the city that takes up most of the view, so a map of Davis does not change to the county next door when its center crosses the city limits.
+With no city in view it is the county or state at the center. The figures come from the FBI's "Offenses Known to Law Enforcement" tables for
 2025, bundled as `us_agencies.tsv` (8,736 city agencies, 2,540 county sheriffs, 50 state rows). The Census Bureau's 2024 outlines of the
 cities and counties are bundled beside it (`us_outlines.bin`, 13,411 outlines, 2.1 MB, public domain, `UsAreas`), and the figure is tinted over them. A point
 reads the city whose outline holds it, else the county's sheriff, else the state. An agency without an outline (43 cities and 20 counties)
@@ -382,6 +391,7 @@ be taken out without touching another.
 | Denmark, Portugal, Lithuania | `dk_kommune.json`, `pt_concelhos.json`, `lt_savivaldybes.json` | Not confirmed: the terms pages could not be read |
 | Belgium | `be_communes.json` | None found (Federal Police) |
 | Spain | `es_municipalities.json` | Public sector reuse, Ley 37/2007 |
+| Paris and Rome, boundaries only | `city_outlines.json` | IGN ADMIN EXPRESS, Etalab Open License 2.0; ISTAT through geoBoundaries, CC BY 3.0 |
 | European regions | `eu_regions.json` | Eurostat, reuse with credit |
 | Mexico | `mx_municipalities.json` | CC BY 4.0 |
 | Brazil, municipalities | `br_municipalities.json` | CC BY-ND 3.0 BR: no derivatives, and this table is a reworked one |
