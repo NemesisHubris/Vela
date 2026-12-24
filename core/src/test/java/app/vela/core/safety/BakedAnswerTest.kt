@@ -2,7 +2,9 @@ package app.vela.core.safety
 
 import app.vela.core.model.LatLng
 import app.vela.core.model.LatLngBounds
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -113,6 +115,20 @@ class BakedAnswerTest {
         http.asked.clear()
         assertEquals(null, r.details(liveAnswer(r.snap(unionSquare), 0), unionSquare))
         assertEquals(emptyList<String>(), http.asked)
+    }
+
+    @Test fun `details do not wait for the building count`() = runBlocking {
+        val fetcher = SafetyFetcher(FakeHttp { url ->
+            if (url.contains("crime-last-updated")) SafetyReply(200, """{"date":"2026-10-01"}""")
+            else SafetyReply(200, List(60) { """{"category":"violent-crime","location":{"latitude":"51.5137","longitude":"-0.1337"},"month":"${url.substringAfter("date=")}"}""" }.joinToString(",", "[", "]"))
+        })
+        val r = SafetyRepository(
+            SafetySources.default(fetcher), exposure = ExposureSource { _, _, _ -> awaitCancellation() }, today = { bakedOn },
+            grid = CrimeGridStore({ File(folder.root, "grid") }, OkHttpClient(), shipped),
+        )
+        val shown = r.assess(soho)!!
+        assertEquals("crime-grid", shown.sourceId)
+        assertNotNull(withTimeoutOrNull(SafetyRepository.EXPOSURE_TIMEOUT_MS / 2) { r.details(shown, soho) })
     }
 
     @Test fun `offline the phone answers from the grid and asks nobody`() = runBlocking {

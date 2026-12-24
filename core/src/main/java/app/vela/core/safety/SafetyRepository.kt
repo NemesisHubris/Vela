@@ -187,13 +187,14 @@ class SafetyRepository(
 
     /**
      * [shown], an answer from a baked square, with the details only the live feed has ([SafetyScorer.withDetails]). Asks the feed unless its
-     * answer is stored. Null when [shown] is not from a square or the feed has no answer: what is on screen stays.
+     * answer is stored. The building count is not waited for, since the levels stay those of the square. Null when [shown] is not from a
+     * square or the feed has no answer: what is on screen stays.
      */
     suspend fun details(shown: SafetyAssessment, p: LatLng, placeIso: String? = null): SafetyAssessment? {
         if (shown.sourceId != SafetyScorer.SQUARE_SOURCE) return null
         val cell = snap(p)
         val profile = SafetyProfiles.matching(cell, placeIso).firstOrNull { it.sourceId in sources }?.takeIf { it.listsReports } ?: return null
-        if (stored(profile, cell) == null) assessThrough(listOf(profile), cell, p, placeIso)
+        if (stored(profile, cell) == null) ask(profile, sources.getValue(profile.sourceId), cell, exposureWaitMs = 0)
         return stored(profile, cell)?.let { SafetyScorer.withDetails(shown, it.assessment) }
     }
 
@@ -232,7 +233,7 @@ class SafetyRepository(
     }
 
     /** The answer of [profile] from the store, else from [source], unless one of them failed lately. */
-    private suspend fun ask(profile: SafetyProfile, source: SafetySource, cell: LatLng): Attempt {
+    private suspend fun ask(profile: SafetyProfile, source: SafetySource, cell: LatLng, exposureWaitMs: Long = EXPOSURE_TIMEOUT_MS): Attempt {
         if (backoff.sourceWaiting(profile) && stored(profile, cell) == null) return Attempt.Miss("source-waiting")
         val key = key(profile, cell)
         fun storedOrWaiting(): Attempt? =
@@ -241,7 +242,7 @@ class SafetyRepository(
         return lockFor(key).withLock {
             // Another caller may have asked while this one waited for the lock.
             storedOrWaiting()?.let { return@withLock it }
-            val attempt = computeSafely(profile, source, cell)
+            val attempt = computeSafely(profile, source, cell, exposureWaitMs)
             if (attempt is Attempt.Miss) {
                 backoff.markCell(key)
                 // A source that failed is held back for every cell; one with nothing here is a cell matter.
@@ -337,11 +338,12 @@ class SafetyRepository(
 
     // Asking a source and scoring its data
 
-    private suspend fun computeSafely(profile: SafetyProfile, source: SafetySource, cell: LatLng): Attempt =
-        orNullOnError { compute(profile, source, cell) } ?: Attempt.Miss("error")
+    private suspend fun computeSafely(
+        profile: SafetyProfile, source: SafetySource, cell: LatLng, exposureWaitMs: Long = EXPOSURE_TIMEOUT_MS,
+    ): Attempt = orNullOnError { compute(profile, source, cell, exposureWaitMs) } ?: Attempt.Miss("error")
 
     /** Asks [source], scores what it says and stores the answer. */
-    private suspend fun compute(profile: SafetyProfile, source: SafetySource, cell: LatLng): Attempt {
+    private suspend fun compute(profile: SafetyProfile, source: SafetySource, cell: LatLng, exposureWaitMs: Long): Attempt {
         val key = key(profile, cell)
         val req = SafetyRequest(cell, SafetyWindow(today()))
         val baseline = (if (profile.placeBaseline) placeBaseline(source, cell, req.window) else cityBaseline(profile, source, req.window))
@@ -354,7 +356,7 @@ class SafetyRepository(
         if (data is PointData && !SafetyScorer.hasLocalData(data, req)) return Attempt.Miss(NO_LOCAL_DATA)
         val now = clock()
         val a = when (data) {
-            is PointData -> scorePoints(data, req, baseline, source, now, key)
+            is PointData -> scorePoints(data, req, baseline, source, now, key, exposureWaitMs)
             is AreaData -> {
                 // A table with its own comparison does not use the building count, so nobody waits for it.
                 val e = exposure?.takeIf { !data.compare }?.let { ex ->
@@ -369,11 +371,11 @@ class SafetyRepository(
 
     /** The score with the exposure reading when it comes in time; else without it, and [refineLater] waits on. */
     private suspend fun scorePoints(
-        data: PointData, req: SafetyRequest, baseline: CityBaseline, source: SafetySource, now: Long, key: String,
+        data: PointData, req: SafetyRequest, baseline: CityBaseline, source: SafetySource, now: Long, key: String, exposureWaitMs: Long,
     ): SafetyAssessment {
         val reading = exposure?.let { ex -> refreshScope.async { orNullOnError { ex.at(req.center.lat, req.center.lng, req.radiusM) } } }
         val e = try {
-            orNullOnError { withTimeoutOrNull(EXPOSURE_TIMEOUT_MS) { reading?.await() } }
+            orNullOnError { withTimeoutOrNull(exposureWaitMs) { reading?.await() } }
         } catch (cancelled: CancellationException) {
             reading?.cancel()
             throw cancelled
