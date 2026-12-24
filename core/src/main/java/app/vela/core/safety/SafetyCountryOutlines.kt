@@ -1,16 +1,17 @@
 package app.vela.core.safety
 
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.doubleOrNull
+import java.nio.ByteBuffer
 import kotlin.math.cos
 import kotlin.math.hypot
 
-private val OUTLINE_JSON = Json { ignoreUnknownKeys = true }
-private fun JsonElement?.num(): Double? = (this as? JsonPrimitive)?.doubleOrNull
+/** The box around [rings] (flat lat, lng pairs): south, west, north, east. */
+internal fun boundsOf(rings: List<DoubleArray>): DoubleArray {
+    var s = 90.0; var w = 180.0; var n = -90.0; var e = -180.0
+    for (r in rings) for (i in r.indices step 2) {
+        s = minOf(s, r[i]); n = maxOf(n, r[i]); w = minOf(w, r[i + 1]); e = maxOf(e, r[i + 1])
+    }
+    return doubleArrayOf(s, w, n, e)
+}
 
 private fun inOutlineRing(r: DoubleArray, lat: Double, lng: Double): Boolean {
     var inside = false
@@ -26,29 +27,38 @@ private fun inOutlineRing(r: DoubleArray, lat: Double, lng: Double): Boolean {
 }
 
 /**
- * Country outlines (`country_outlines.json`, Natural Earth 1:50m admin 0, simplified to about 1 km) where the coarse country
+ * Country outlines (the first list in `outlines.bin`, Natural Earth 1:50m admin 0, simplified to about 1 km) where the coarse country
  * boxes nest inside each other: Europe, whose boxes overlap (without outlines every Swiss, Belgian or Austrian place west of the
  * larger neighbor's box edge read as that neighbor), and the neighbors of South Africa, whose box swallows Mozambique's capital
  * and Eswatini, Lesotho, Zimbabwe, Botswana and Namibia's borderlands, plus the two Congos. A point in no outline (open sea, a
- * coast inside the simplification, a country the file does not hold) falls back to the boxes. Parsed once, on the first lookup.
+ * coast inside the simplification, a country the file does not hold) falls back to the boxes. Read once, on the first lookup.
  *
  * Lookup order: [SMALL] hand outlines of the enclaves and micro states the data drops or draws wrong, the 1 km outlines above,
- * then the world's land outlines (`land_outlines.json`, the area sheet's own file, keyed by ISO code, about 2 km). A point inside
+ * then the world's land outlines (the second list, keyed by ISO code, about 2 km). A point inside
  * an outline answers with that outline (a territory rectangle only replaces its own sovereign state's answer). A point in no
  * outline (a beach, pier, harbor, small island or open water) takes the nearest outline edge within [COAST_KM]; a territory
  * rectangle answers there only when no other country's outline is nearer. The caller's boxes come last and may not contradict
  * a nearer outline ([nearestIso]).
+ *
+ * `outlines.bin` is baked from `country_outlines.json` and `land_outlines.json` in the test resources by `OutlinesBakeTest`,
+ * because parsing that much JSON held up the first lookup. Big endian: for each list the number of outlines, then each
+ * outline's key (a length byte and ASCII) and polygons (count, ring count, and per ring the number of values and the values,
+ * lat and lng in turn as ints in 1/[UNITS] degree).
  */
 object SafetyCountryOutlines {
-    private const val RESOURCE = "/app/vela/core/safety/country_outlines.json"
-    private const val LAND_RESOURCE = "/app/vela/core/data/land_outlines.json"
+    internal const val RESOURCE = "/app/vela/core/safety/outlines.bin"
+    internal const val UNITS = 1000.0
 
     /** The nearest land outline answers for a point this close to a coast (a beach, pier or harbor the simplification leaves in the water). */
     internal const val COAST_KM = 30.0
 
-    private class Country(val iso: String, val rings: List<DoubleArray>, val box: DoubleArray)
+    /** A country's polygons, each an outer ring with its holes (flat lat, lng pairs), and the box around them all. */
+    private class Outline(val iso: String, val polygons: List<List<DoubleArray>>) {
+        val box = boundsOf(polygons.flatten())
 
-    private class Land(val iso: String, val parts: List<List<DoubleArray>>, val box: DoubleArray)
+        fun holds(lat: Double, lng: Double): Boolean =
+            lat in box[0]..box[2] && lng in box[1]..box[3] && polygons.any { rings -> rings.count { inOutlineRing(it, lat, lng) } % 2 == 1 }
+    }
 
     /** A territory's rectangle: it answers for a point the outlines gave to nobody or to its [parent] sovereign state. */
     private class Territory(val iso: String, val parent: String, val s: Double, val w: Double, val n: Double, val e: Double) {
@@ -62,33 +72,30 @@ object SafetyCountryOutlines {
     private const val PAD_DEG = 0.04
 
     /**
-     * Keys of land_outlines.json whose first two letters are not the country: the file marks a second piece of a country with a
+     * Keys of the land outlines whose first two letters are not the country: the file marks a second piece of a country with a
      * number ("SO48" Somaliland, "AU207" the Australian Indian Ocean Territories) and takes the code of the nearest sovereign state,
      * so "NO167" (Northern Cyprus) read as Norway and "SI217" (Siachen Glacier) as Slovenia. Northern Cyprus answers as Cyprus, the
      * country Google names in an address there; the Indian Ocean piece holds only Christmas Island.
      */
     private val KEY_ISO = mapOf("CN-TW" to "TW", "NO167" to "CY", "SI217" to "IN", "AU207" to "CX")
 
-    internal var reader: () -> String? = {
-        try { SafetyCountryOutlines::class.java.getResourceAsStream(RESOURCE)?.use { it.readBytes().toString(Charsets.UTF_8) } } catch (e: Exception) { null }
+    /** The two lists of [RESOURCE]: the detailed countries, then the world's land. */
+    private val bundled: Pair<List<Outline>, List<Outline>> by lazy {
+        val bytes = SafetyCountryOutlines::class.java.getResourceAsStream(RESOURCE)?.use { it.readBytes() }
+        if (bytes == null) emptyList<Outline>() to emptyList() else ByteBuffer.wrap(bytes).let { readOutlines(it) to readOutlines(it) }
     }
+    private val countries get() = bundled.first
+    private val lands get() = bundled.second
 
-    internal var landReader: () -> String? = {
-        try { SafetyCountryOutlines::class.java.getResourceAsStream(LAND_RESOURCE)?.use { it.readBytes().toString(Charsets.UTF_8) } } catch (e: Exception) { null }
-    }
-
-    private val countries: List<Country> by lazy { parse(reader() ?: "") }
-    private val lands: List<Land> by lazy { parseLand(landReader() ?: "") }
-
-    private fun boxOf(r: DoubleArray): DoubleArray {
-        var s = 90.0; var w = 180.0; var n = -90.0; var e = -180.0
-        for (i in r.indices step 2) { s = minOf(s, r[i]); n = maxOf(n, r[i]); w = minOf(w, r[i + 1]); e = maxOf(e, r[i + 1]) }
-        return doubleArrayOf(s, w, n, e)
+    private fun readOutlines(from: ByteBuffer): List<Outline> = List(from.int) {
+        val key = String(ByteArray(from.get().toInt()).also { from.get(it) }, Charsets.US_ASCII)
+        // Keys are the ISO code, sometimes with a suffix for a second piece ("NO167") or a territory ("CN-TW" is Taiwan).
+        Outline(KEY_ISO[key] ?: key.take(2), List(from.int) { List(from.int) { DoubleArray(from.int) { from.int / UNITS } } })
     }
 
     // Hand outlines (lat, lng, ...), about 100 m accurate: Natural Earth 1:50m has no Vatican, Gibraltar or Macau, draws Monaco as a
     // sliver, and puts Ceuta and Melilla inside Morocco at 2 km.
-    private val SMALL: List<Country> by lazy {
+    private val SMALL: List<Outline> by lazy {
         listOf(
             "VA" to doubleArrayOf(41.9075, 12.4465, 41.9060, 12.4545, 41.9015, 12.4585, 41.8985, 12.4540, 41.9000, 12.4470, 41.9040, 12.4440),
             "MC" to doubleArrayOf(43.7277, 7.4097, 43.7399, 7.4090, 43.7515, 7.4225, 43.7519, 7.4366, 43.7437, 7.4398, 43.7313, 7.4285),
@@ -96,7 +103,7 @@ object SafetyCountryOutlines {
             "MO" to doubleArrayOf(22.2200, 113.5300, 22.2200, 113.5700, 22.1750, 113.5700, 22.1050, 113.5800, 22.1050, 113.5300, 22.1500, 113.5300),
             "ES" to doubleArrayOf(35.9150, -5.3800, 35.9150, -5.2900, 35.8700, -5.2750, 35.8600, -5.3500),
             "ES" to doubleArrayOf(35.3200, -2.9700, 35.3200, -2.9300, 35.2800, -2.9250, 35.2700, -2.9600),
-        ).map { (iso, r) -> Country(iso, listOf(r), boxOf(r)) }
+        ).map { (iso, r) -> Outline(iso, listOf(listOf(r))) }
     }
 
     private fun t(iso: String, parent: String, s: Double, w: Double, n: Double, e: Double) = Territory(iso, parent, s, w, n, e)
@@ -143,52 +150,6 @@ object SafetyCountryOutlines {
         )
     }
 
-    private fun parse(body: String): List<Country> {
-        val root = try { OUTLINE_JSON.parseToJsonElement(body) as? JsonObject } catch (e: Exception) { null } ?: return emptyList()
-        val out = ArrayList<Country>()
-        (root["countries"] as? JsonObject)?.forEach { (iso, v) ->
-            val rings = (v as? JsonArray)?.mapNotNull { r ->
-                (r as? JsonArray)?.mapNotNull { it.num() }?.takeIf { it.size >= 6 && it.size % 2 == 0 }?.toDoubleArray()
-            } ?: return@forEach
-            if (rings.isEmpty()) return@forEach
-            var s = 90.0; var w = 180.0; var n = -90.0; var e = -180.0
-            for (r in rings) for (i in r.indices step 2) {
-                s = minOf(s, r[i]); n = maxOf(n, r[i]); w = minOf(w, r[i + 1]); e = maxOf(e, r[i + 1])
-            }
-            out += Country(iso.uppercase(), rings, doubleArrayOf(s, w, n, e))
-        }
-        return out
-    }
-
-    private fun parseLand(body: String): List<Land> {
-        val root = try { OUTLINE_JSON.parseToJsonElement(body) as? JsonObject } catch (e: Exception) { null } ?: return emptyList()
-        val out = ArrayList<Land>()
-        (root["land"] as? JsonObject)?.forEach { (key, v) ->
-            // Keys are the ISO code, sometimes with a suffix for a second piece ("NO167") or a territory ("CN-TW" is Taiwan).
-            val iso = KEY_ISO[key] ?: key.take(2).uppercase()
-            val parts = ((v as? JsonObject)?.get("r") as? JsonArray)?.mapNotNull { g ->
-                (g as? JsonArray)?.mapNotNull { r ->
-                    (r as? JsonArray)?.mapNotNull { it.num() }?.takeIf { it.size >= 6 && it.size % 2 == 0 }?.toDoubleArray()
-                }?.takeIf { it.isNotEmpty() }
-            } ?: return@forEach
-            if (parts.isEmpty()) return@forEach
-            var s = 90.0; var w = 180.0; var n = -90.0; var e = -180.0
-            for (g in parts) for (r in g) for (i in r.indices step 2) {
-                s = minOf(s, r[i]); n = maxOf(n, r[i]); w = minOf(w, r[i + 1]); e = maxOf(e, r[i + 1])
-            }
-            out += Land(iso, parts, doubleArrayOf(s, w, n, e))
-        }
-        return out
-    }
-
-    private fun holds(c: Country, lat: Double, lng: Double): Boolean {
-        val b = c.box
-        if (lat < b[0] || lat > b[2] || lng < b[1] || lng > b[3]) return false
-        var inside = false
-        for (r in c.rings) if (inOutlineRing(r, lat, lng)) inside = !inside
-        return inside
-    }
-
     /**
      * The country whose outline holds the point, or the one whose coast is within [COAST_KM]; null in open sea and in no outline.
      * [TERRITORIES] answer for a point inside the sovereign state that draws the territory inside its own outline (France's overseas
@@ -224,18 +185,7 @@ object SafetyCountryOutlines {
     fun knows(iso: String): Boolean = iso in known
 
     private fun containingIso(lat: Double, lng: Double): String? {
-        for (c in SMALL) if (holds(c, lat, lng)) return c.iso
-        for (c in countries) if (holds(c, lat, lng)) return c.iso
-        for (l in lands) {
-            val b = l.box
-            if (lat < b[0] || lat > b[2] || lng < b[1] || lng > b[3]) continue
-            // Even-odd over one polygon's own rings (the outer ring and its holes).
-            for (g in l.parts) {
-                var inside = false
-                for (r in g) if (inOutlineRing(r, lat, lng)) inside = !inside
-                if (inside) return l.iso
-            }
-        }
+        for (outlines in listOf(SMALL, countries, lands)) outlines.firstOrNull { it.holds(lat, lng) }?.let { return it.iso }
         return null
     }
 
@@ -250,7 +200,7 @@ object SafetyCountryOutlines {
             val b = l.box
             if (b[2] < south || b[0] > north) continue
             if (west <= east && (b[3] < west || b[1] > east)) continue
-            for (g in l.parts) {
+            for (g in l.polygons) {
                 val r = g.firstOrNull() ?: continue
                 val n = r.size / 2
                 val step = ((n + maxPoints - 1) / maxPoints).coerceAtLeast(1)
@@ -272,7 +222,7 @@ object SafetyCountryOutlines {
         for (l in lands) {
             val b = l.box
             if (lat < b[0] - padLat || lat > b[2] + padLat || lng < b[1] - padLng || lng > b[3] + padLng) continue
-            for (g in l.parts) for (r in g) {
+            for (g in l.polygons) for (r in g) {
                 val n = r.size / 2
                 var j = n - 1
                 for (i in 0 until n) {

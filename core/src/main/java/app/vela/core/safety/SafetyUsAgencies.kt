@@ -7,15 +7,24 @@ enum class UsScope(val word: String) { CITY("city"), COUNTY("county"), STATE("st
 
 /**
  * One row of the bundled US table (`us_agencies.tsv`, from the FBI's "Offenses Known to
- * Law Enforcement" tables). [kind] C = city police agency, K = county sheriff ([population] is the estimated unincorporated
+ * Law Enforcement" tables). [kind] C = city police agency, K = county sheriff (the population is the estimated unincorporated
  * population), S = the state's city agencies summed, N = a county with no agency row (it only claims its area, so a point there
- * reads the state and never a neighbor county). [counts] are violent crime, murder, robbery, aggravated assault, property
- * crime, burglary, larceny-theft and motor vehicle theft for [year].
+ * reads the state and never a neighbor county). The counts are violent crime, murder, robbery, aggravated assault, property
+ * crime, burglary, larceny-theft and motor vehicle theft for one year.
  */
 class UsAgency(
     val kind: Char, val state: String, val name: String, val lat: Double, val lng: Double, val radiusKm: Double,
-    val population: Long, val year: Int, val counts: IntArray,
+    private val figureText: String, private val tableYear: Int,
 ) {
+    /** Read when asked for: a lookup compares the positions of all agencies and needs the figures of one. */
+    fun figures(): UsFigures {
+        val f = figureText.split('\t')
+        return UsFigures(f[0].toLongOrNull() ?: 0L, f.getOrNull(1)?.toIntOrNull() ?: tableYear, IntArray(8) { f.getOrNull(2 + it)?.toIntOrNull() ?: 0 })
+    }
+}
+
+/** An agency's residents and crime counts for [year]; the order of [counts] is the one [UsAgency] gives. */
+class UsFigures(val population: Long, val year: Int, private val counts: IntArray) {
     val violent get() = counts[0]
     val murder get() = counts[1]
     val robbery get() = counts[2]
@@ -44,57 +53,59 @@ object UsAgencies {
     const val CITY_REACH = 1.25
     const val COUNTY_REACH = 2.5
 
-    val table: UsTable by lazy {
-        val body = try {
-            UsAgencies::class.java.getResourceAsStream(RESOURCE)?.use { it.readBytes().toString(Charsets.UTF_8) } ?: ""
-        } catch (e: Exception) { "" }
-        parse(body)
-    }
+    val table: UsTable by lazy { readLines { parse(it) } ?: parse(emptySequence()) }
 
-    fun parse(body: String): UsTable {
+    /** The national larceny-theft rate from the table's first line, so a place outside the US does not parse the whole table. */
+    private val larcenyPeer: Double by lazy { readLines { parse(it.take(1)).larcenyPeer } ?: 0.0 }
+
+    private fun <T> readLines(read: (Sequence<String>) -> T): T? = try {
+        UsAgencies::class.java.getResourceAsStream(RESOURCE)?.bufferedReader()?.useLines(read)
+    } catch (e: Exception) { null }
+
+    fun parse(body: String): UsTable = parse(body.lineSequence())
+
+    private fun parse(lines: Sequence<String>): UsTable {
         var year = 0
         var peer = 0.0
         val out = ArrayList<UsAgency>(12_000)
-        for (line in body.lineSequence()) {
+        for (line in lines) {
             if (line.isEmpty()) continue
             if (line[0] == '#') {
                 Regex("year=(\\d+)").find(line)?.let { year = it.groupValues[1].toInt() }
                 Regex("larceny_peer=([0-9.]+)").find(line)?.let { peer = it.groupValues[1].toDouble() }
                 continue
             }
-            val f = line.split('\t')
+            val f = line.split('\t', limit = 7)
             if (f.size < 6) continue
             val lat = f[3].toDoubleOrNull() ?: continue
             val lng = f[4].toDoubleOrNull() ?: continue
             val rad = f[5].toDoubleOrNull() ?: continue
-            if (f[0] == "N") { out += UsAgency('N', f[1], f[2], lat, lng, rad, 0, 0, IntArray(8)); continue }
-            if (f.size < 16) continue
-            val n = IntArray(8) { f[8 + it].toIntOrNull() ?: 0 }
-            out += UsAgency(f[0][0], f[1], f[2], lat, lng, rad, f[6].toLongOrNull() ?: continue, f[7].toIntOrNull() ?: year, n)
+            out += UsAgency(f[0][0], f[1], f[2], lat, lng, rad, f.getOrElse(6) { "" }, year)
         }
         return UsTable(year, peer, out)
     }
 
     /** The agency's figures as the classifier's city row. */
     fun rowOf(a: UsAgency, name: String = if (a.kind == 'S') displayName(a) else "${a.name}, ${a.state}", center: LatLng? = null): WorldCity {
+        val f = a.figures()
         val counts = mapOf(
-            SafetyCategory.VIOLENCE to (a.violent - a.robbery).coerceAtLeast(0), SafetyCategory.ROBBERY to a.robbery,
-            SafetyCategory.THEFT_PERSON to a.larceny, SafetyCategory.VEHICLE to a.vehicleTheft,
+            SafetyCategory.VIOLENCE to (f.violent - f.robbery).coerceAtLeast(0), SafetyCategory.ROBBERY to f.robbery,
+            SafetyCategory.THEFT_PERSON to f.larceny, SafetyCategory.VEHICLE to f.vehicleTheft,
         )
-        val rates = counts.mapValues { SafetyCities.ratePer100k(it.value, a.population) }
+        val rates = counts.mapValues { SafetyCities.ratePer100k(it.value, f.population) }
         return WorldCity(
-            name, "US", center?.lat ?: a.lat, center?.lng ?: a.lng, a.radiusKm, a.year, rates, counts, a.population,
-            sourceName = SOURCE_NAME, sourceUrl = SOURCE_URL, homicides = a.murder, generalTheft = true,
+            name, "US", center?.lat ?: a.lat, center?.lng ?: a.lng, a.radiusKm, f.year, rates, counts, f.population,
+            sourceName = SOURCE_NAME, sourceUrl = SOURCE_URL, homicides = f.murder, generalTheft = true,
         )
     }
 
     fun displayName(a: UsAgency): String = if (a.kind == 'S') STATE_NAMES[a.state] ?: a.state else a.name
 
     /** The US peer line with the larceny-theft rate added, so the classifier can read a theft figure against the same national source. */
-    fun withLarceny(peers: Map<String, CityPeer>, t: UsTable = table): Map<String, CityPeer> {
+    fun withLarceny(peers: Map<String, CityPeer>): Map<String, CityPeer> {
         val us = peers["US"] ?: return peers
-        if (t.larcenyPeer <= 0 || SafetyCategory.THEFT_PERSON in us.ratesPer100k) return peers
-        return peers + ("US" to CityPeer(us.iso2, us.name, us.ratesPer100k + (SafetyCategory.THEFT_PERSON to t.larcenyPeer)))
+        if (larcenyPeer <= 0 || SafetyCategory.THEFT_PERSON in us.ratesPer100k) return peers
+        return peers + ("US" to CityPeer(us.iso2, us.name, us.ratesPer100k + (SafetyCategory.THEFT_PERSON to larcenyPeer)))
     }
 
     /**

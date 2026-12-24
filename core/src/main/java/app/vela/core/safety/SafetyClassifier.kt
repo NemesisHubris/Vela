@@ -1,8 +1,6 @@
 package app.vela.core.safety
 
 import app.vela.core.model.LatLng
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonObject
 import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.pow
@@ -139,33 +137,8 @@ object SafetyClassifier {
     // ---------------------------------------------------------------- country factor
 
     /** Country homicide rates per 100,000 from the bundled UNODC table (`cw_world.json`). */
-    internal var homicide: Map<String, Double> = emptyMap()
-        get() {
-            if (!homicideLoaded) {
-                field = loadHomicide()
-                homicideLoaded = true
-            }
-            return field
-        }
-    @Volatile private var homicideLoaded = false
-
-    private fun loadHomicide(): Map<String, Double> {
-        val body = try {
-            SafetyClassifier::class.java.getResourceAsStream("/app/vela/core/safety/cw_world.json")?.use { it.readBytes().toString(Charsets.UTF_8) } ?: ""
-        } catch (e: Exception) { "" }
-        return parseHomicide(body)
-    }
-
-    fun parseHomicide(body: String): Map<String, Double> {
-        val root = try { SAFETY_JSON.parseToJsonElement(body) as? JsonObject } catch (e: Exception) { null } ?: return emptyMap()
-        val out = HashMap<String, Double>()
-        for (e in (root["countries"] as? JsonArray) ?: return emptyMap()) {
-            val o = e as? JsonObject ?: continue
-            val iso = o.s("country_code")?.trim()?.uppercase() ?: continue
-            val h = o["homicide_rate_per_100k"].dbl() ?: continue
-            if (h > 0) out[iso] = h
-        }
-        return out
+    internal val homicide: Map<String, Double> by lazy {
+        SafetyWorld.countries().mapNotNull { (iso, country) -> country.homicidePer100k?.let { iso to it } }.toMap()
     }
 
     /** The median country's homicide rate: the 1.0 of the scale. */

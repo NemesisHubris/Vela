@@ -24,7 +24,7 @@ class SafetyUsAgenciesTest {
         assertTrue(t.agencies.count { it.kind == 'C' } > 8000)
         assertTrue(t.agencies.count { it.kind == 'K' } > 2400)
         assertTrue(t.agencies.count { it.kind == 'S' } >= 50)
-        assertTrue(t.agencies.filter { it.kind != 'N' }.all { it.population > 0 || it.kind == 'K' })
+        assertTrue(t.agencies.filter { it.kind != 'N' }.all { it.figures().population > 0 || it.kind == 'K' })
     }
 
     @Test fun `davis resolves to its own city agency`() {

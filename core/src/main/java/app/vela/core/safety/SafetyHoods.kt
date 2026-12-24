@@ -18,13 +18,7 @@ class HoodUnit(
     /** Residents plus a third of a person per job. */
     val daytime: Double get() = residents + SafetyClassifier.JOBS_WEIGHT * (jobs ?: 0)
 
-    private val box: DoubleArray = run {
-        var s = 90.0; var w = 180.0; var n = -90.0; var e = -180.0
-        for (r in rings) for (i in r.indices step 2) {
-            s = minOf(s, r[i]); n = maxOf(n, r[i]); w = minOf(w, r[i + 1]); e = maxOf(e, r[i + 1])
-        }
-        doubleArrayOf(s, w, n, e)
-    }
+    internal val box: DoubleArray = boundsOf(rings)
 
     /** Even-odd over every ring, so a hole (a ring inside the outer one) is outside the unit. */
     fun contains(lat: Double, lng: Double): Boolean {
