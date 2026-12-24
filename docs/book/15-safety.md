@@ -9,6 +9,9 @@ the safety page: a summary, one row per category with its level and the ratio, "
 does not publish, the busiest hours when the source records a time of day, the period and the data's name, and a plain
 disclaimer. A route card shows the same warning for its destination. **Settings > Places > Safety notes** turns it all off.
 
+Answers are kept on the phone for 30 days (UK street level 14), also after a restart, in the app's cache folder: 4 MB at most, the
+oldest go first, and Android's Clear cache deletes them.
+
 ## Where the data comes from
 
 - **Street level, England, Wales and Northern Ireland.** `data.police.uk`, one request per month for the last 12 months,

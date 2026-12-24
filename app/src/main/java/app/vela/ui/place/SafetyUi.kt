@@ -72,6 +72,8 @@ import app.vela.core.safety.CityAlertSource
 import app.vela.core.safety.CrimeCategoryFigure
 import app.vela.core.safety.CrimeClassification
 import app.vela.core.safety.CrimeLabel
+import app.vela.core.safety.FileSafetyStore
+import app.vela.core.safety.MemorySafetyStore
 import app.vela.core.safety.OverpassExposure
 import app.vela.core.safety.RecentIncident
 import app.vela.core.safety.SafetyAssessment
@@ -92,6 +94,7 @@ import app.vela.ui.icons.SymOutlined
 import app.vela.ui.theme.isAppInDarkTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -113,15 +116,20 @@ object SafetyNotes {
             SafetySources.default(fetcher),
             exposure = OverpassExposure(fetcher),
             cityAlert = CityAlertSource(fetcher),
+            store = folder?.let { FileSafetyStore(it) } ?: MemorySafetyStore(),
             world = SafetyWorldSource(fetcher),
         )
     }
+
+    /** Where answers are kept between launches; null until [init], as in a unit test. */
+    private var folder: File? = null
 
     /** The boundaries the Safety layer draws a US city or county figure over. */
     val usOutlines: app.vela.core.safety.UsOutlineSource by lazy { app.vela.core.safety.UsOutlineSource(fetcher) }
 
     fun init(context: Context) {
         on.value = prefs(context).getBoolean(KEY, true)
+        folder = File(context.cacheDir, "safety")
     }
 
     fun set(context: Context, value: Boolean) {
