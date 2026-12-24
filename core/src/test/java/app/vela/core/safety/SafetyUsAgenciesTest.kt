@@ -43,6 +43,19 @@ class SafetyUsAgenciesTest {
         assertEquals("Seattle", SafetyWorld.cityAt(seattle)?.name)
     }
 
+    @Test fun `a consolidated city holds its outskirts, which no county sheriff covers`() {
+        val outskirts = mapOf("Jacksonville" to LatLng(30.18, -81.60), "Louisville" to LatLng(38.13, -85.70), "Indianapolis" to LatLng(39.66, -86.05))
+        for ((name, p) in outskirts) {
+            val place = UsAgencies.at(p)!!
+            assertEquals(UsScope.CITY, place.scope)
+            assertEquals(name, place.name)
+            // The same 2025 figures the bundled row of the city center has.
+            val center = SafetyWorld.cities.first { it.iso2 == "US" && it.name == name }
+            assertEquals(center.counts[SafetyCategory.ROBBERY], place.row.counts[SafetyCategory.ROBBERY])
+            assertEquals(center.homicides, place.row.homicides)
+        }
+    }
+
     @Test fun `a rural point resolves to its county sheriff`() {
         val yolo = UsAgencies.at(ruralYolo)!!
         assertEquals(UsScope.COUNTY, yolo.scope)

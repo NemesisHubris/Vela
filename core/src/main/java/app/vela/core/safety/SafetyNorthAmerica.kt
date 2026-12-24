@@ -6,18 +6,13 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.decodeFromStream
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import java.time.LocalDate
-import kotlin.math.roundToInt
 
 /**
  * United States and Canada point sources that need no new generic machinery: one config row each for
  * the [SocrataSource] / [ArcGisSource] portals, none of which asks for a key. New classes live here only where the portal needs it:
  * [BostonSource] (CKAN datastore SQL), [PhiladelphiaSource] (CARTO SQL) and [MultiArcGisSource] (cities split over
- * two yearly ArcGIS layers: Washington DC), and [FbiSource] (FBI Crime Data
- * Explorer agency yearly counts for US metros without a city point feed, scored as an area against the US national rate).
+ * one ArcGIS layer per year: Washington DC). A US place without a feed reads the bundled FBI tables ([UsAgencies]).
  *
  * Privacy-hidden types are never counted: Sacramento hides domestic-violence assault locations and
  * Raleigh hides sex-offence and child-abuse locations, so those rows are excluded server-side (see the
@@ -421,154 +416,5 @@ class MultiArcGisSource(
 
     private companion object {
         val YEAR_LAYER = Regex("""^Crime Incidents - (20\d\d)$""")
-    }
-}
-
-/**
- * US metros without a city point feed: the FBI Crime Data Explorer's agency yearly counts, one area
- * query per offence group (violent crime, robbery, motor vehicle theft) over the trailing 12 months,
- * scored as the agency's area against the US national rate from the same replies. The endpoint is
- * the one the Crime Data Explorer page asks (`api.usa.gov`), with the key that page hands every visitor: [FbiPageKey]
- * reads it from the page when a figure is wanted, and no key is written here. An agency with fewer than 9 reporting months, or all-zero
- * counts (a non-reporting agency), is no data, never "quiet".
- */
-class FbiSource(
-    override val id: String,
-    val placeName: String,
-    private val ori: String,
-    private val fetcher: SafetyFetcher,
-    private val key: FbiPageKey = FbiPageKey(fetcher),
-) : SafetySource {
-    override val attribution = "FBI Crime Data Explorer, agency yearly counts"
-
-    private fun month(d: LocalDate) = "%02d-%04d".format(java.util.Locale.ROOT, d.monthValue, d.year)
-
-    private fun url(offense: String, from: LocalDate, to: LocalDate, key: String) =
-        "https://api.usa.gov/crime/fbi/cde/summarized/agency/$ori/$offense" +
-            "?from=${month(from)}&to=${month(to)}&API_KEY=$key"
-
-    private class Group(val total: Int, val months: Int, val usAnnualPer100k: Double, val usMonths: Int, val pop: Int)
-
-    /** The service answers 503 to about half of the questions nobody asked lately (measured 2026-12-22) and 200 a moment later, so a 503 is asked again. */
-    private suspend fun ask(offense: String, from: LocalDate, to: LocalDate): String? {
-        repeat(TRIES) { n ->
-            val k = key.get() ?: return null
-            val reply = fetcher.getWithStatus(url(offense, from, to, k), countThrottle = n == TRIES - 1) ?: return null
-            when (reply.status) {
-                in 200..299 -> return reply.body
-                401, 403 -> { key.refused(k); return null }
-                503 -> if (n < TRIES - 1) delay(RETRY_WAIT_MS * (n + 1))
-                else -> return null
-            }
-        }
-        return null
-    }
-
-    private suspend fun group(offense: String, from: LocalDate, to: LocalDate): Group? {
-        val root = ask(offense, from, to)?.let { parseObject(it) } ?: return null
-        val data = (root["offenses"] as? JsonObject) ?: return null
-        val actuals = (data["actuals"] as? JsonObject) ?: return null
-        val agencyKey = actuals.keys.firstOrNull { !it.endsWith("Clearances") } ?: return null
-        val months = (actuals[agencyKey] as? JsonObject) ?: return null
-        var total = 0
-        var n = 0
-        for ((_, v) in months) {
-            total += v.dbl()?.toInt() ?: continue
-            n++
-        }
-        val rates = (data["rates"] as? JsonObject) ?: return null
-        val us = (rates["United States Offenses"] as? JsonObject) ?: return null
-        var usAnnual = 0.0
-        var usN = 0
-        for ((_, v) in us) {
-            usAnnual += v.dbl() ?: continue
-            usN++
-        }
-        if (n < MIN_MONTHS || usN < MIN_MONTHS || usAnnual <= 0.0) return null
-        val pop = populations(root, agencyKey.removeSuffix(" Offenses")) ?: return null
-        return Group(total, n, usAnnual, usN, pop)
-    }
-
-    private fun populations(root: JsonObject, agency: String): Int? {
-        val pops = ((root["populations"] as? JsonObject)?.get("population") as? JsonObject) ?: return null
-        val byMonth = (pops[agency] as? JsonObject) ?: return null
-        return byMonth.values.mapNotNull { it.dbl()?.toInt() }.firstOrNull { it > 0 }
-    }
-
-    override suspend fun load(req: SafetyRequest): SafetyData? {
-        val from = req.window.currentStart
-        val to = req.window.end
-        val violent = group("violent-crime", from, to) ?: return null
-        val robbery = group("robbery", from, to) ?: return null
-        val motor = group("motor-vehicle-theft", from, to) ?: return null
-        if (listOf(violent, robbery, motor).any { it.months < MIN_MONTHS }) return null
-        // Annualize to 12 months so a 9-month agency is compared like-for-like with the US annual rate.
-        fun ann(total: Int, months: Int) = (total * 12.0 / months).roundToInt()
-        fun annRate(usAnnual: Double, usMonths: Int) = usAnnual * 12.0 / usMonths
-        val violence = ann(violent.total, violent.months) - ann(robbery.total, robbery.months)
-        val robTotal = ann(robbery.total, robbery.months)
-        val motTotal = ann(motor.total, motor.months)
-        if (violence < 0 || (violent.total == 0 && robbery.total == 0 && motor.total == 0)) return null
-        val residents = violent.pop.takeIf { it > 0 } ?: return null
-        val counts = mapOf(
-            SafetyCategory.VIOLENCE to violence,
-            SafetyCategory.ROBBERY to robTotal,
-            SafetyCategory.VEHICLE to motTotal,
-        )
-        val reference = mapOf(
-            SafetyCategory.VIOLENCE to (annRate(violent.usAnnualPer100k, violent.usMonths) - annRate(robbery.usAnnualPer100k, robbery.usMonths)).coerceAtLeast(0.0) / 100.0,
-            SafetyCategory.ROBBERY to annRate(robbery.usAnnualPer100k, robbery.usMonths) / 100.0,
-            SafetyCategory.VEHICLE to annRate(motor.usAnnualPer100k, motor.usMonths) / 100.0,
-        )
-        return AreaData(
-            id, placeName, AreaUnit.MUNICIPALITY, counts, residents, reference,
-            "the US national rate", "${SafetyScorer.monthLabel(from)} to ${SafetyScorer.monthLabel(to)}",
-            TRACKED,
-        )
-    }
-
-    companion object {
-        const val MIN_MONTHS = 9
-        private const val TRIES = 4
-        private const val RETRY_WAIT_MS = 300L
-        val TRACKED = setOf(SafetyCategory.VIOLENCE, SafetyCategory.ROBBERY, SafetyCategory.VEHICLE)
-    }
-}
-
-/**
- * The key the FBI's Crime Data Explorer hands to every visitor of its page: the page names its script, the script holds
- * `API_KEY=<key>`. Read only when an FBI figure is wanted (the script is about 3 MB) and kept in memory until the app ends
- * or the service refuses it. One read at a time, and a read that finds no key is not repeated for [RETRY_MS].
- */
-class FbiPageKey(private val fetcher: SafetyFetcher, private val clock: () -> Long = System::currentTimeMillis) {
-    private val lock = Mutex()
-    @Volatile private var key: String? = null
-    private var failedAt = -RETRY_MS
-    private var refusedAt = -RETRY_MS
-
-    suspend fun get(): String? = key ?: lock.withLock {
-        key?.let { return@withLock it }
-        if (clock() - failedAt < RETRY_MS) return@withLock null
-        val page = fetcher.get(PAGE)
-        val script = page?.let { SCRIPT.find(it) }?.groupValues?.get(1)
-        val found = script?.let { fetcher.getBytes(PAGE + it) }?.let { KEY.find(String(it, Charsets.ISO_8859_1)) }?.groupValues?.get(1)
-        if (found == null) failedAt = clock()
-        found.also { key = it }
-    }
-
-    /** The service refused [used]: the next figure reads the page again. A second refusal soon after waits, so the page is not read over and over. */
-    fun refused(used: String) {
-        if (key != used) return
-        val now = clock()
-        if (now - refusedAt < RETRY_MS) failedAt = now
-        refusedAt = now
-        key = null
-    }
-
-    companion object {
-        const val PAGE = "https://cde.ucr.cjis.gov/LATEST/webapp/"
-        const val RETRY_MS = 30L * 60_000
-        private val SCRIPT = Regex("""src="(main-[A-Za-z0-9]+\.js)"""")
-        private val KEY = Regex("API_KEY=([A-Za-z0-9]{40})\\b")
     }
 }

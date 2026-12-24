@@ -186,7 +186,6 @@ class SafetyRepository(
         val c = snap(p)
         // Every profile that holds the cell, in the order assessRaw tries them: the first stored answer wins.
         for (profile in SafetyProfiles.matching(c, placeIso)) {
-            if (coarserThanHoods(profile)) hoodAssess(p)?.let { return it }
             val stored = store.get(key(profile, c))?.takeIf { (at, _) -> clock() - at in 0 until ttlFor(profile.sourceId) }
             if (stored == null) { hoodAssess(p)?.let { return it }; continue }
             return SafetyCodec.decode(stored.second)
@@ -204,9 +203,6 @@ class SafetyRepository(
         val c = try { SafetyClassifier.at(p, placeIso) } catch (e: Exception) { null }
         return a.withClassification(c)
     }
-
-    /** A municipality-wide source answers one figure for a whole city: a bundled neighborhood table is finer and wins. */
-    private fun coarserThanHoods(profile: SafetyProfile): Boolean = profile.sourceId.startsWith("fbi-")
 
     /**
      * Canada's bundled levels (the census metropolitan area, the municipal police service, the province: the chain behind the `ca-cma`
@@ -277,7 +273,6 @@ class SafetyRepository(
             runCatching { android.util.Log.i("VelaSafety", "hand-over reason=$why left=${rest.size}") }
             return hoodAssess(p) ?: assessThrough(rest, c, p, placeIso)
         }
-        if (coarserThanHoods(profile)) hoodAssess(p)?.let { return it }
         // Finest level first: a bundled city row is finer than a NUTS region, so it answers before the region profiles (Spain's municipal table is a city level of its own and keeps its place).
         if (profile.sourceId == "eurostat-region" && profile.id != "eu-es" && world != null && cityRowHolds(p, placeIso)) return worldAssess(c, p, placeIso)
         val source = sources[profile.sourceId] ?: return handOver("no-source")

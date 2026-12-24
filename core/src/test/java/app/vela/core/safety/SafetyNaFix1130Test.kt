@@ -43,43 +43,6 @@ class SafetyNaFix1130Test {
         assertTrue(q, q.contains("\"Long\" >= '-71.055") && q.contains("\"Long\" <= '-71.062"))
     }
 
-    @Test fun `p4 fbi urls use ascii digits`() = runBlocking {
-        val http = FakeHttp { null }
-        FbiSource("fbi-x", "Nowhere", "XX0000000", SafetyFetcher(http), PAGE_KEY).load(req(0.0, 0.0))
-        assertTrue(http.urls.isNotEmpty())
-        for (u in http.urls) assertTrue(u, u.contains(Regex("from=\\d{2}-\\d{4}&to=\\d{2}-\\d{4}")))
-    }
-
-    private fun fbiBody(actualMonths: Int, actualEach: Int, usMonths: Int, usEach: Double): String {
-        fun months(n: Int, v: String) = (1..n).joinToString(",") { "\"%02d-2025\":$v".format(it) }
-        return """{"offenses":{"actuals":{"X Offenses":{${months(actualMonths, "$actualEach")}}},"rates":{"United States Offenses":{${months(usMonths, "$usEach")}}}},"populations":{"population":{"X":{"01-2025":100000}}}}"""
-    }
-
-    @Test fun `p5 fbi annualizes each offence group to twelve months`() = runBlocking {
-        fun bodyFor(offense: String): String = when (offense) {
-            "violent" -> fbiBody(9, 20, 12, 30.0) // 180 over 9 mo -> 240
-            "robbery" -> fbiBody(9, 5, 12, 6.0) // 45 over 9 mo -> 60
-            else -> fbiBody(9, 10, 12, 12.0) // 90 over 9 mo -> 120
-        }
-        val http = FakeHttp { url ->
-            val off = when {
-                url.contains("violent-crime") -> "violent"
-                url.contains("/robbery") -> "robbery"
-                else -> "motor"
-            }
-            ok(bodyFor(off))
-        }
-        val d = FbiSource("fbi-x", "Nowhere", "XX0000000", SafetyFetcher(http), PAGE_KEY).load(req(0.0, 0.0)) as AreaData
-        assertEquals(180, d.counts[SafetyCategory.VIOLENCE])
-        assertEquals(60, d.counts[SafetyCategory.ROBBERY])
-        assertEquals(120, d.counts[SafetyCategory.VEHICLE])
-        assertEquals((30.0 * 12 - 6.0 * 12) / 100.0, d.referencePer1000[SafetyCategory.VIOLENCE]!!, 0.001)
-        val zeroUs = FakeHttp { ok(fbiBody(12, 10, 12, 0.0)) }
-        assertNull(FbiSource("fbi-x", "Nowhere", "XX0000000", SafetyFetcher(zeroUs), PAGE_KEY).load(req(0.0, 0.0)))
-        val fewUs = FakeHttp { ok(fbiBody(12, 10, 3, 25.0)) }
-        assertNull(FbiSource("fbi-x", "Nowhere", "XX0000000", SafetyFetcher(fewUs), PAGE_KEY).load(req(0.0, 0.0)))
-    }
-
     @Test fun `p6 tampa never covers the prior year and dc prior depends on 2025`() = runBlocking {
         val ms = LocalDate.of(2026, 5, 1).toEpochDay() * 86_400_000L
         val feat = """{"features":[{"attributes":{"occurfrdate":$ms,"nibrscode":"ASSAULT","nibrsdesc":"ASSAULT","reporthour":9},"geometry":{"x":-82.45,"y":27.95}}],"exceededTransferLimit":false}"""

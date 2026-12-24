@@ -89,7 +89,7 @@ disclaimer. A route card shows the same warning for its destination. **Settings 
   answer for the place (a French source asked about Barcelona, a street feed that is down) hands over to the next profile
   that holds it; a profile of a country-wide source is skipped when the place is in another country (the address country, else
   the outlines), so Barcelona and Milan reach the Spanish municipal table and the Italian region table, and Brussels the Belgian
-  region table. A municipality-wide agency source gives way to the bundled neighborhood table, and a live source whose load
+  region table. A live source whose load
   fails is skipped by every cell and map box for 30 minutes; one that says it has nothing at a place is skipped for that place only. A city row in the bundle is finer than a region row and answers first. The United
   States fallback is worded by what it is: "city level", "county level" or "state level". Each step is logged.
 - **Map views.** The source at the center of a close view decides what is drawn. When it has reports, the report sources at the
@@ -126,10 +126,7 @@ different source happened to answer.
 Every live request passes `SafetyFetcher`: a 25 second limit, a pause per host after three failures in a row, and `openDataUrls`
 from the remote settings, which can move or stop any address here without a release (SPEC 11, Community services). The place is
 rounded to the center of its grid cell before anything is asked. No source needs an account or a captcha, and no key is written in
-Vela. The FBI's Crime Data Explorer hands every visitor of its page a key: `FbiPageKey` reads it from the page's script when a
-figure is wanted (24 US cities with no neighborhood table or police feed), keeps it in memory, and reads it again when the service
-refuses it. The service answers 503 to about half of the questions nobody asked lately, so a 503 is asked again up to three times. The script is about 3 MB. Queensland's crime map worked the same way, but its page has closed, so Queensland
-answers from the city and country tables. Low data mode asks for nothing live.
+Vela. Low data mode asks for nothing live.
 
 A large reply can be read as it arrives (`SafetyFetcher.stream`, up to 32 MB and 60 seconds) instead of being held as text (up to 8 MB).
 A reply over the cap counts as failed, so a cut list never passes for a whole one.
@@ -166,14 +163,14 @@ See SPEC 5.10.
 **A close view with no police feed.** A US city that publishes no incident data (Davis is the fixture) used to draw nothing
 at zoom 12. It now draws the city, county or state the view center is in, tinted by its own level, with a pill that says what
 is shown: "Davis: Low · city data, 2025". The figures come from the FBI's "Offenses Known to Law Enforcement" tables for
-2025, bundled as `us_agencies.tsv` (8,684 city agencies, 2,540 county sheriffs, 50 state rows; 300 KB gzipped). The figure is tinted over a circle at once and over the
+2025, bundled as `us_agencies.tsv` (8,687 city agencies, 2,540 county sheriffs, 50 state rows; 300 KB gzipped). The figure is tinted over a circle at once and over the
 city's or county's own boundary when Nominatim has it (`UsOutlineSource`, asked once per place). A point resolves to the city whose circle holds it, else the county's sheriff, else the
 state. The label is the one the place sheet shows for the same place, because both read the same row through the same
 classifier. Chips: Violence and Theft work (theft is larceny-theft); Car break-ins stays off, because the table has motor
 vehicle theft and no theft-from-vehicle count. Limits: a county sheriff's figure covers the unincorporated area and the cities
 that contract with it, and its resident count is an estimate; a state figure is the sum of its city agencies; Florida and
-North Dakota use 2024 where the 2025 tables are thin; 286 of the 8,970 city agencies did not match a Census place by name and
-are missing (the large consolidated cities among them already have their own bundled rows).
+North Dakota use 2024 where the 2025 tables are thin; 283 of the 8,970 city agencies did not match a Census place by name and
+are missing. Jacksonville, Louisville and Indianapolis police the county around them too, so each has a circle the size of its county.
 
 **The zoomed-out layer.** Levels are pale yellow, orange and deep purple (light to dark), so they read apart in a color-blind
 simulation as well as in hue; fills are light with a thin border of the same hue. Land that has only country figures is tinted

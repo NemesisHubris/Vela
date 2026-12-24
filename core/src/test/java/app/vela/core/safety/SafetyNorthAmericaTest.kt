@@ -287,105 +287,6 @@ class SafetyNorthAmericaTest {
         assertEquals(421, t[SafetyCategory.BIKE_THEFT])
     }
 
-    // ---------- FBI agency fallback ----------
-
-    private fun fbi(slug: String, ori: String) = FbiSource(
-        "fbi-$slug", slug.replaceFirstChar { it.uppercase() }, ori,
-        SafetyFetcher(FakeHttp { url ->
-            val off = when {
-                url.contains("violent-crime") -> "violent"
-                url.contains("/robbery") -> "robbery"
-                else -> "motor"
-            }
-            ok(res("na_fbi_${slug}_$off.json"))
-        }),
-        PAGE_KEY,
-    )
-
-    @Test fun `houston scores agency counts against the us rate`() = runBlocking {
-        val d = fbi("houston", "TXHPD0000").load(req(29.7604, -95.3698)) as AreaData
-        assertEquals("Houston", d.areaName)
-        assertEquals(2_413_559, d.residents)
-        assertEquals(21424 - 4860, d.counts[SafetyCategory.VIOLENCE])
-        assertEquals(4860, d.counts[SafetyCategory.ROBBERY])
-        assertEquals(12609, d.counts[SafetyCategory.VEHICLE])
-        // US national reference, per 1,000 residents: violent 2.799, robbery 0.499, vehicle 1.998.
-        assertEquals(2.799, d.referencePer1000[SafetyCategory.VIOLENCE]!!, 0.05)
-        assertEquals(0.499, d.referencePer1000[SafetyCategory.ROBBERY]!!, 0.02)
-        assertEquals(1.998, d.referencePer1000[SafetyCategory.VEHICLE]!!, 0.05)
-        val a = SafetyScorer.scoreArea(d, LatLng(29.7604, -95.3698), "t", 1L)
-        assertEquals("fbi-houston", a.sourceId)
-        assertTrue(a.counts[SafetyCategory.VIOLENCE] == 21424 - 4860)
-    }
-
-    @Test fun `every fbi fallback parses its saved violent reply`() = runBlocking {
-        val cases = mapOf(
-            "sanantonio" to 8257, "austin" to 4232, "phoenix" to 11779, "tucson" to 2241,
-            "mesa" to 2210, "miami" to 1788, "jacksonville" to 5239, "portland" to 4448,
-            "milwaukee" to 6436, "buffalo" to 2015, "rochester" to 1181, "providence" to 560,
-            "richmond" to 1042, "birmingham" to 2420, "saltlakecity" to 1921, "hartford" to 562,
-            "grandrapids" to 1793, "okc" to 4917, "tulsa" to 3464, "louisville" to 4721,
-            "fresno" to 3974, "indianapolis" to 6947, "atlanta" to 3875,
-        )
-        for ((slug, violent) in cases) {
-            val d = fbi(slug, "").load(req(0.0, 0.0)) as AreaData
-            // The violent-crime total splits into violence (minus robbery) plus robbery.
-            assertEquals(slug, violent, (d.counts[SafetyCategory.VIOLENCE] ?: 0) + (d.counts[SafetyCategory.ROBBERY] ?: 0))
-            assertTrue(slug, (d.residents ?: 0) > 0)
-            assertTrue(slug, (d.referencePer1000[SafetyCategory.VEHICLE] ?: 0.0) > 0.0)
-        }
-    }
-
-    @Test fun `an fbi agency with sparse or zero data is no data`() = runBlocking {
-        val sparse = FbiSource(
-            "fbi-x", "Nowhere", "XX0000000",
-            SafetyFetcher(FakeHttp { ok("""{"offenses":{"actuals":{"X Offenses":{"01-2025":null}},"rates":{"United States Offenses":{"01-2025":25.0}},"populations":{"population":{"X":{}}}}""") }),
-            PAGE_KEY,
-        )
-        assertNull(sparse.load(req(0.0, 0.0)))
-        val down = FbiSource("fbi-x", "Nowhere", "XX0000000", SafetyFetcher(FakeHttp { null }), PAGE_KEY)
-        assertNull(down.load(req(0.0, 0.0)))
-    }
-
-    @Test fun `the fbi key is read from the page once and again after a refusal`() = runBlocking {
-        val key = "k".repeat(40)
-        val http = object : SafetyHttp {
-            val urls = ArrayList<String>()
-            override suspend fun get(url: String, headers: Map<String, String>, body: String?): SafetyReply? { urls += url; return ok("""<script src="polyfills-A1.js"></script><script src="main-AB12.js" type="module"></script>""") }
-            override suspend fun getBytes(url: String, headers: Map<String, String>): ByteArray? { urls += url; return """a={apiKey:"API_KEY=$key",api:"x"}""".toByteArray() }
-        }
-        val k = FbiPageKey(SafetyFetcher(http))
-        assertEquals(key, k.get()); assertEquals(key, k.get())
-        assertEquals(listOf(FbiPageKey.PAGE, FbiPageKey.PAGE + "main-AB12.js"), http.urls)
-        k.refused("another key"); k.get(); assertEquals(2, http.urls.size)
-        k.refused(key); k.get(); assertEquals(4, http.urls.size)
-        k.refused(key); assertNull(k.get()); assertEquals(4, http.urls.size) // refused twice: wait
-    }
-
-    @Test fun `an fbi question answered 503 is asked again`() = runBlocking {
-        var asked = 0
-        val http = FakeHttp { url ->
-            if (asked++ % 2 == 0) SafetyReply(503, null) else {
-                val off = when { url.contains("violent-crime") -> "violent"; url.contains("/robbery") -> "robbery"; else -> "motor" }
-                ok(res("na_fbi_houston_$off.json"))
-            }
-        }
-        val d = FbiSource("fbi-houston", "Houston", "TXHPD0000", SafetyFetcher(http), PAGE_KEY).load(req(29.76, -95.37)) as AreaData
-        assertTrue(d.residents!! > 1_000_000)
-        assertEquals(6, http.urls.size)
-        val down = FakeHttp { SafetyReply(503, null) }
-        assertNull(FbiSource("fbi-houston", "Houston", "TXHPD0000", SafetyFetcher(down), PAGE_KEY).load(req(29.76, -95.37)))
-        assertEquals(4, down.urls.size)
-    }
-
-    @Test fun `a page without a key is no figure and is not read again at once`() = runBlocking {
-        var now = 0L
-        val http = FakeHttp { ok("<html></html>") }
-        val k = FbiPageKey(SafetyFetcher(http), clock = { now })
-        assertNull(k.get()); assertNull(k.get()); assertEquals(1, http.urls.size)
-        now += FbiPageKey.RETRY_MS; assertNull(k.get()); assertEquals(2, http.urls.size)
-    }
-
     // ---------- Malformed replies ----------
 
     @Test fun `malformed replies give no data without throwing`() = runBlocking {
@@ -394,7 +295,6 @@ class SafetyNorthAmericaTest {
         val badSoc = FakeHttp { ok("""{"not":"an array"}""") }
         assertNull(SocrataSource("t", "T", SafetyFetcher(badSoc), listOf(NorthAmericaTables.lapd())).load(req(34.0522, -118.2437)))
         assertNull(BostonSource(SafetyFetcher(badSoc)).load(req(42.3601, -71.0589)))
-        assertNull(FbiSource("fbi-x", "Nowhere", "XX", SafetyFetcher(badSoc), PAGE_KEY).load(req(0.0, 0.0)))
         val down = FakeHttp { null }
         assertNull(ArcGisSource("t", "T", SafetyFetcher(down), NorthAmericaLayers.ottawa()).load(req(45.4215, -75.6972)))
     }
@@ -436,15 +336,5 @@ class SafetyNorthAmericaTest {
             assertTrue(id, profile!!.sourceId in sources)
             assertTrue(id, SafetyProfiles.at(LatLng(p.lat + 2.0, p.lng))?.id != profile?.id)
         }
-        for (slug in listOf("houston", "phoenix", "miami", "portland", "atlanta")) {
-            val profile = SafetyProfiles.byId("fbi-$slug")!!
-            assertTrue(slug, profile.sourceId in sources)
-        }
     }
 }
-
-/** A page key for tests of [FbiSource]: the page and its script answer, no network. */
-internal val PAGE_KEY = FbiPageKey(SafetyFetcher(object : SafetyHttp {
-    override suspend fun get(url: String, headers: Map<String, String>, body: String?) = SafetyReply(200, """<script src="main-T.js">""")
-    override suspend fun getBytes(url: String, headers: Map<String, String>) = "API_KEY=${"t".repeat(40)}".toByteArray()
-}))
