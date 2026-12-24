@@ -173,6 +173,27 @@ class BakedAnswerTest {
         assertFalse(v.current)
     }
 
+    @Test fun `the map has the squares of a police service with no live feed, and none a place sheet leaves out`() = runBlocking {
+        suspend fun near(p: LatLng) = repository().baked(p.lat - 0.02, p.lng - 0.02, p.lat + 0.02, p.lng + 0.02)
+        for (p in listOf(placeIn("us-unlicensed", "us-wa-pierce-county"), placeIn("us-unlicensed", "us-co-boulder"), placeIn("lt-unlicensed", "lt"), placeIn("ca", "ca-sherbrooke"))) {
+            assertTrue("$p", near(p).forMap.any { p.lat in it.bounds.south..it.bounds.north && p.lng in it.bounds.west..it.bounds.east })
+        }
+        assertTrue("an area table answers there", near(placeIn("mx", "mx-mexico-city")).squares.isEmpty())
+        assertEquals(emptyList<String>(), http.asked)
+    }
+
+    @Test fun `central London is not one color, and a square keeps its step when the map moves`() = runBlocking {
+        val all = SafetyCategory.entries.toSet()
+        val view = repository().baked(51.49, -0.15, 51.53, -0.10).forMap
+        val steps = view.groupingBy { it.step(all) }.eachCount()
+        assertTrue("$steps", steps.getValue(ReportStep.MORE) < view.size / 3)
+        assertTrue("$steps", steps.getValue(ReportStep.TYPICAL) > view.size / 3)
+        val moved = repository().baked(51.51, -0.13, 51.55, -0.08).forMap.associateBy { it.bounds }
+        val both = view.filter { it.bounds in moved }
+        assertTrue(both.size > 10)
+        for (s in both) assertEquals("${s.bounds}", s.step(all), moved.getValue(s.bounds).step(all))
+    }
+
     @Test fun `every bundled file opens and is of the bundled version`() {
         val files = shipped.names.filter { it.endsWith(".bin") }
         assertTrue(files.isNotEmpty())

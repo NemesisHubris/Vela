@@ -113,7 +113,7 @@ private fun Chip(chip: SafetyChip, picked: Boolean, enabled: Boolean, dark: Bool
 @Composable
 private fun chrome(dark: Boolean): Color = if (dark) Color(0xFF393939) else MaterialTheme.colorScheme.surfaceContainerLowest
 
-/** One small card under the chips: the colors and what they stand for, then where the street reports stand. Never absent, so the map is never silently blank. */
+/** One small card under the chips: the colors and what they stand for, or where the street reports stand. Never absent, so the map is never silently blank. */
 @Composable
 private fun SafetyLegend(state: SafetyMapState, chip: SafetyChip, dark: Boolean) {
     Surface(
@@ -125,12 +125,11 @@ private fun SafetyLegend(state: SafetyMapState, chip: SafetyChip, dark: Boolean)
     ) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp).animateContentSize(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             LevelLines(state, chip, app.vela.ui.theme.isMapDark())
-            ReportLine(state)
         }
     }
 }
 
-/** Two lines: the colors on the map, then what they are compared with and the period. */
+/** Two lines: the colors on the map, then what they are compared with and the period, or in its place where the street reports stand. */
 @Composable
 private fun LevelLines(state: SafetyMapState, chip: SafetyChip, darkMap: Boolean) {
     val figure = state.figure
@@ -144,6 +143,7 @@ private fun LevelLines(state: SafetyMapState, chip: SafetyChip, darkMap: Boolean
                 style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
+        if (SafetyLayerLogic.reportLine(state, chip)) return ReportLine(state)
         val scope = when (figure.scope) {
             FigureScope.CITY -> R.string.safety_figure_city
             FigureScope.COUNTY -> R.string.safety_figure_county
@@ -166,6 +166,7 @@ private fun LevelLines(state: SafetyMapState, chip: SafetyChip, darkMap: Boolean
             if (caption == SafetyLayerLogic.Caption.STREETS && state.reports?.partial == true) Dim(stringResource(R.string.safety_reports_partial))
         }
     }
+    if (SafetyLayerLogic.reportLine(state, chip)) return ReportLine(state)
     val period = remember(state.areas) { state.areas.mapTo(HashSet()) { it.period }.singleOrNull()?.takeIf { it.isNotBlank() } }
     Dim(
         when (caption) {
@@ -182,9 +183,9 @@ private fun LevelLines(state: SafetyMapState, chip: SafetyChip, darkMap: Boolean
 /** What a square of street reports is compared with, and over which months. */
 @Composable
 private fun streetsLine(reports: SafetyReports?): String {
-    val baked = reports?.baked
+    val baked = reports?.bakedPeriod
     return when {
-        baked != null -> stringResource(R.string.safety_reports_against, baked.source, baked.period)
+        baked != null -> stringResource(R.string.safety_reports_against, baked)
         reports?.partial == true -> stringResource(R.string.safety_reports_since, shortDate(reports.fromDay))
         else -> stringResource(R.string.safety_reports_year)
     }
@@ -204,7 +205,7 @@ private fun key(entry: SafetyLayerLogic.LegendEntry, dark: Boolean): Pair<String
 
 @Composable
 private fun ReportLine(state: SafetyMapState) {
-    val saved = state.reports?.baked != null
+    val saved = state.reports?.bakedPeriod != null
     when (state.reportState) {
         ReportState.NONE, ReportState.SHOWN -> Unit
         ReportState.LOADING -> Row(verticalAlignment = Alignment.CenterVertically) {

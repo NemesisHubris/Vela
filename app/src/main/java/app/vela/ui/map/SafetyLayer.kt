@@ -53,14 +53,11 @@ enum class SafetyChip { ALL, VIOLENCE, THEFT, CAR_BREAK_INS }
 
 /**
  * The street reports of one map box, counted per map square, from [fromDay] on. [partial] is true when the source could not give
- * all of them. [baked] is set for counts that came with the app.
+ * all of them. [bakedPeriod] names the months of counts that came with the app.
  */
-class SafetyReports(val squares: List<ReportSquare>, val fromDay: Long, val partial: Boolean, val baked: BakedCredit? = null)
+class SafetyReports(val squares: List<ReportSquare>, val fromDay: Long, val partial: Boolean, val bakedPeriod: String? = null)
 
-/** What the legend says of counts that came with the app: the months they cover and who recorded them. */
-data class BakedCredit(val period: String, val source: String)
-
-/** Where the street reports of the view stand. Every state but [NONE] has a line in the legend. */
+/** Where the street reports of the view stand. Every state but [NONE] and [SHOWN] takes the second line of the legend. */
 enum class ReportState {
     /** This view has none to offer: it is zoomed out, or nobody publishes single reports here. */
     NONE, LOADING, SHOWN, EMPTY, FAILED,
@@ -301,6 +298,14 @@ object SafetyLayerLogic {
 
     /** The legend's main line: what the colors stand for, or why there are none. */
     enum class Caption { LOADING, STREETS, COUNTRIES, CITIES, AREAS, FIGURE, NO_DATA }
+
+    /** True when where the street reports stand takes the second line, so the legend never grows to a third. */
+    fun reportLine(state: SafetyMapState, chip: SafetyChip): Boolean = state.answered && when (state.reportState) {
+        ReportState.NONE, ReportState.SHOWN -> false
+        // Where there is no figure either, "no crime data" says more than "no street reports".
+        ReportState.EMPTY -> caption(state, chip) != Caption.NO_DATA
+        else -> true
+    }
 
     fun caption(state: SafetyMapState, chip: SafetyChip): Caption {
         val ov = state.overview

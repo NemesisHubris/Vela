@@ -135,7 +135,7 @@ object SafetyNotes {
 
     /** Fetches newer baked reports when there are any, while the notes are on. Once per launch, off the main thread. */
     suspend fun refreshGrid() {
-        if (allowed()) grid?.refresh(app.vela.core.config.VelaLinks.crimeManifest())
+        if (allowed() && grid?.refresh(app.vela.core.config.VelaLinks.crimeManifest()) == true) app.vela.ui.map.SafetyLayerFeed.onNewCounts()
     }
 
     /** Where answers are kept between launches; null until [init], as in a unit test. */
@@ -660,9 +660,9 @@ private fun SafetyFigureRow(f: SafetyFigure, periodPhrase: String, dark: Boolean
         Icon(categoryIcon(f.key, f.category), contentDescription = null, tint = dim, modifier = Modifier.size(24.dp))
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
-                // A row with a comparison leaves its level out: "Moderate" over "above the average" reads as two answers to one question.
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(f.name ?: f.category?.let { SafetyTexts.current().kindTitle(it.key, it.headline) }.orEmpty(), style = t.bodyLarge, color = ink, modifier = Modifier.weight(1f))
+                // A row with a comparison leaves its level out: "Moderate" over "above the average" reads as two answers to one question.
                 // The level word at body size in Google's status color: no dot, no bold, no oversized colored word.
                 f.level?.takeIf { f.comparison == null }?.let { l -> Text(stringResource(l.wordRes), style = t.bodyLarge, color = Color(SafetyUiLogic.levelTintArgb(l, dark)), modifier = Modifier.padding(start = 12.dp)) }
                 if (expandable) {

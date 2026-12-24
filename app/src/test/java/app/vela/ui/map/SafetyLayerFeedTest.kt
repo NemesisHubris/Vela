@@ -37,7 +37,8 @@ class SafetyLayerFeedTest {
         override fun areas(view: LayerView) = emptyList<HoodShape>()
         override fun figure(view: LayerView) = AreaFigure("City at ${view.south}", CrimeLabel.LOW, FigureScope.CITY, "2025", emptyMap())
         override suspend fun boundary(figure: AreaFigure): AreaFigure? = null
-        override fun hasReports(view: LayerView) = true
+        var live = true
+        override fun hasReports(view: LayerView) = live
         var onPhone = BakedReports(null, false)
         override suspend fun baked(box: List<Double>) = onPhone
         override suspend fun reports(box: List<Double>): SafetyResult<SafetyReports> { asked += box; return answer(box).await() }
@@ -134,7 +135,7 @@ class SafetyLayerFeedTest {
         assertTrue(fake.asked.isEmpty())
     }
 
-    private val baked = SafetyReports(listOf(square), 0, false, BakedCredit("Dec 2025 to Nov 2026", "Sacramento"))
+    private val baked = SafetyReports(listOf(square), 0, false, "Dec 2025 to Nov 2026")
 
     @Test fun `current counts on the phone are drawn at once, also offline, and nobody is asked`() = test { feed, fake ->
         fake.onPhone = BakedReports(baked, current = true)
@@ -142,6 +143,22 @@ class SafetyLayerFeedTest {
         assertEquals(baked, feed.until(ReportState.SHOWN).reports)
         feed.onView(nearby.copy(held = ReportState.OFFLINE)); settle()
         assertEquals(ReportState.SHOWN, feed.state.value.reportState)
+        assertTrue(fake.asked.isEmpty())
+    }
+
+    @Test fun `counts on the phone are drawn where no live feed is, and nobody is asked`() = test { feed, fake ->
+        fake.live = false
+        fake.onPhone = BakedReports(baked, false)
+        feed.onView(sacramento)
+        assertEquals(baked, feed.until(ReportState.SHOWN).reports)
+        settle()
+        assertTrue(fake.asked.isEmpty())
+        feed.onView(sacramento.copy(held = ReportState.OFFLINE)); settle()
+        assertEquals("there is nothing to be offline for", ReportState.SHOWN, feed.state.value.reportState)
+        fake.onPhone = BakedReports(null, false)
+        feed.onView(london)
+        assertNull(feed.state.first { it.figure?.name == "City at 51.49" && it.reportState == ReportState.NONE }.reports)
+        settle()
         assertTrue(fake.asked.isEmpty())
     }
 

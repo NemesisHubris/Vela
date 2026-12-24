@@ -117,6 +117,23 @@ class SafetyLayerTest {
         assertEquals(SafetyLayerLogic.Caption.FIGURE, SafetyLayerLogic.caption(SafetyMapState(answered = true, areas = hood, figure = figure), SafetyChip.ALL))
     }
 
+    @Test fun `where the reports stand takes the second line of the legend, unless there is no figure at all`() {
+        val hood = SafetyHoods.shapesIn(38.57, -121.50, 38.58, -121.49)
+        fun line(state: ReportState, areas: List<app.vela.core.safety.HoodShape> = hood) =
+            SafetyLayerLogic.reportLine(SafetyMapState(answered = true, areas = areas, reportState = state), SafetyChip.ALL)
+        assertEquals(setOf(ReportState.NONE, ReportState.SHOWN), ReportState.entries.filterNot { line(it) }.toSet())
+        assertFalse(line(ReportState.EMPTY, emptyList()))
+        assertTrue(line(ReportState.OFFLINE, emptyList()))
+    }
+
+    @Test fun `each second line of the legend fits one line`() {
+        val strings = java.io.File("src/main/res/values/strings.xml").readText()
+        val longest = "Dec 2025 to Nov 2026"
+        val lines = Regex("<string name=\"(safety_(?:map|figure|reports)_[a-z_]+)\">([^<]*)<").findAll(strings).filter { it.groupValues[1] !in setOf("safety_map_none", "safety_figure_title") }.toList()
+        assertTrue(lines.size > 15)
+        for (l in lines) assertTrue(l.value, l.groupValues[2].replace("%1\$s", if (l.groupValues[1] == "safety_reports_since") "Nov 30, 2026" else longest).length <= 50)
+    }
+
     @Test fun `a tap hits the square of reports, else the area that holds it, and only what the chip shows`() {
         val hood = SafetyHoods.shapesIn(38.57, -121.50, 38.58, -121.49).first { it.holds(38.5816, -121.4944) || it.holds(38.575, -121.495) }
         val (lat, lng) = if (hood.holds(38.5816, -121.4944)) 38.5816 to -121.4944 else 38.575 to -121.495

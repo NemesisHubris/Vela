@@ -406,22 +406,36 @@ class SafetyRepository(
     /** True while the feed behind [square] can hardly have a month the bake did not. */
     private fun isCurrent(square: CrimeSquare): Boolean = square.bakedOn?.let { today() <= it.plusDays(BAKED_CURRENT_DAYS) } == true
 
-    /** The baked squares of a map view. [current] is false when a live feed may add to them, so [layerData] is worth asking. */
-    class BakedView(val squares: List<CrimeSquare>, val current: Boolean)
+    /** The baked squares of a map view, and the same squares [forMap], each against the ones near it. [current] is false when a live feed may add to them, so [layerData] is worth asking. */
+    class BakedView(val squares: List<CrimeSquare>, val current: Boolean, val forMap: List<ReportSquare> = emptyList())
 
     /**
      * The baked squares that touch the view, with no request. A square that is not there has no data: draw nothing, never "quiet".
      * A view is current when each feed of single reports at its center and corners has a recent square within [BAKED_NEAR_DEG].
      */
     suspend fun baked(south: Double, west: Double, north: Double, east: Double): BakedView {
-        val squares = grid?.squares(LatLngBounds(south, west, north, east)).orEmpty()
+        val up = (ReportSquares.nearbyRows() + 1.0) / ReportSquares.PER_DEGREE
+        val side = (ReportSquares.nearbyCols(maxOf(abs(south), abs(north))) + 1.0) / ReportSquares.PER_DEGREE
+        val wide = if (west <= east) LatLngBounds(south - up, (west - side).coerceAtLeast(-180.0), north + up, (east + side).coerceAtMost(180.0))
+        else LatLngBounds(south - up, west, north + up, east)
+        val around = answering(grid?.squares(wide).orEmpty())
+        val squares = around.filter { s -> boxMeetsView(doubleArrayOf(s.bounds.south, s.bounds.west, s.bounds.north, s.bounds.east), south, west, north, east) }
         val recent = squares.filter(::isCurrent)
         val probes = listOf(LatLng((south + north) / 2, centerLng(west, east)), LatLng(south, west), LatLng(south, east), LatLng(north, west), LatLng(north, east))
         val current = squares.isNotEmpty() && probes.mapNotNull { p -> layerProfile(p)?.takeIf { it.listsReports }?.let { it.sourceId to p } }
             .distinctBy { it.first }
             .all { (_, p) -> recent.any { abs(it.bounds.south - p.lat) <= BAKED_NEAR_DEG && lngDelta(it.bounds.west, p.lng) <= BAKED_NEAR_DEG } }
-        return BakedView(squares, current)
+        return BakedView(squares, current, ReportSquares.ofBaked(squares, around))
     }
+
+    /** The [squares] a place sheet would answer from ([bakedAt]), so the map never draws counts the sheet does not use. Looked up once per service and small block. */
+    private suspend fun answering(squares: List<CrimeSquare>): List<CrimeSquare> = squares
+        .groupBy { Triple(it.source.id, floor(it.bounds.south / ANSWER_BLOCK_DEG), floor(it.bounds.west / ANSWER_BLOCK_DEG)) }
+        .values.flatMap { block ->
+            val b = block.first().bounds
+            val middle = LatLng((b.south + b.north) / 2, (b.west + b.east) / 2)
+            if (bakedAt(SafetyProfiles.matching(middle), middle) != null) block else emptyList()
+        }
 
     /**
      * The first profile of [profiles] answers when it can; a profile with no source, a source that is waiting or failed, or one with no
@@ -870,6 +884,9 @@ class SafetyRepository(
 
         /** How long after a bake its squares stand alone: the bake runs every 30 days and the feeds add a month at a time. */
         const val BAKED_CURRENT_DAYS = 45L
+
+        /** The side of the block of baked squares that is looked up once, about 5 km. */
+        const val ANSWER_BLOCK_DEG = 0.05
 
         /** How near a baked square must be for a point of the view to count as baked, about 2 km. */
         const val BAKED_NEAR_DEG = 0.02

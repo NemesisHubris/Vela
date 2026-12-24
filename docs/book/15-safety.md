@@ -233,12 +233,14 @@ work). Those are figures for a whole city or county: they belong on a sheet and 
   so a place that has only those shows its figure in the legend. Paris and Rome have a boundary of their own (`CityOutlines`), and
   Rome's is the metropolitan city, because that is what its figures count.
 - **Street reports instead of it.** From zoom 13 (from 11 where no area is outlined) street reports are shown, for sources that
-  list them. They are counted per map square and drawn as fewer, typical or more than the average square. A heat map
+  list them and for every police service whose counts ship in the app. They are counted per map square and drawn as fewer, typical or
+  more than the average square within 3 km. Against the average of the whole police area 91% of the squares of central London were
+  "more"; against their surroundings 18% are. A heat map
   over the area shading would give one orange two meanings, a level here and a number of reports there, and a strength fitted to
   the screen changes a street's color with the view. So the areas keep only a gray outline there.
   The words are not Low, Moderate and High because the comparison is another one: a level is on the world scale, a square is
-  compared with its own city. The legend says what the comparison is and which months it covers, that reports are loading, that
-  there are none, or that they did not load, with a button to try again. A failed load never clears the area shading.
+  compared with the streets around it. The legend says in its second line what the comparison is and which months it covers, or that
+  reports are loading, that there are none, or that they did not load, with a button to try again. A failed load never clears the area shading.
 
 ## The label: low, moderate or high
 
@@ -264,13 +266,13 @@ different source happened to answer.
   Norway, Iceland and Canada read low as countries; the United States moderate; Mexico, Brazil and South Africa high. Inside
   Chicago the West Side reads high and the far northwest low; in Seattle Pioneer Square reads high and Matthews Beach low;
   in Toronto Moss Park reads moderate and Lawrence Park North low.
+- **What the page says.** The page has one level at the top. Under it each kind of crime says how it compares with the average of the city
+  or the country, or its own level where there is no comparison. When the two point different ways, one sentence says what each compares with.
 - **What the row says.** The label, then the one or two kinds that make up most of the weighted crime ("Mostly violent crime
   and robberies"; every kind has one short noun: pickpocketing, car crime, robberies, violent crime, bike theft, weapons crime,
   break-ins, theft, all crime); a low area where one kind still stands out on its own says which.
 
 ## Requests
-- **What the page says.** The page has one level at the top. Under it each kind of crime says how it compares with the average of the city
-  or the country, or its own level where there is no comparison. When the two point different ways, one sentence says what each compares with.
 
 Every live request passes `SafetyFetcher`: a 25 second limit, a pause per host after three failures in a row, and `openDataUrls`
 from the remote settings, which can move or stop any address here without a release (SPEC 11, Community services). The place is
@@ -389,9 +391,9 @@ be taken out without touching another.
 | Denmark, Portugal, Lithuania | `dk_kommune.json`, `pt_concelhos.json`, `lt_savivaldybes.json` | Not confirmed: the terms pages could not be read |
 | Belgium | `be_communes.json` | None found (Federal Police) |
 | Spain | `es_municipalities.json` | Public sector reuse, Ley 37/2007 |
+| Paris and Rome, boundaries only | `city_outlines.json` | IGN ADMIN EXPRESS, Etalab Open License 2.0; ISTAT through geoBoundaries, CC BY 3.0 |
 | European regions | `eu_regions.json` | Eurostat, reuse with credit |
 | Mexico | `mx_municipalities.json` | CC BY 4.0 |
-| Paris and Rome, boundaries only | `city_outlines.json` | IGN ADMIN EXPRESS, Etalab Open License 2.0; ISTAT through geoBoundaries, CC BY 3.0 |
 | Brazil, municipalities | `br_municipalities.json` | CC BY-ND 3.0 BR: no derivatives, and this table is a reworked one |
 | Sao Paulo | `br_sp_dp.json`, `br_sp_munis.json` | None found (state Public Security Secretariat) |
 | Rio de Janeiro | `br_rio_cisp.json` | None found; the state portal lists it as "license not specified" |

@@ -30,4 +30,13 @@ class ReportSquaresTest {
         assertEquals(listOf(-121.5, -121.495), squares.map { it.bounds.west })
         assertEquals("a kind reported next door is a zero here", mapOf(violence to 6, theft to 0), squares[0].counts)
     }
+
+    @Test fun `a square is compared with the squares near it, not with the whole city`() {
+        val quiet = (0 until 20).map { record(38.5012, -121.4988 + it * 0.005 + 0.2, violence) }
+        val busy = (0 until 5).flatMap { i -> List(40) { record(38.5012, -121.4988 + i * 0.005, violence) } }
+        val steps = ReportSquares.of(quiet + busy).associate { it.bounds.west to it.step(setOf(violence)) }
+        assertEquals("a busy center is typical of itself", setOf(ReportStep.TYPICAL), steps.values.toSet())
+        val one = ReportSquares.of(busy + List(200) { record(38.5062, -121.4888, violence) })
+        assertEquals(1, one.count { it.step(setOf(violence)) == ReportStep.MORE })
+    }
 }
