@@ -7808,6 +7808,7 @@ prices under the Open Government Licence v3.0.
 - **Requests (`SafetyFetcher`).** `get` returns a body of up to 8 MB as text within 25 s. `stream` hands a body of up to 32 MB to a parser as it arrives, within 60 s, so a large reply is never held whole; a body over the cap or one that does not parse is a failure, never a short result. Three failures in a row pause the host, 5 minutes at first and up to an hour.
 - **Store (`SafetyStore`).** The app keeps answers in `cacheDir/safety` (`FileSafetyStore`): one file per key, named by the key's SHA-256 (a key holds a place), written off the caller's thread, 4 MB in all with the oldest files removed first. An answer is used for 30 days (street-level UK 14). The 500 used last are also in memory (`MemorySafetyStore`). The first read of a key opens a file, so it is read off the main thread. The files are cache, so they are not backed up. "Clear history" (`SafetyRepository.clear`) and Android's Clear cache delete them.
 - **Answers (`SafetyResult`).** A source answers `Failed`, `Empty` or `Data`. `Failed` skips the source for every cell and map box of its city for 30 minutes (`SOURCE_WAIT_MS`; street-level UK keeps its own one-minute rule). A failure at a corner of a map view is separate: only corners skip the source, for one minute (`CORNER_WAIT_MS`). `Empty` concerns that cell or view only. A source that does not override `loadResult` cannot tell the two apart, and its null counts as `Failed`; a bundled table's null is `Empty`. Every live source overrides it.
+- **Baked first (7.8).** Where the crime grid has a square, a place is answered from the phone with no request, also offline.
 - **Live lists.** A place asks for 24 months, the map for 12 (`SafetyRequest.firstDay`), newest rows first. Socrata gives up to 50,000 rows a table; the tables of a city are asked newest first, all must answer, and records from before the oldest day of a cut table are dropped. ArcGIS gives up to 64,000 rows in pages of 16,000 (`resultType=standard`), three at a time; the records stop at the first page that failed. A yearly ArcGIS layer the app does not know is found by name in the service's list (`MultiArcGisSource`), and a current year without a layer lowers `monthsCovered`. UK map views use 4 km squares, 36 requests at most; a month under 5% of the median month (of 20 or more) was not sent by the force and is left out, and a force that sends nothing (Greater Manchester) has no baseline and gives no answer.
 - **Country lookup (`SafetyCountryOutlines`).** `outlines.bin` holds 52 countries at about 1 km and the land of the world at about 2 km, as ints in 1/1000 degree. `OutlinesBakeTest` bakes it from the two JSON files in the test resources and fails when they differ. The US agency table (`us_agencies.tsv`) is read only for a place in the US; elsewhere only its first line is, for the national larceny rate.
 - **Neighborhood outlines (`SafetyHoods.shapesIn`).** The units of the bundled city tables whose box meets a view, each with the label its place sheet shows, a label per kind, the period and its polygons (outer ring, then holes). No request. A city's shapes are worked out once. The layer does not use them yet: it still shades blocks from the reading at one corner.
@@ -8587,7 +8588,7 @@ exists and shows one status line asking the user to download those regions again
 | Maxspeed overlay | `maxspeed-overlays.yml`, `scripts/build-maxspeed-region.sh` | `maxspeed-overlays` | `maxspeed-overlay-manifest.json` | 90 days | streamed |
 | ALPR cameras | `flock-cameras.yml`, `scripts/build-flock-cameras.py` | `flock-cameras` | `flock-manifest.json` | Mondays 08:17 UTC | bundled asset, refreshed at launch |
 | Toll prices (4.3) | `tolls.yml`, `scripts/build-tolls.py`, source `tools/tolls/roads.json` | `tolls` | `tolls-manifest.json` | checked Mondays 09:41 UTC, published when it changed | bundled asset, refreshed at launch |
-| Crime grid (7.8) | `crime-grid.yml`, `scripts/build-crime-grid.py`, `scripts/build-us-agencies.py`, source `tools/crime-sources.json` | `crime-grid` | `crime-manifest.json` | 30 days | not wired yet |
+| Crime grid (7.8) | `crime-grid.yml`, `scripts/build-crime-grid.py`, `scripts/build-us-agencies.py`, source `tools/crime-sources.json` | `crime-grid` | `crime-manifest.json` | 30 days | bundled asset, refreshed at launch |
 | UK fuel prices (5.8) | `fuel-gb.yml`, `tools/build-fuel-gb.py` | `fuel-gb` | `fuel-gb-manifest.json` | checked hourly, published when the source changed | `fuelgb/`, checked at most every 3 h when a UK gas station needs a price |
 | Glyphs | `scripts/build-map-fonts.sh` | `map-fonts`, asset `map-fonts.zip` | none | by hand | `glyphs/<stack>/<range>.pbf` |
 
@@ -9485,8 +9486,9 @@ update setting (7.3).
 
 ### 7.8 Crime grid
 
-Police reports counted per map square, for a phone to read with no request. The bake and the
-`:core` reader exist; the app does not download or draw the files yet.
+Police reports counted per map square, for a phone to read with no request. Place sheets and route
+cards read it first (`SafetyRepository`); the Safety layer does not draw it yet. No release has been
+published yet, so the app has the bundled files only.
 
 - **Square.** 1/200 of a degree on each side. Per square, source and kind of crime
   (`theft_person`, `vehicle`, `robbery`, `violence`, `bike`, `weapons`) the file holds one count. No
@@ -9509,9 +9511,26 @@ Police reports counted per map square, for a phone to read with no request. The 
   feed out. Book chapter 15 lists them all.
 - **Reader.** `CrimeGrid.squares(view)` returns the squares with a report. A missing square means no
   report or no source, and a missing kind one the source does not publish: neither is "quiet". Two
-  sources in one square are added, and the one with more reports is named. `CrimeSquare.level`
+  sources in one square are added, also across files, and the one with more reports is named. `CrimeSquare.level`
   compares a square with the average square of its source through `SafetyScorer.levelFor` (5.10).
-- **Store.** `CrimeGridStore.refresh` downloads every file with a newer version, checks its size and
+- **Bundled files.** `assets/crimegrid/` holds the 9 files (590 KB) and `version.txt`. `CrimeGridStore`
+  copies them to `filesDir/crimegrid/` the first time they are read after an install or an update
+  that has a newer bake, unless a download is newer; `bundled.txt` there holds the version copied. To
+  refresh them, run the bake, copy `crime-*.bin` and write the manifest's version to `version.txt`.
+- **Place.** Where the first source for a place lists single reports (`SafetyProfile.listsReports`),
+  the square that holds its cell answers (`SafetyScorer.scoreSquare`). It has no busiest hours, trend
+  or weapon count. The level of the place is the classifier's, as for a live answer. An area
+  table keeps its place. With no square there, the live source is asked as before.
+- **Newer data.** Up to 45 days after the bake (`BAKED_CURRENT_DAYS`) the square stands alone. Later it
+  still answers at once, and the live source is asked behind it; its answer is stored, and is used
+  the next time the place is opened. A stored live answer from after the bake comes first.
+- **Offline and low data mode.** `SafetyRepository.local` answers from the grid, the stored answers
+  and the neighborhood tables, and asks nobody.
+- **Map view.** `SafetyRepository.baked` returns the squares in a view and `current`, true when every
+  report source at the center and corners has a square baked in the last 45 days within 0.02 degrees.
+  Only when it is false can `layerData` add something.
+- **Store.** `CrimeGridStore.refresh` runs once per launch, only while Safety notes is on and low data
+  mode off (`SafetyNotes.refreshGrid`). It downloads every file with a newer version, checks its size and
   opens it before it replaces the old one, and deletes a file the manifest no longer lists. All
   files are fetched wherever the user is, so the request does not tell the place.
 - **US agency table.** `us-agencies.tsv` is `us_agencies.tsv` with the newest 12 months from the

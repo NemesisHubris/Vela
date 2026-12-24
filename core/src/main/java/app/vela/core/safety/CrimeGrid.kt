@@ -6,7 +6,9 @@ import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
+import java.time.LocalDate
 import java.time.YearMonth
+import java.time.format.DateTimeFormatter
 import java.util.zip.InflaterInputStream
 import kotlin.math.floor
 
@@ -27,12 +29,29 @@ class CrimeGridSource(
 
 /**
  * The reports counted in one map square. A kind missing from [counts] is not published for this square, which is not zero.
- * [source] has the most reports here, when a city and a county both report.
+ * [source] has the most reports here, when a city and a county both report. [bakedOn] is the day the feeds were read, null when
+ * the file does not say.
  */
-class CrimeSquare(val bounds: LatLngBounds, val counts: Map<SafetyCategory, Int>, val source: CrimeGridSource, private val typical: Map<SafetyCategory, Double>) {
+class CrimeSquare(
+    val bounds: LatLngBounds, val counts: Map<SafetyCategory, Int>, val source: CrimeGridSource,
+    private val typical: Map<SafetyCategory, Double>, val bakedOn: LocalDate? = null,
+) {
     /** How [category] here compares with the average square of [source] that has any report. */
-    fun level(category: SafetyCategory): SafetyLevel =
-        SafetyScorer.levelFor(counts[category] ?: 0, typical[category] ?: 0.0, category, source.months).first
+    fun level(category: SafetyCategory): SafetyLevel = compare(category).first
+
+    /** [level] and the ratio behind it. */
+    internal fun compare(category: SafetyCategory): Pair<SafetyLevel, Double> =
+        SafetyScorer.levelFor(counts[category] ?: 0, expected(category), category, source.months)
+
+    /** The reports of [category] in the average square of [source] that has any report. */
+    internal fun expected(category: SafetyCategory): Double = typical[category] ?: 0.0
+
+    /** This square with the reports another file has for it. */
+    internal operator fun plus(other: CrimeSquare): CrimeSquare {
+        val main = if (counts.values.sum() >= other.counts.values.sum()) this else other
+        val sum = (counts.keys + other.counts.keys).associateWith { (counts[it] ?: 0) + (other.counts[it] ?: 0) }
+        return CrimeSquare(bounds, sum, main.source, main.typical, main.bakedOn)
+    }
 }
 
 /**
@@ -54,6 +73,7 @@ class CrimeGrid private constructor(private val file: File, private val header: 
 
     /** The bake's date as a number, 20261224. */
     val version: Int get() = header.version
+    private val bakedOn = runCatching { LocalDate.parse(version.toString(), DateTimeFormatter.BASIC_ISO_DATE) }.getOrNull()
     val sources: List<CrimeGridSource> get() = header.sources
 
     /** A kind this app does not know, from a newer bake, is null and left out. */
@@ -121,7 +141,7 @@ class CrimeGrid private constructor(private val file: File, private val header: 
         val main = reports.maxBy { it.counts.sum() }
         val n = header.squaresPerDegree.toDouble()
         val bounds = LatLngBounds(main.row / n, main.col / n, (main.row + 1) / n, (main.col + 1) / n)
-        return CrimeSquare(bounds, counts, sources[main.source], typical[main.source])
+        return CrimeSquare(bounds, counts, sources[main.source], typical[main.source], bakedOn)
     }
 
     companion object {

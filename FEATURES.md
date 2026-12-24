@@ -95,6 +95,8 @@ What Vela Maps does today, one line per feature. How each one works is in [SPEC.
   pages.
 - "Hide adult categories" drops bars, clubs and casinos. "Hide website & external links" removes
   outside links.
+- Safety notes in about 100 cities, counties and police areas answer from police report counts that ship in the
+  app: at once, and offline.
 - Safety notes: place sheets and route cards show a police-recorded crime summary (Low, Moderate or
   High crime, the same level the Safety map layer shows) backed
   by worldwide official open datasets (England/Wales/NI street-level, Scotland wards and councils, 31-country

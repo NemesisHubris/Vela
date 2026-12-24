@@ -122,6 +122,40 @@ class CrimeGridTest {
         assertEquals(listOf("crime-us.bin"), dir.list()!!.toList())
     }
 
+    private class Shipped(override val version: Int, val files: Map<String, ByteArray>) : CrimeGridStore.Bundle {
+        var opened = 0
+        override val names get() = files.keys.toList() + "version.txt"
+        override fun open(name: String) = files.getValue(name).inputStream().also { opened++ }
+    }
+
+    @Test fun `the bundled files answer with no request and are copied once`() = runBlocking {
+        val shipped = Shipped(5, mapOf("crime-us.bin" to davis(5)))
+        assertEquals(2, CrimeGridStore({ dir }, http, shipped).squares(view).size)
+        assertEquals(2, CrimeGridStore({ dir }, http, shipped).squares(view).size)
+        assertEquals(1, shipped.opened)
+        assertEquals(emptyList<String>(), asked)
+    }
+
+    @Test fun `the newer of the bundled and the downloaded files is used`() = runBlocking {
+        val old = Shipped(5, mapOf("crime-us.bin" to davis(5)))
+        publish(6)
+        assertTrue(CrimeGridStore({ dir }, http, old).refresh("https://x/m.json"))
+        CrimeGridStore({ dir }, http, old).squares(view)
+        assertEquals(6, CrimeGrid.open(File(dir, "crime-us.bin")).version)
+        // An app update brings a newer bake, without a file that lost its source.
+        val new = Shipped(7, mapOf("crime-ca.bin" to davis(7)))
+        CrimeGridStore({ dir }, http, new).squares(view)
+        assertEquals(setOf("crime-ca.bin", "bundled.txt"), dir.list()!!.toSet())
+        assertFalse(CrimeGridStore({ dir }, http, new).refresh("https://x/none.json"))
+    }
+
+    @Test fun `a square in two files is given once with both counts`() = runBlocking {
+        val shipped = Shipped(5, mapOf("crime-us.bin" to davis(5), "crime-us-odbl.bin" to davis(5)))
+        val squares = CrimeGridStore({ dir }, http, shipped).squares(view)
+        assertEquals(2, squares.size)
+        assertEquals(600, squares.first { it.counts.size > 2 }.counts[SafetyCategory.ROBBERY])
+    }
+
     @Test fun `a file the bake dropped is deleted`() = runBlocking {
         val store = CrimeGridStore({ dir }, http)
         publish(1)
