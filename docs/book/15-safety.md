@@ -210,7 +210,13 @@ The count of buildings, shops and stops around a place goes through the same Ove
 - Buenos Aires reads its barrio (the 48 barrios): the 2025 city crime records (BA Data, CC BY) summed per barrio over the 2022 census residents of the city statistics office (IDECBA, private households), against the city rate. A place outside the barrios keeps the comuna row. A district, suburb or barrio under 200 residents shows counts only.
 - A Canadian place reads the finest of five levels: its city's neighborhood table, the census metropolitan area (Statistics Canada, 2025), a municipal police service outside every metropolitan area (159 services), the province or territory (13), and only then the country figure. The page says which: "Police service: Brandon", "Province: Saskatchewan". Police services without a published outline (rural detachments) and services that publish no figure for 2025 fall to the province.
 - Area names are always in Latin letters: Seoul's districts read "Songpa-gu, Seoul", Taiwan's townships in Chunghwa Post's English, and Tokyo's blocks in plain Hepburn ("Taito", "Kasugacho", no long-vowel letters); the native name stays in the table and is never shown.
-- A category a source does not record is never shown as zero.
+- A category a source does not record is never shown as zero. A kind with no report in a whole city in a year counts as not recorded.
+- Reports are sorted by offense code where the city publishes one (`OffenceMapper.map`), else by the words. Threats, recovered cars and
+  calls that ended without an offense are not counted. A report listed once per victim or per offense counts once in each kind, where the
+  city gives a report number.
+- `FeedSpans` asks each US and Canadian city feed for its newest day and for the size of a few months, once in 6 hours. When a feed stops early
+  or starts inside the year (New York and Toronto publish by quarter), the period names only the months it holds, and the city's totals
+  are scaled to the same months. A feed with under 3 months gives no answer, and the next source does.
 - Data lags one to three months and is monthly.
 
 See SPEC 5.10.

@@ -252,10 +252,10 @@ object SafetySources {
             ),
             socrata(
                 "nyc", "New York City Open Data, NYPD complaints",
-                SocrataTable("data.cityofnewyork.us", "qgea-i56i", "cmplnt_fr_dt", "latitude", "longitude", "lat_lon", listOf("ofns_desc", "pd_desc"), "cmplnt_fr_tm", 2),
-                SocrataTable("data.cityofnewyork.us", "5uac-w243", "cmplnt_fr_dt", "latitude", "longitude", "lat_lon", listOf("ofns_desc", "pd_desc"), "cmplnt_fr_tm", 2),
+                SocrataTable("data.cityofnewyork.us", "qgea-i56i", "cmplnt_fr_dt", "latitude", "longitude", "lat_lon", listOf("ofns_desc", "pd_desc"), "cmplnt_fr_tm"),
+                SocrataTable("data.cityofnewyork.us", "5uac-w243", "cmplnt_fr_dt", "latitude", "longitude", "lat_lon", listOf("ofns_desc", "pd_desc"), "cmplnt_fr_tm"),
             ),
-            socrata("chicago", "City of Chicago Data Portal, CPD crimes", SocrataTable("data.cityofchicago.org", "ijzp-q8t2", "date", "latitude", "longitude", "location", listOf("primary_type", "description"), null, 0)),
+            socrata("chicago", "City of Chicago Data Portal, CPD crimes", SocrataTable("data.cityofchicago.org", "ijzp-q8t2", "date", "latitude", "longitude", "location", listOf("primary_type", "description"))),
             socrata("lapd", "Los Angeles Police Department, LAPD NIBRS offences", NorthAmericaTables.lapd()),
             socrata("dallas", "City of Dallas Open Data, DPD RMS incidents", NorthAmericaTables.dallas()),
             socrata("kcmo", "City of Kansas City, KCPD crime data", NorthAmericaTables.kcmo()),
@@ -284,8 +284,8 @@ object SafetySources {
             EurostatRegionSource(fetcher, spainFirst = WorldAreaSources.spain(fetcher)),
             EstoniaPoliceSource(fetcher),
             AustraliaSaSource(fetcher),
-            socrata("sf", "DataSF, SFPD incident reports", SocrataTable("data.sf.gov", "wg3w-h783", "incident_datetime", "latitude", "longitude", "point", listOf("incident_category", "incident_subcategory"), null, 0)),
-            socrata("seattle", "City of Seattle Open Data, SPD offense reports", SocrataTable("data.seattle.gov", "tazs-3rd5", "offense_date", "latitude", "longitude", null, listOf("offense_sub_category", "nibrs_offense_code_description"), null, 0)),
+            socrata("sf", "DataSF, SFPD incident reports", SocrataTable("data.sf.gov", "wg3w-h783", "incident_datetime", "latitude", "longitude", "point", listOf("incident_category", "incident_subcategory"), reportField = "incident_number")),
+            socrata("seattle", "City of Seattle Open Data, SPD offense reports", SocrataTable("data.seattle.gov", "tazs-3rd5", "offense_date", "latitude", "longitude", null, listOf("offense_sub_category", "nibrs_offense_code_description"), codeField = "nibrs_offense_code")),
             ArcGisSource(
                 "denver", "City and County of Denver, crime offenses", fetcher,
                 ArcGisLayer(
@@ -299,7 +299,7 @@ object SafetySources {
                 ArcGisLayer(
                     "https://services.arcgis.com/S9th0jAJ7bqgIRjw/arcgis/rest/services/Major_Crime_Indicators_Open_Data/FeatureServer/0",
                     "OCC_DATE", listOf("OFFENCE", "CSI_CATEGORY"), "OCC_HOUR",
-                    tracked = setOf(SafetyCategory.VEHICLE, SafetyCategory.ROBBERY, SafetyCategory.VIOLENCE),
+                    tracked = setOf(SafetyCategory.VEHICLE, SafetyCategory.ROBBERY, SafetyCategory.VIOLENCE), reportField = "EVENT_UNIQUE_ID",
                 ),
             ),
         ) + WorldAreaSources.all(fetcher)).associateBy { it.id }

@@ -158,9 +158,11 @@ class HoodCity(
                 units += HoodUnit(name, u["p"].dbl()?.toInt() ?: 0, u["a"].dbl() ?: 0.0, counts, rings, u["j"].dbl()?.toInt())
             }
             if (units.isEmpty()) return null
+            // A kind with no report in the whole city is one the source does not publish.
+            val published = tracked.filterTo(LinkedHashSet()) { k -> units.any { (it.counts[k] ?: 0) > 0 } }
             return HoodCity(
                 id, o.s("n") ?: return null, (o.s("c") ?: return null).uppercase(), o.s("unit") ?: "neighborhood",
-                o.s("src") ?: "", o.s("su") ?: "", o.s("ex") ?: "", o.s("from") ?: "", o.s("to") ?: "", tracked, units,
+                o.s("src") ?: "", o.s("su") ?: "", o.s("ex") ?: "", o.s("from") ?: "", o.s("to") ?: "", published, units,
                 o["ch"].dbl()?.toInt(),
             )
         }

@@ -45,7 +45,7 @@ class SafetyNaFix1130Test {
 
     @Test fun `p6 tampa never covers the prior year and dc prior depends on 2025`() = runBlocking {
         val ms = LocalDate.of(2026, 5, 1).toEpochDay() * 86_400_000L
-        val feat = """{"features":[{"attributes":{"occurfrdate":$ms,"nibrscode":"ASSAULT","nibrsdesc":"ASSAULT","reporthour":9},"geometry":{"x":-82.45,"y":27.95}}],"exceededTransferLimit":false}"""
+        val feat = """{"features":[{"attributes":{"occurfrdate":$ms,"nibrscode":"13A","nibrsdesc":"Aggravated Assault","reporthour":9},"geometry":{"x":-82.45,"y":27.95}}],"exceededTransferLimit":false}"""
         val tampa = ArcGisSource("tampa", "T", SafetyFetcher(FakeHttp { ok(feat) }), NorthAmericaLayers.tampa())
             .load(req(27.9506, -82.4572)) as PointData
         assertEquals(false, tampa.priorYearCovered)

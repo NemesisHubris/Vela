@@ -19,14 +19,16 @@ class MappedOffence(val category: SafetyCategory, val weapon: Boolean)
  * violence. A vehicle word with a robo/roubo word and no person word is vehicle crime first (so
  * "robo de vehiculo" reads as vehicle crime even though it says robo); "larceny from person in vehicle"
  * still reads as person theft because the person word exempts it.
+ * Threats without contact ("Intimidation") are no violence, a stolen car found again is no new theft, and a motor scooter is a vehicle.
+ * A feed with NIBRS offense codes is read by them ([CODES]); its words only say whether a weapon was used and which theft was of a bike.
  * Anything else (burglary of a home, fraud, damage, drugs) is not a traveller category and maps to null.
  */
 object OffenceMapper {
-    private val NON_VIOLENT = Regex("""non[\s-]?violent|without violence|sans violence""")
+    private val NON_VIOLENT = Regex("""non[\s-]?violent|\bno violence|without violence|sans violence""")
     private val SEPARATORS = Regex("""[-_/,;:()]+""")
     private val SPACES = Regex("""\s+""")
     private val VIOLENT_WORDS = Regex("""assault|battery|homicide|murder|manslaughter|rape|sexual|sex offen|sex (abuse|assault)|stabbing|shooting|wounding|violen|kidnap|abduct|strangl|offen[cs]es? against (a )?person|agress|voies de fait|homicidio|lesion|lesao|femicidio|feminicidio|estupro|secuestro|violaci|vaarkohtlemine|\brapist|deprivation of freedom|forcible confinement|ass?lt\d*\b""")
-    private val WEAPON_POSSESSION = Regex("""possession of weapons?|weapons? (violation|offen[cs]e|possession|poss|law|carrying|unlawful|illegal)|dangerous weapons?|offensive weapons?|^weapons?$|firearms? (offen[cs]e|violations?|possession)|port d.arme""")
+    private val WEAPON_POSSESSION = Regex("""possession of weapons?|weapons? (violation|offen[cs]e|possession|poss|law|carrying|unlawful|illegal)|dangerous weapons?|offensive weapons?|^weapons?\b|firearms? (offen[cs]e|violations?|possession)|port d.arme""")
     private val NO_WEAPON = Regex("""(no|without|sans|non) (a )?(weapons?|arme|armes|firearms?|guns?|knife|knives)|non armed""")
     private val ACCENTS = Regex("""\p{M}+""")
     private val WEAPON_INVOLVED = Regex("""handgun|firearm|knife|\bgun\b|weapon|shooting|stabbing|\barmed\b|\barme\b""")
@@ -38,6 +40,20 @@ object OffenceMapper {
     private val ROBBERY = Regex("""robber|hold ?up|mugging|carjack|hijack|vols? qualifi|\brobos?\b|roubos?|atraco|asalto|\brapina\b|latrocinio|roovimine""")
     private val ROBBERY_ES_PT = Regex("""\brobos?\b|roubos?""")
     private val VEHICLE_WORDS = Regex("""vehicle|vehicule|véhicule|veiculo|veiculos|vehiculo|vehiculos|automobile|\bauto\b|\bcar\b|motorcycle|motor|\bmvt\b|unauthorized use|\btruck\b|automotor|motocicleta|\bmoto\b|autopart|uumv|motr|vehc|\bmv\b|soiduk|soiduauto""")
+
+    private val THREAT = Regex("""\bintimidation\b""")
+    private val CONTACT = Regex("""(simple|aggravated|sexual) assault|batter|strangl|\brape|homicide|murder|kidnap|with (a )?(dangerous |deadly )?weapon""")
+    private val RECOVERED = Regex("""recovered only|recover(ed)? stolen""")
+    private val SCOOTER = Regex("""scooter|moped""")
+
+    /** Offense codes of the FBI's incident reporting system (NIBRS) by category. Threats (13C) are left out. */
+    private val CODES: Map<String, SafetyCategory> = mapOf(
+        SafetyCategory.VIOLENCE to listOf("09A", "09B", "100", "11A", "11B", "11C", "11D", "13A", "13B", "36A", "36B"),
+        SafetyCategory.ROBBERY to listOf("120"),
+        SafetyCategory.THEFT_PERSON to listOf("23A", "23B"),
+        SafetyCategory.VEHICLE to listOf("23F", "23G", "240"),
+        SafetyCategory.WEAPONS to listOf("520"),
+    ).flatMap { (category, codes) -> codes.map { it to category } }.toMap()
 
     /** The offence text, lower-cased with punctuation flattened, or null for blank. */
     private fun norm(text: String): String? {
@@ -54,6 +70,14 @@ object OffenceMapper {
         return answers.getOrPut(text) { Optional.ofNullable(classify(text)) }.orElse(null)
     }
 
+    /** Reads a row by its NIBRS [code] when it has one, else by its words. */
+    fun map(code: String?, text: String): MappedOffence? {
+        val c = code?.trim()?.uppercase()?.takeIf { it.any(Char::isLetterOrDigit) } ?: return map(text)
+        val words = map(text)
+        val category = CODES[c] ?: return words?.takeIf { it.category == SafetyCategory.BIKE_THEFT }
+        return MappedOffence(category, category == SafetyCategory.WEAPONS || words?.weapon == true)
+    }
+
     private fun classify(text: String): MappedOffence? {
         val t0 = norm(java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFD).let { ACCENTS.replace(it, "") }) ?: return null
         val t = NON_VIOLENT.replace(t0, "")
@@ -61,7 +85,8 @@ object OffenceMapper {
         if (WEAPON_POSSESSION.containsMatchIn(t) && !VIOLENT_WORDS.containsMatchIn(t) && !ROBBERY.containsMatchIn(t)) {
             return MappedOffence(SafetyCategory.WEAPONS, true)
         }
-        if (BIKE.containsMatchIn(t) && THEFT_WORDS.containsMatchIn(t)) return MappedOffence(SafetyCategory.BIKE_THEFT, false)
+        if (RECOVERED.containsMatchIn(t) || (THREAT.containsMatchIn(t) && !CONTACT.containsMatchIn(t))) return null
+        if (BIKE.containsMatchIn(t) && THEFT_WORDS.containsMatchIn(t) && !SCOOTER.containsMatchIn(t)) return MappedOffence(SafetyCategory.BIKE_THEFT, false)
         // "robo/roubo de vehiculo" is vehicle crime, not robbery (English theft stays behind
         // robbery and person theft); a person word ("larceny from person in vehicle") keeps the person reading.
         if (VEHICLE_WORDS.containsMatchIn(t) && ROBBERY_ES_PT.containsMatchIn(t) && !PERSON.containsMatchIn(t) && !VIOLENT_WORDS.containsMatchIn(t)) {
