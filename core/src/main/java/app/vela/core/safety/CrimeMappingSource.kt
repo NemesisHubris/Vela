@@ -109,7 +109,7 @@ class CrimeMappingSource(private val fetcher: SafetyFetcher) : SafetySource {
             return SafetyResult.Data(PointData(
                 id, p.incidents.map { (la, lo, c) -> CrimeRecord(la, lo, c, day, null, c == SafetyCategory.WEAPONS) },
                 periodLabel(start, to), monthsCovered = if (start == from) MONTHS else 1, priorYearCovered = false, truncated = p.capped,
-                currentFromDay = start.toEpochDay(), tracked = TRACKED,
+                currentFromDay = start.toEpochDay(), tracked = TRACKED, undated = true,
             ))
         }
         return SafetyResult.Empty

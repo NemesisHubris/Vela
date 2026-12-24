@@ -104,6 +104,8 @@ class PointData(
     val truncated: Boolean = false,
     val currentFromDay: Long? = null,
     val tracked: Set<SafetyCategory> = ALL_CATEGORIES,
+    /** True when the source gives no dates: every record then has the last day of the window, and only the whole list has a start. */
+    val undated: Boolean = false,
 ) : SafetyData {
     /** True when the records are less than the full current year. */
     val partial: Boolean get() = truncated || monthsCovered < 12

@@ -223,7 +223,8 @@ work). Those are figures for a whole city or county: they belong on a sheet and 
   view's corners add theirs, so a view across a city limit is filled on both sides. A report both cities list (same day and kind,
   within 100 m) is drawn once. All sides start on the same day, the latest any of them reaches, so a cut list does not look calmer than
   its neighbor. A corner's source is asked only when the 12 km circle reaches its city, and a failure there makes the corners skip it
-  for a minute; its own places still ask it.
+  for a minute; its own places still ask it. Reports with no date (crimemapping.com) cannot be cut to a later start, so a neighbor's are
+  left out when the common start is later than the start of its list.
 - **Area shading.** A close view paints every bundled area in its own outline, with the label its place sheet shows
   (`SafetyRepository.shapesIn`): neighborhoods, else the police precincts, suburbs, districts or municipalities of the sources at
   the center and the corners. Of the 275 m cells of Sacramento that have a neighborhood reading, 83% lie in an outline and are

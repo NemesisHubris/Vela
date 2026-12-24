@@ -95,6 +95,27 @@ class SafetyLayerDataTest {
         assertEquals(1, york.asked)
     }
 
+    private fun undated(vararg records: CrimeRecord) = SafetyResult.Data(
+        PointData("test", records.toList(), "p", monthsCovered = 5, currentFromDay = today.minusMonths(5).toEpochDay(), undated = true),
+    )
+
+    @Test fun `a neighbor's reports without dates are left out when the center's list starts later`() = runBlocking {
+        val cut = FakeSource("toronto") { points(robbery(edge, daysAgo = 1), robbery(edge, daysAgo = 3), truncated = true) }
+        val p = repo(cut, FakeSource("york") { undated(robbery(inYork, daysAgo = 0)) }).view(edge).points()
+        assertEquals(2, p.records.size)
+        assertTrue(p.partial)
+        val whole = repo(FakeSource("toronto") { points(robbery(edge, daysAgo = 10), robbery(edge, daysAgo = 300)) }, FakeSource("york") { undated(robbery(inYork, daysAgo = 0)) }).view(edge).points()
+        assertEquals("both sides from the start of the undated list", 2, whole.records.size)
+        assertEquals(today.minusMonths(5).toEpochDay(), whole.fromDay)
+    }
+
+    @Test fun `reports without dates at the center stay when the neighbor's list was cut`() = runBlocking {
+        val york = FakeSource("york") { points(robbery(inYork, daysAgo = 1), truncated = true) }
+        val p = repo(FakeSource("toronto") { undated(robbery(edge, daysAgo = 0)) }, york).view(edge).points()
+        assertEquals(listOf(edge), p.records.map { LatLng(it.lat, it.lng) })
+        assertEquals(today.minusMonths(5).toEpochDay(), p.fromDay)
+    }
+
     @Test fun `a second source that fails makes the view partial, not failed`() = runBlocking {
         val p = repo(FakeSource("toronto") { points(robbery(edge)) }, FakeSource("york") { SafetyResult.Failed }).view(edge).points()
         assertEquals(1, p.records.size)

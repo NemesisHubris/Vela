@@ -722,10 +722,14 @@ class SafetyRepository(
         var fromDay = Long.MIN_VALUE
         var partial = halfDiagM > LAYER_RADIUS_M || SafetyResult.Failed in otherResults
 
-        fun add(data: PointData) {
+        fun startOf(data: PointData): Long {
             val yearStart = data.currentFromDay ?: windowStart
             // The newest rows come first, so a list that was cut starts at its oldest record.
-            val from = if (data.truncated) maxOf(yearStart, data.records.minOfOrNull { it.epochDay } ?: yearStart) else yearStart
+            return if (data.truncated && !data.undated) maxOf(yearStart, data.records.minOfOrNull { it.epochDay } ?: yearStart) else yearStart
+        }
+
+        fun add(data: PointData) {
+            val from = startOf(data)
             val added = data.records.filter {
                 it.lat in south..north && lngInBox(it.lng, west, east) && it.epochDay in from..to && !takeSame(seen, it)
             }
@@ -735,7 +739,16 @@ class SafetyRepository(
             partial = partial || data.partial
         }
         add(mainData)
-        otherResults.forEach { result -> ((result as? SafetyResult.Data)?.value as? PointData)?.let { add(it) } }
+        // Reports with no date cannot be cut to a later start. A neighbor that has only those joins when its list starts with the common one or
+        // later, and a source at the center that has only those is joined by the neighbors that reach back as far as it does.
+        val neighbors = otherResults.mapNotNull { (it as? SafetyResult.Data)?.value as? PointData }
+        val dated = neighbors.filter { !it.undated && (!mainData.undated || startOf(it) <= startOf(mainData)) }
+        dated.forEach(::add)
+        val undated = neighbors.filter { it.undated && startOf(it) >= fromDay && (!mainData.undated || startOf(it) == startOf(mainData)) }
+        val common = maxOf(fromDay, undated.maxOfOrNull(::startOf) ?: fromDay)
+        val joining = undated.filter { startOf(it) == common }
+        joining.forEach(::add)
+        partial = partial || dated.size + joining.size < neighbors.size
         // One start for the whole view: a side whose list was cut must not look calmer than the side that has the year.
         records.removeAll { it.epochDay < fromDay }
         return SafetyResult.Data(LayerData.Points(records, mainData.periodLabel, fromDay, to, partial))
