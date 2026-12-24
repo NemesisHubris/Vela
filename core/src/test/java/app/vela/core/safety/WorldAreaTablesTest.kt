@@ -157,13 +157,13 @@ class WorldAreaTablesTest {
         assertTrue(t.rows.size > 5000)
         assertEquals(27, t.rings.size)
         assertEquals("2025", t.period)
-        assertTrue(t.rows.values.all { it.robbery == null && it.person == null && it.violence != null && it.vehicle != null })
+        assertTrue(t.rows.values.all { it.robbery == null && it.person == null && it.violence != null && it.vehicle == null })
         val http = Http { url -> if (url.contains("malhas/estados/31")) res("ibge_mg_mesh.json") else null }
         val src = source("br-municipality", http)
         val d = src.load(req(LatLng(-19.9167, -43.9345))) as AreaData
         assertEquals("Belo Horizonte", d.areaName)
         assertEquals(t.rows.getValue("3106200").violence, d.counts[SafetyCategory.VIOLENCE])
-        assertEquals(setOf(SafetyCategory.VIOLENCE, SafetyCategory.VEHICLE), d.tracked)
+        assertEquals(setOf(SafetyCategory.VIOLENCE), d.tracked) // the file has no vehicle column: no data, never 0
         assertEquals(1, http.urls.size)
         assertTrue(http.urls.single().contains("malhas/estados/31?"))
         // A second cell in the same state reuses the mesh: no new request.

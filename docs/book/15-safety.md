@@ -31,7 +31,7 @@ disclaimer. A route card shows the same warning for its destination. **Settings 
   (290 municipalities), Brazil (5,319 municipalities), India (36 states and territories) and Mexico (32 states), about 1.9 billion
   residents in all. Each table is bundled (190 KB gzipped together); a place finds its area by a bundled outline or one keyless lookup
   that is cached, so panning costs nothing. Every kind a table lacks stays off: Japan feeds Violence only, Taiwan feeds Robbery, Vehicle
-  and snatch thefts, Brazil feeds Violence and Vehicle. Figures are one year (India is 2022, the newest NCRB release) and are read
+  and snatch thefts, Brazil feeds Violence only. Figures are one year (India is 2022, the newest NCRB release) and are read
   against the same table's own state or national rate. Where a city source exists (Rio, Sao Paulo, the six Mexican cities, Toronto,
   Montreal, Vancouver, Ottawa) it is listed first and keeps its answer. Spain (433 municipalities, the first half of 2026), Malaysia (132 areas) and Costa Rica (84 cantons) joined the same day, then Colombia (1,118 municipalities), Peru (1,769 districts), South Korea (226 districts), Chile (341 comunas), Singapore (30 police centers), the Australian Capital Territory (109 suburbs) and Buenos Aires city (15 comunas). A table with only general theft shows a "Theft" row, never "Pickpocketing". Uruguay (19 departments) and the Northern Territory (25 areas) followed, and a place inside a big park such as Central Park now reads the neighborhood around it. The crime tables bundle 739 KB gzipped in all.
 - **Western Australia by police district.** The state's terms allow personal use of its figures, so none is bundled: when a place
