@@ -89,6 +89,12 @@ disclaimer. A route card shows the same warning for its destination. **Settings 
   borough only and is in the Berlin rate, not in a neighborhood. The table is a file of its own, `de_berlin.json`,
   because its figures are CC BY-SA and the file stays under that license; the outlines are CC BY 3.0 DE (Amt für
   Statistik Berlin-Brandenburg).
+- **Osaka by neighborhood.** A place in Osaka Prefecture reads the thefts of its own neighborhood in 2025: vehicle
+  crime (cars, motorcycles and what was in them) and bike theft against the prefecture's rate. The police publish each
+  theft with its block; blocks are summed by neighborhood, and one under 3,000 residents is read with its neighbors in
+  the same ward or city (1,330 units, 99.7% of the thefts). The open files hold no violence or robbery, so an Osaka
+  page has neither; before this table it showed the prefecture's 2023 violence and theft. The police files are open
+  data compatible with CC BY 4.0; outlines and residents are the 2020 census from e-Stat, on the same terms.
 - **Small outlines.** The area tables keep their outlines as encoded polylines, about half the size of lists of numbers once
   packed. Every point reads back exactly as published in the table.
 - **Fallback tiers.** Where no finer source answers, a bundled table of published rates answers for the city, and below that

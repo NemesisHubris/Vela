@@ -87,16 +87,19 @@ object WorldAreaSources {
         "ca_prov.json", AreaUnit.REGION, AreaTableSource.POLYGONS, fetcher, levelLabel = "province level",
     )
 
+    /** Japan by prefecture: also the level a place outside the Osaka neighborhoods answers at. */
+    private fun japanPrefecture(fetcher: SafetyFetcher): SafetySource = AreaTableSource(
+        "jp-prefecture", "National Police Agency recorded offences by prefecture via the e-Stat Statistics Dashboard; GSI reverse geocoder",
+        "jp_prefectures.json", AreaUnit.REGION, AreaTableSource.JAPAN_PREFECTURE, fetcher,
+    )
+
     fun all(fetcher: SafetyFetcher): List<SafetySource> = listOf(
         canadaPolice(fetcher), canadaProvince(fetcher),
         AreaTableSource(
             "au-vic-csa", "Crime Statistics Agency Victoria, recorded offences by local government area (CC BY 4.0); ABS ASGS 2021 boundaries",
             "au_vic_lga.json", AreaUnit.MUNICIPALITY, AreaTableSource.australiaLga(setOf("2")), fetcher,
         ),
-        AreaTableSource(
-            "jp-prefecture", "National Police Agency recorded offences by prefecture via the e-Stat Statistics Dashboard; GSI reverse geocoder",
-            "jp_prefectures.json", AreaUnit.REGION, AreaTableSource.JAPAN_PREFECTURE, fetcher,
-        ),
+        japanPrefecture(fetcher),
         AreaTableSource(
             "ca-cma", "Statistics Canada, police-reported crime by census metropolitan area, table 35-10-0177 (OGL Canada); Esri Canada copy of the 2021 CMA boundaries",
             "ca_cma.json", AreaUnit.MUNICIPALITY, AreaTableSource.POLYGONS, fetcher, otherwise = canadaPolice(fetcher),
@@ -184,6 +187,7 @@ object WorldAreaSources {
         FineKinds.NETHERLANDS.before(NetherlandsSource(fetcher)),
         FineKinds.SCOTLAND.before(ScotlandAreas.source(fetcher)),
         FineKinds.BERLIN.before(EuropeMunicipal.sources(fetcher).first { it.id == "de-kreis" }),
+        FineKinds.OSAKA.before(japanPrefecture(fetcher)),
     )
 
     /** Buenos Aires by comuna: the level a point outside every barrio outline still answers at. */

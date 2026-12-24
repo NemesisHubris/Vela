@@ -55,5 +55,11 @@ internal class FineKinds(
             "Berlin Police, crime atlas 2025 by neighborhood (CC BY-SA); neighborhood outlines Amt für Statistik Berlin-Brandenburg (CC BY 3.0 DE)",
             AreaUnit.NEIGHBOURHOOD, "neighborhood level", "the Berlin rate",
         )
+
+        val OSAKA = FineKinds(
+            "jp-prefecture", "jp_osaka.json",
+            "Osaka Prefectural Police, thefts by block 2025 (open data, CC BY 4.0 compatible); Statistics Bureau of Japan, 2020 census small-area outlines and residents (e-Stat)",
+            AreaUnit.NEIGHBOURHOOD, "neighborhood level", "the Osaka Prefecture rate",
+        )
     }
 }

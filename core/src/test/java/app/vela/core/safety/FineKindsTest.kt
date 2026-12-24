@@ -102,4 +102,19 @@ class FineKindsTest {
         assertNull(FineKinds.BERLIN.at(52.4000, 13.0500))
         assertEquals("district level", assess(52.4000, 13.0500)!!.tierLabel)
     }
+
+    @Test fun `places in Osaka read the thefts of their own neighborhood`() = check(
+        FineKinds.OSAKA,
+        listOf(
+            Place(34.66875, 135.50125, "27128-524", 6905, null, null, 107, null, 603),
+            Place(34.70375, 135.49625, "27127-485", 3129, null, null, 41, null, 382),
+            Place(34.64625, 135.51375, "27119-258", 14082, null, null, 12, null, 150),
+            Place(34.81625, 135.56875, "27211-1882", 15759, null, null, 10, null, 62),
+        ),
+    )
+
+    @Test fun `the Osaka neighborhoods add up to the prefecture and Kobe is in none`() {
+        checkSums(FineKinds.OSAKA, 1330, 0.99)
+        assertNull(FineKinds.OSAKA.at(34.6900, 135.1900))
+    }
 }
