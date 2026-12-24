@@ -16,8 +16,8 @@ import java.time.LocalDate
  * reply gives no data without throwing, and the profile box holds a known point of the city but not
  * a point ~200 km away. Expected numbers were read off the live replies on 2026-11-30.
  *
- * The Nashville, Baltimore and Tampa layers also publish the victim or the officer of a report. Their
- * replies here hold only the fields the parser reads, with the day and the point rounded.
+ * The Nashville, Baltimore and Tampa layers also publish the victim or the officer of a report, and
+ * the Memphis one its street address. Their replies here hold only the fields the parser reads, with the day and the point rounded.
  *
  * ArcGIS fakes answer only the first page: a real second page holds different rows, never the same
  * reply again.
@@ -231,9 +231,10 @@ class SafetyNorthAmericaTest {
         assertEquals(4, counts(d)[SafetyCategory.ROBBERY])
     }
 
-    @Test fun `the saved replies of layers that describe people hold only what the parser reads`() {
+    @Test fun `the saved replies of layers that describe people or addresses hold only what the parser reads`() {
         val layers = mapOf(
             "nashville" to NorthAmericaLayers.nashville(), "baltimore" to NorthAmericaLayers.baltimore(), "tampa" to NorthAmericaLayers.tampa(),
+            "memphis" to NorthAmericaLayers.memphis(),
         )
         for ((id, layer) in layers) {
             val features = parseObject(res("na_$id.json"))!!["features"] as JsonArray
