@@ -83,6 +83,9 @@ object SafetyPageModels {
     /** The notice minimum for a kind that has no [SafetyCategory] of its own. */
     private const val TINY_COUNT = 15
 
+    /** How the tier label of a unit inside a city starts. */
+    private val INSIDE_CITY = listOf("suburb", "barrio", "block", "neighborhood", "ward")
+
     /** A ratio under this reads "Below" its reference. */
     private const val BELOW_AVERAGE = 0.85
 
@@ -128,8 +131,8 @@ object SafetyPageModels {
                 a.tierLabel.startsWith("borough") -> FigureScope.BOROUGH
                 a.tierLabel.startsWith("province") -> FigureScope.PROVINCE
                 a.tierLabel.startsWith("police") -> FigureScope.POLICE
-                // A unit inside a city (Sydney suburb, Buenos Aires barrio, Tokyo block) is never worded as the whole city.
-                a.tierLabel.startsWith("suburb") || a.tierLabel.startsWith("barrio") || a.tierLabel.startsWith("block") -> FigureScope.NEIGHBOURHOOD
+                // A unit inside a city (Sydney suburb, Buenos Aires barrio, Tokyo block, Scottish ward) is never worded as the whole city.
+                INSIDE_CITY.any { a.tierLabel.startsWith(it) } -> FigureScope.NEIGHBOURHOOD
                 else -> FigureScope.CITY
             }
             else -> when (a.tier) {
