@@ -13,8 +13,9 @@ class SafetyLevelWordsTest {
         override suspend fun get(url: String, headers: Map<String, String>, body: String?): SafetyReply? = null
     }
 
+    /** Without the source of the six Mexican cities, which answers for the whole city ahead of the municipality table. */
     private fun model(p: LatLng, iso: String? = null): SafetyPageModel {
-        val a = runBlocking { SafetyRepository(SafetySources.default(SafetyFetcher(Http())), world = SafetyWorldSource()).assess(p, iso) } ?: error("no answer at $p")
+        val a = runBlocking { SafetyRepository(SafetySources.default(SafetyFetcher(Http())) - "mx-sesnsp", world = SafetyWorldSource()).assess(p, iso) } ?: error("no answer at $p")
         return SafetyPageModels.of(a) ?: error("no model at $p")
     }
 

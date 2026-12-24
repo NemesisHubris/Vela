@@ -110,36 +110,25 @@ class SafetyAsiaPacificTest {
 
     // ---- Israel ----
 
-    @Test fun `israel count reply parses and hebrew names match loosely`() {
-        val src = IsraelPoliceSource(SafetyFetcher(FakeHttp { null }))
-        assertEquals(62, src.countOf(str("il_count_ta702.json")))
-        assertNull(src.countOf("garbage"))
-        assertNull(src.countOf(null))
+    @Test fun `hebrew names match loosely`() {
         assertEquals("תלאביביפו", Nominatim.loose("תל־אביב–יפו"))
         assertEquals(Nominatim.loose("תל אביב -יפו"), Nominatim.loose("תל־אביב–יפו"))
         val addr = Nominatim.address(str("nominatim_telaviv_he.json"))!!
         assertEquals("תל־אביב–יפו", addr.s("city"))
     }
 
-    @Test fun `israel loads tel aviv counts with residents through fakes`() = runBlocking {
-        val nomin = str("nominatim_telaviv_he.json")
-        val count = str("il_count_ta702.json")
-        val census = """{"result":{"records":[{"LocalityCode":5000,"LocNameHeb":"תל אביב -יפו","Total_Population":"492,872"}]}}"""
-        val http = FakeHttp { url ->
-            when {
-                url.contains("nominatim") -> ok(nomin)
-                url.contains("38207cf8") -> ok(census)
-                url.contains("%22StatisticTypeKod%22%3A702") -> ok(count)
-                url.contains("datastore_search") -> ok("""{"result":{"total":0,"records":[]}}""")
-                else -> null
-            }
-        }
-        val src = IsraelPoliceSource(SafetyFetcher(http))
-        val d = src.load(req(32.0853, 34.7818)) as AreaData
+    @Test fun `tel aviv is one request and its bundled counts`() = runBlocking {
+        val http = FakeHttp { url -> if (url.contains("nominatim")) ok(str("nominatim_telaviv_he.json")) else null }
+        val d = IsraelPoliceSource(SafetyFetcher(http)).load(req(32.0853, 34.7818)) as AreaData
+        assertEquals(1, http.urls.size)
+        assertTrue(d.areaName, d.areaName.endsWith("Yafo")) // the statistics bureau's English name, never the geocoder's Hebrew
         assertEquals(492_872, d.residents)
-        assertEquals(62, d.counts.getValue(SafetyCategory.ROBBERY))
+        // What the portal answers for locality 5000, type by type.
+        assertEquals(4_007, d.counts[SafetyCategory.VIOLENCE])
+        assertEquals(243, d.counts[SafetyCategory.ROBBERY])
+        assertEquals(4_986, d.counts[SafetyCategory.VEHICLE])
         assertEquals("the Israeli national rate", d.referenceName)
-        assertTrue(d.referencePer1000.getValue(SafetyCategory.ROBBERY) > 0)
+        assertEquals("2025", d.period)
     }
 
     @Test fun `israel box holds tel aviv but not cairo`() {

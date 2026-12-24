@@ -281,52 +281,38 @@ class SafetyExtrasTest {
 
 class FranceSourceTest {
     private val req = SafetyRequest(LatLng(48.0, 2.0), SafetyWindow(LocalDate.of(2026, 11, 29)))
-    private val geo = """[{"nom":"Testville","code":"99999","population":50000}]"""
+    private val geo = """[{"nom":"Paris","code":"75056"}]"""
 
-    private fun row(ind: String, n: String, pop: Int = 50_000) =
-        """{"CODGEO_2026":"99999","annee":2025,"indicateur":"$ind","unite_de_compte":"Victime","nombre":$n,"insee_pop":$pop}"""
-
-    private val rows = """{"data":[${row("Violences physiques hors cadre familial", "400")},${row("Vols avec armes", "10")},${row("Vols violents sans arme", "100")},
-        ${row("Vols sans violence contre des personnes", "null")},${row("Vols de v\u00e9hicule", "60")},${row("Vols dans les v\u00e9hicules", "200")},${row("Vols d'accessoires sur v\u00e9hicules", "0")},${row("Cambriolages de logement", "300")}]}"""
-
-    @Test fun `commune counts sum the indicators of a category and skip withheld figures`() = runBlocking {
-        val http = FakeHttp { url -> if (url.startsWith("https://geo.api.gouv.fr")) ok(geo) else ok(rows) }
+    @Test fun `a commune is one request and its bundled counts`() = runBlocking {
+        val http = FakeHttp { ok(geo) }
         val d = FranceSource(SafetyFetcher(http)).load(req) as AreaData
-        assertEquals(2, http.urls.size)
+        assertEquals(1, http.urls.size)
         assertTrue(http.urls[0].contains("lat=48.00000&lon=2.00000"))
-        assertTrue(http.urls[1].contains("CODGEO_2026__exact=99999&annee__exact=2025&page_size=50"))
-        assertEquals("Testville", d.areaName)
+        assertEquals("Paris", d.areaName)
         assertEquals(AreaUnit.COMMUNE, d.unit)
-        assertEquals(50_000, d.residents)
-        assertEquals(400, d.counts[SafetyCategory.VIOLENCE])
-        assertEquals(110, d.counts[SafetyCategory.ROBBERY])
-        assertEquals(260, d.counts[SafetyCategory.VEHICLE])
-        assertNull(d.counts[SafetyCategory.THEFT_PERSON])
+        assertEquals(2_103_778, d.residents)
+        // What the ministry's query service answers for 75056 in 2025.
+        assertEquals(mapOf(SafetyCategory.VIOLENCE to 11_095, SafetyCategory.ROBBERY to 7_661, SafetyCategory.VEHICLE to 19_615, SafetyCategory.THEFT_PERSON to 94_924), d.counts)
         assertEquals("2025", d.period)
-        val a = SafetyScorer.scoreArea(d, req.center, "x", 1L)
-        val v = a.notices.first { it.category == SafetyCategory.VIOLENCE }
-        assertEquals(SafetyLevel.HIGHER, v.level) // 400 against 3.156 per 1,000 of 50,000 = 158 expected, 2.5x
-        assertTrue(v.text, v.text.contains("in the commune of Testville in 2025"))
+        val v = SafetyScorer.scoreArea(d, req.center, "x", 1L).notices.first { it.category == SafetyCategory.THEFT_PERSON }
+        assertTrue(v.text, v.text.contains("in the commune of Paris in 2025"))
     }
 
-    @Test fun `a year with no rows falls back one year and a place outside France is no answer`() = runBlocking {
-        val http = FakeHttp { url -> if (url.startsWith("https://geo.api.gouv.fr")) ok(geo) else if (url.contains("annee__exact=2025")) ok("""{"data":[]}""") else ok(rows.replace("2025", "2024")) }
-        val d = FranceSource(SafetyFetcher(http)).load(req) as AreaData
-        assertEquals(3, http.urls.size)
-        assertEquals("2024", d.period)
-        val abroad = FakeHttp { ok("[]") }
-        assertNull(FranceSource(SafetyFetcher(abroad)).load(req))
-        assertEquals(1, abroad.urls.size)
+    @Test fun `a commune with withheld figures and a place outside France are no data, a dead lookup is a failure`() = runBlocking {
+        suspend fun result(http: FakeHttp) = FranceSource(SafetyFetcher(http)).loadResult(req)
+        assertEquals(SafetyResult.Empty, result(FakeHttp { ok("""[{"nom":"T","code":"99999"}]""") }))
+        assertEquals(SafetyResult.Empty, result(FakeHttp { ok("[]") }))
+        assertEquals(SafetyResult.Failed, result(FakeHttp { null }))
     }
 
     @Test fun `the repository serves a french place as one area answer`() = runBlocking {
-        val http = FakeHttp { url -> if (url.startsWith("https://geo.api.gouv.fr")) ok(geo) else ok(rows) }
+        val http = FakeHttp { ok(geo) }
         val r = SafetyRepository(SafetySources.default(SafetyFetcher(http)), today = { LocalDate.of(2026, 11, 29) })
         val a = r.assess(LatLng(47.0, 2.0))!!
         assertEquals("fr-ssmsi", a.sourceId)
         assertEquals("in the commune", a.unitPhrase)
-        assertEquals(400, a.counts.getValue(SafetyCategory.VIOLENCE))
+        assertEquals(11_095, a.counts.getValue(SafetyCategory.VIOLENCE))
         assertNotNull(r.cached(LatLng(47.0, 2.0)))
-        assertEquals(2, http.urls.size)
+        assertEquals(1, http.urls.size)
     }
 }

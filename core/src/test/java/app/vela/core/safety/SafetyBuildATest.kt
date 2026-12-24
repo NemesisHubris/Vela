@@ -87,11 +87,9 @@ class NoDataIsNotSafeTest {
         assertEquals(12, (UkPoliceSource(SafetyFetcher(other)).load(req) as PointData).monthsCovered)
     }
 
-    @Test fun `france drops a category when one of its indicators is withheld`() = runBlocking {
-        fun row(ind: String, n: String) = """{"indicateur":"$ind","nombre":$n,"insee_pop":50000}"""
-        val rows = """{"data":[${row("Violences physiques hors cadre familial", "400")},${row("Vols avec armes", "10")},${row("Vols violents sans arme", "\"ndiff\"")}]}"""
-        val http = FakeHttp { url -> if (url.startsWith("https://geo.api.gouv.fr")) ok("""[{"nom":"T","code":"1"}]""") else ok(rows) }
-        val d = FranceSource(SafetyFetcher(http)).load(req) as AreaData
+    @Test fun `france leaves out a kind the table withholds`() = runBlocking {
+        val table = BundledCounts { "period\t2025\nkey\tname\tresidents\tviolence\trobbery\n1\t\t50000\t400\t\n".byteInputStream() }
+        val d = FranceSource(SafetyFetcher(FakeHttp { ok("""[{"nom":"T","code":"1"}]""") }), table).load(req) as AreaData
         assertEquals(setOf(SafetyCategory.VIOLENCE), d.tracked)
         assertNull(d.counts[SafetyCategory.ROBBERY])
     }

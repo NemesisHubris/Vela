@@ -61,6 +61,16 @@ are deleted when the app starts.
   motorized land vehicle; Theft and Pickpocketing stay disabled because the table has only general theft. Each region is read
   against its own country's rate, never against another country's, because countries count offences differently.
   City sources listed first (Zurich, Basel, the Czech, Danish, Finnish, Irish, Norwegian and Polish cities) keep their answer.
+- **Slow services, bundled.** Three official services keep a place waiting, so their counts ship with the app (`BundledCounts`,
+  written by `tools/safety/annual_counts.py`) and give the same figures as the service. France: the 32,825 communes with published
+  2025 figures (576 KB, about 185 KB compressed); the ministry's query service took 6 to 15 s for one commune, and the phone now only asks
+  which commune holds the place. Israel: 1,220 localities, 2025; the portal needs 25 requests for one. The six largest Mexican cities: January to
+  November 2026; the published file is 3.7 MB. The Mexican sums answer until three months after their last month. From then on the
+  published file is asked first and they stand in when it is down. The French and Israeli tables are annual and wait for a new build of the file.
+  On a desktop with an empty cache, Overpass reading included: Paris 14.2 s to 1.6 s, Lyon 15.6 s to 2.7 s, Tel Aviv 3.6 s to 2.2 s,
+  Mexico City 2.2 s to 2.0 s. Without the reading, Tel Aviv takes 0.15 s and Mexico City 0.01 s.
+- **Nothing waits for the world table.** The monthly download of the country table gets 2 s (`SafetyWorldSource.WAIT_MS`), then the
+  bundled one answers. The three tables of a Colombian city are asked side by side (Bogotá 7.4 s to 4.1 s).
 - **Eight more countries by area .** Official tables by prefecture, state, municipality or metropolitan area now answer
   Victoria (79 local government areas), Japan (47 prefectures), Taiwan (368 townships), Canada (40 census metropolitan areas), Sweden
   (290 municipalities), Brazil (5,319 municipalities), India (36 states and territories) and Mexico (1,291 municipalities or groups of small ones), about 1.9 billion
@@ -202,7 +212,9 @@ work). Those are figures for a whole city or county: they belong on a sheet and 
 - **Level.** Ratio `(count + 3) / (expected + 3)`. 2 or more is higher than usual, 3 or more high, 5 or more very high.
   Each category needs a minimum count first (15 pickpocketing, 15 vehicle, 8 robbery, 30 violence, 10 bike, 5 weapons), scaled
   down when fewer than 12 months have data. "Expected" is the city's typical circle adjusted for how busy the place is
-  (buildings, shops, transit stops from one Overpass reading, waited for 8 s at most).
+  (buildings, shops, transit stops from one Overpass reading). A 300 m
+  circle waits up to 8 s for the reading and is scored again if it comes later; a commune, district or other area waits 2 s
+  (`OverpassExposure.AREA_WAIT_MS`) and does without.
 - **Tiers and wording.** City and country wording names the area, never "here".
 - **England and Wales detail.** Each force has its own baseline relative to London's; with no force named there is no answer
   rather than London's rates. A year with no offense of any kind means the API does not serve that area and is no answer.
@@ -396,7 +408,9 @@ be taken out without touching another.
 | Spain | `es_municipalities.json` | Public sector reuse, Ley 37/2007 |
 | Paris and Rome, boundaries only | `city_outlines.json` | IGN ADMIN EXPRESS, Etalab Open License 2.0; ISTAT through geoBoundaries, CC BY 3.0 |
 | European regions | `eu_regions.json` | Eurostat, reuse with credit |
-| Mexico | `mx_municipalities.json` | CC BY 4.0 |
+| Mexico | `mx_municipalities.json`, `mx_cities.tsv` | CC BY 4.0 |
+| France, communes | `fr_communes.tsv` | Etalab Open License 2.0 |
+| Israel, localities | `il_localities.tsv` | "Other (Open)" (data.gov.il) |
 | Brazil, municipalities | `br_municipalities.json` | CC BY-ND 3.0 BR: no derivatives, and this table is a reworked one |
 | Sao Paulo | `br_sp_dp.json`, `br_sp_munis.json` | None found (state Public Security Secretariat) |
 | Rio de Janeiro | `br_rio_cisp.json` | None found; the state portal lists it as "license not specified" |

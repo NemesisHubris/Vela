@@ -90,7 +90,7 @@ class LatamAfricaTest {
     }
 
     @Test fun `a borough rated by its own row is not worded as a city when the live source answers for the whole city`() = runBlocking {
-        val repository = SafetyRepository(mapOf("mx-sesnsp" to MexicoSource(SafetyFetcher(mexicoHttp()), minRows = 40)), world = SafetyWorldSource())
+        val repository = SafetyRepository(mapOf("mx-sesnsp" to MexicoSource(SafetyFetcher(mexicoHttp()), table = null, minRows = 40)), world = SafetyWorldSource())
         val a = repository.assess(LatLng(19.385, -99.158)) ?: error("no answer")
         assertEquals("mx-sesnsp", a.sourceId)
         val m = SafetyPageModels.of(a) ?: error("no model")
@@ -98,7 +98,7 @@ class LatamAfricaTest {
     }
 
     @Test fun `benito juarez rows parse to the expected counts`() = runBlocking {
-        val data = MexicoSource(SafetyFetcher(mexicoHttp()), minRows = 40).load(req(19.385, -99.158)) as AreaData
+        val data = MexicoSource(SafetyFetcher(mexicoHttp()), table = null, minRows = 40).load(req(19.385, -99.158)) as AreaData
         assertEquals("Mexico City", data.areaName)
         // Mexico City answers for all its alcaldias (residents below are the whole city); the two fixture alcaldias are the whole fixture.
         assertEquals(947, data.counts[SafetyCategory.VIOLENCE])
@@ -115,7 +115,7 @@ class LatamAfricaTest {
     @Test fun `the mexican file is found behind a link without a host`() = runBlocking {
         val asked = ArrayList<String>()
         val source = MexicoSource(
-            SafetyFetcher(
+            table = null, fetcher = SafetyFetcher(
                 LatamHttp(
                     text = { latamOk("<a href=\"/cms/uploads/attachment/file/7/RNID-Delitos_Estatal-2027-ene2027.xlsx\">x</a><a href=\"/cms/uploads/attachment/file/8/RNID-Delitos_Municipal-2027-ene2027.xlsx\">x</a>") },
                     binary = { asked += it; resourceBytes("mx_benito_juarez.xlsx") },
@@ -128,10 +128,10 @@ class LatamAfricaTest {
     }
 
     @Test fun `a malformed mexico reply gives no data without throwing`() = runBlocking {
-        val bad = MexicoSource(SafetyFetcher(LatamHttp(text = { latamOk("<html>no file here</html>") })))
+        val bad = MexicoSource(SafetyFetcher(LatamHttp(text = { latamOk("<html>no file here</html>") })), table = null)
         assertNull(bad.load(req(19.385, -99.158)))
         val broken = MexicoSource(
-            SafetyFetcher(
+            table = null, fetcher = SafetyFetcher(
                 LatamHttp(
                     text = { latamOk("<html><a href=\"https://www.gob.mx/cms/uploads/attachment/file/1/RNID-Delitos_Municipal-2026-oct2026.xlsx\">x</a></html>") },
                     binary = { byteArrayOf(1, 2, 3) },

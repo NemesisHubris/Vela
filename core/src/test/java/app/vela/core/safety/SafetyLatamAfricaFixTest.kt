@@ -204,7 +204,7 @@ class SafetyLatamAfricaFixTest {
             text = { url -> if (url == MexicoSource.HISTORICO) SafetyReply(200, "<html><a href=\"${MexicoSource.FALLBACK_URL}\">x</a></html>") else null },
             binary = { if (it.endsWith(".xlsx")) xlsx else null },
         )
-        val data = MexicoSource(SafetyFetcher(http)).load(SafetyRequest(LatLng(32.5, -117.0), coWindow)) as AreaData
+        val data = MexicoSource(SafetyFetcher(http), table = null).load(SafetyRequest(LatLng(32.5, -117.0), coWindow)) as AreaData
         assertEquals("Tijuana", data.areaName)
         assertEquals(1050, data.counts[SafetyCategory.ROBBERY])
         assertEquals("Jan 2026 to Oct 2026", data.period)
@@ -219,7 +219,7 @@ class SafetyLatamAfricaFixTest {
             text = { url -> if (url == MexicoSource.HISTORICO) SafetyReply(200, "<html><a href=\"${MexicoSource.FALLBACK_URL}\">x</a></html>") else null },
             binary = { if (it.endsWith(".xlsx")) xlsx else null },
         )
-        val data = MexicoSource(SafetyFetcher(http)).load(SafetyRequest(LatLng(32.5, -117.0), coWindow)) as AreaData
+        val data = MexicoSource(SafetyFetcher(http), table = null).load(SafetyRequest(LatLng(32.5, -117.0), coWindow)) as AreaData
         assertEquals("Tijuana", data.areaName)
         assertEquals(1050, data.counts[SafetyCategory.ROBBERY])
     }
@@ -231,7 +231,7 @@ class SafetyLatamAfricaFixTest {
             text = { null },
             binary = { if (it.endsWith(".xlsx")) xlsx else null },
         )
-        val data = MexicoSource(SafetyFetcher(http)).load(SafetyRequest(LatLng(32.5, -117.0), coWindow)) as AreaData
+        val data = MexicoSource(SafetyFetcher(http), table = null).load(SafetyRequest(LatLng(32.5, -117.0), coWindow)) as AreaData
         assertEquals("Tijuana", data.areaName)
         assertEquals(1050, data.counts[SafetyCategory.ROBBERY])
     }
