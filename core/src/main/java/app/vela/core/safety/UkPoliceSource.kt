@@ -6,6 +6,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.Serializable
@@ -52,11 +53,14 @@ class UkPoliceSource(
         "possession-of-weapons" to SafetyCategory.WEAPONS,
     )
 
-    /** The place's own force: its rates relative to London's from [UkForceRates]; null when the force cannot be named (then no answer, never London's rates). */
-    override suspend fun localBaseline(center: LatLng, window: SafetyWindow, exposure: ExposureSource?): CityBaseline? {
-        val body = fetcher.get(UkForceRates.locateUrl(center)) ?: return null
-        val force = parseObject(body)?.s("force") ?: return null
-        return UkForceRates.baseline(force)
+    /** The place's own force: its rates relative to London's from [UkForceRates]; null when the force cannot be named (then no answer, never London's rates).
+     * The newest month is asked for beside it, so [loadResult] does not have to wait for that too. */
+    override suspend fun localBaseline(center: LatLng, window: SafetyWindow, exposure: ExposureSource?): CityBaseline? = coroutineScope {
+        val newest = launch { newestPublished(window.end) }
+        val force = fetcher.get(UkForceRates.locateUrl(center))?.let { parseObject(it) }?.s("force")
+        val baseline = force?.let { UkForceRates.baseline(it) }
+        if (baseline == null) newest.cancel() else newest.join()
+        baseline
     }
 
     /** A place's square: the counted circle plus a 50 percent margin. */

@@ -17,7 +17,8 @@ are deleted when the app starts.
 
 - **Street level, England, Wales and Northern Ireland.** `data.police.uk`, one request per month for the last 12 months,
   at most three at a time, over a box 450 m either side of the place. The newest published month is read from
-  `crime-last-updated`, asked once per session and kept 6 hours. The map covers its view with squares of 4 km, because the service
+  `crime-last-updated`, beside the request that names the police force,
+  asked once per session and kept 6 hours. The map covers its view with squares of 4 km, because the service
   refuses a box with more than 10,000 crimes, and spends at most 36 requests on them: a view 12 km around central London shows the
   newest month, a view 2 km around it twelve. Greater Manchester Police sends the service nothing, so a place there gets no
   street-level answer and reads its district.
@@ -215,7 +216,7 @@ work). Those are figures for a whole city or county: they belong on a sheet and 
   Each category needs a minimum count first (15 pickpocketing, 15 vehicle, 8 robbery, 30 violence, 10 bike, 5 weapons), scaled
   down when fewer than 12 months have data. "Expected" is the city's typical circle adjusted for how busy the place is
   (buildings, shops, transit stops from one Overpass reading). A 300 m
-  circle waits up to 8 s for the reading and is scored again if it comes later; a commune, district or other area waits 2 s
+  circle waits up to 8 s for the reading and is scored again if it comes later (the details added to a baked answer do not wait); a commune, district or other area waits 2 s
   (`OverpassExposure.AREA_WAIT_MS`) and does without.
 - **Tiers and wording.** City and country wording names the area, never "here".
 - **England and Wales detail.** Each force has its own baseline relative to London's; with no force named there is no answer
