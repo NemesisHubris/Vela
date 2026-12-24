@@ -1,5 +1,8 @@
 package app.vela.core.safety
 
+import java.util.Optional
+import java.util.concurrent.ConcurrentHashMap
+
 /** The category an offence description falls in, and whether the description says a weapon was involved. */
 class MappedOffence(val category: SafetyCategory, val weapon: Boolean)
 
@@ -42,7 +45,16 @@ object OffenceMapper {
         return t.ifEmpty { null }
     }
 
+    /** The answer for each label seen: a feed repeats a few hundred labels over tens of thousands of rows. */
+    private val answers = ConcurrentHashMap<String, Optional<MappedOffence>>()
+    private const val MAX_ANSWERS = 5_000
+
     fun map(text: String): MappedOffence? {
+        if (answers.size >= MAX_ANSWERS) answers.clear()
+        return answers.getOrPut(text) { Optional.ofNullable(classify(text)) }.orElse(null)
+    }
+
+    private fun classify(text: String): MappedOffence? {
         val t0 = norm(java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFD).let { ACCENTS.replace(it, "") }) ?: return null
         val t = NON_VIOLENT.replace(t0, "")
         val weaponInvolved = WEAPON_INVOLVED.containsMatchIn(NO_WEAPON.replace(t, ""))

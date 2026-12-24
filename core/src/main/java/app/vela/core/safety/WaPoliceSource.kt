@@ -32,11 +32,17 @@ class WaPoliceSource(
     private val lock = Mutex()
     @Volatile private var year: Pair<Long, Year>? = null
 
-    override suspend fun load(req: SafetyRequest): SafetyData? {
-        val key = districtAt(req.center.lat, req.center.lng) ?: return null
-        val residents = RESIDENTS[key] ?: return null
-        val y = year() ?: return null
-        val mine = y.byDistrict[key] ?: return null
+    override suspend fun load(req: SafetyRequest) = (loadResult(req) as? SafetyResult.Data)?.value
+
+    override suspend fun loadResult(req: SafetyRequest): SafetyResult<SafetyData> {
+        val key = when (val found = districtAt(req.center.lat, req.center.lng)) {
+            SafetyResult.Failed -> return SafetyResult.Failed
+            SafetyResult.Empty -> return SafetyResult.Empty
+            is SafetyResult.Data -> found.value
+        }
+        val residents = RESIDENTS[key] ?: return SafetyResult.Empty
+        val y = year() ?: return SafetyResult.Failed
+        val mine = y.byDistrict[key] ?: return SafetyResult.Failed
         val all = y.byDistrict.values
         val total = y.byDistrict.keys.sumOf { RESIDENTS.getValue(it) }
         fun rate(of: (Counts) -> Int) = all.sumOf(of) * 1000.0 / total
@@ -49,17 +55,18 @@ class WaPoliceSource(
             SafetyCategory.VEHICLE to rate { it.vehicle }, SafetyCategory.THEFT_PERSON to rate { it.theft },
         )
         val name = key.lowercase(Locale.ROOT).replace(Regex("(^|[ -])[a-z]")) { it.value.uppercase(Locale.ROOT) } + " District"
-        return AreaData(id, name, AreaUnit.REGION, counts, residents, reference, "the Western Australian rate", y.label, generalTheft = true, compare = true)
+        return SafetyResult.Data(AreaData(id, name, AreaUnit.REGION, counts, residents, reference, "the Western Australian rate", y.label, generalTheft = true, compare = true))
     }
 
-    private suspend fun districtAt(lat: Double, lng: Double): String? {
+    private suspend fun districtAt(lat: Double, lng: Double): SafetyResult<String> {
         val f = { d: Double -> String.format(Locale.ROOT, "%.5f", d) }
         val body = fetcher.get(
             "$BOUNDARIES/query?geometry=${f(lng)},${f(lat)}&geometryType=esriGeometryPoint&inSR=4326" +
                 "&spatialRel=esriSpatialRelIntersects&outFields=district&returnGeometry=false&f=json",
-        ) ?: return null
-        val hit = (parseObject(body)?.get("features") as? JsonArray)?.firstOrNull() as? JsonObject
-        return (hit?.get("attributes") as? JsonObject)?.s("district")?.trim()?.uppercase(Locale.ROOT)
+        )
+        val features = body?.let { parseObject(it) }?.get("features") as? JsonArray ?: return SafetyResult.Failed
+        val name = ((features.firstOrNull() as? JsonObject)?.get("attributes") as? JsonObject)?.s("district")
+        return name?.let { SafetyResult.Data(it.trim().uppercase(Locale.ROOT)) } ?: SafetyResult.Empty
     }
 
     private suspend fun year(): Year? {

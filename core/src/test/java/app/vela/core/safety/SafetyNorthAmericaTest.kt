@@ -56,12 +56,11 @@ class SafetyNorthAmericaTest {
         assertEquals(2, counts(d)[SafetyCategory.ROBBERY])
     }
 
-    @Test fun `kcmo parses the 2026 table`() = runBlocking {
+    @Test fun `kcmo counts reports, not the row of each person in one`() = runBlocking {
         val d = socrata("kcmo", NorthAmericaTables.kcmo()).load(req(39.0997, -94.5786)) as PointData
-        assertEquals(108, d.records.size)
-        assertEquals(71, counts(d)[SafetyCategory.VIOLENCE])
-        assertEquals(33, counts(d)[SafetyCategory.VEHICLE])
-        assertEquals(4, counts(d)[SafetyCategory.ROBBERY])
+        assertEquals(36, d.records.size) // of 246 rows
+        assertEquals(2, counts(d)[SafetyCategory.ROBBERY])
+        assertEquals(14, counts(d)[SafetyCategory.VEHICLE])
     }
 
     @Test fun `cincinnati parses numeric coordinates`() = runBlocking {
@@ -150,7 +149,7 @@ class SafetyNorthAmericaTest {
     }
 
     @Test fun `philadelphia parses part 1 and 2 incidents`() = runBlocking {
-        val d = arcgis("philly", NorthAmericaLayers.philadelphia()).load(req(39.9526, -75.1652)) as PointData
+        val d = PhiladelphiaSource(SafetyFetcher(FakeHttp { ok(res("na_philly.json")) })).load(req(39.9526, -75.1652)) as PointData
         assertEquals(56, d.records.size)
         assertEquals(40, counts(d)[SafetyCategory.VIOLENCE])
         assertEquals(10, counts(d)[SafetyCategory.VEHICLE])
@@ -236,7 +235,7 @@ class SafetyNorthAmericaTest {
                 if (!q.contains("resultOffset=0")) ok("""{"features":[]}""")
                 else if (q.contains("/FeatureServer/7/")) ok(res("na_dc25.json")) else ok(res("na_dc26.json"))
             }),
-            listOf(NorthAmericaLayers.dc2025(), NorthAmericaLayers.dc2026()),
+            listOf(NorthAmericaLayers.dc2025(), NorthAmericaLayers.dc2026()), LocalDate.of(2025, 1, 1),
         )
         val d = src.load(req(38.9072, -77.0369)) as PointData
         assertEquals(20 + 32, d.records.size)

@@ -4,6 +4,7 @@ import app.vela.core.model.LatLng
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -32,12 +33,14 @@ class SafetyNaFix1130Test {
         assertNull(parseHour(JsonPrimitive("0000"), hhmm = true))
     }
 
-    @Test fun `p3 boston sql keeps end-day rows and tolerates blank coordinates`() {
+    @Test fun `p3 boston sql keeps end-day rows and casts nothing`() {
         val src = BostonSource(SafetyFetcher(FakeHttp { ok("{}") }))
         val q = src.sql(req(42.3601, -71.0589, LocalDate.of(2026, 4, 30)))
         assertTrue(q, q.contains("\"OCCURRED_ON_DATE\" < '2026-05-01'"))
-        assertTrue(q, q.contains("NULLIF(\"Lat\", '')"))
-        assertTrue(q, q.contains("NULLIF(\"Long\", '')"))
+        assertTrue(q, q.contains("\"Lat\" >= '42.35"))
+        // The portal answers 403 to a question with NULLIF. The text of a negative longitude sorts the other way round.
+        assertFalse(q, q.contains("NULLIF"))
+        assertTrue(q, q.contains("\"Long\" >= '-71.055") && q.contains("\"Long\" <= '-71.062"))
     }
 
     @Test fun `p4 fbi urls use ascii digits`() = runBlocking {

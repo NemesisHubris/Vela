@@ -20,18 +20,23 @@ class FranceSource(
 
     private class Commune(val code: String, val name: String)
 
-    override suspend fun load(req: SafetyRequest): SafetyData? {
+    override suspend fun load(req: SafetyRequest) = (loadResult(req) as? SafetyResult.Data)?.value
+
+    override suspend fun loadResult(req: SafetyRequest): SafetyResult<SafetyData> {
         val f = { d: Double -> "%.5f".format(java.util.Locale.ROOT, d) }
-        val geo = fetcher.get("https://geo.api.gouv.fr/communes?lat=${f(req.center.lat)}&lon=${f(req.center.lng)}&fields=nom,code,population") ?: return null
-        val commune = parseCommune(geo) ?: return null
+        val geo = fetcher.get("https://geo.api.gouv.fr/communes?lat=${f(req.center.lat)}&lon=${f(req.center.lng)}&fields=nom,code,population") ?: return SafetyResult.Failed
+        val commune = parseCommune(geo) ?: return SafetyResult.Empty
         val year = req.window.end.year - 1
+        var answered = false
         for (y in listOf(year, year - 1)) {
             val url = "https://tabular-api.data.gouv.fr/api/resources/$resourceId/data/?CODGEO_2026__exact=${commune.code}&annee__exact=$y&page_size=50"
             val rows = (fetcher.get(url)?.let { parseObject(it) }?.get("data") as? JsonArray) ?: continue
+            answered = true
             val data = fromRows(rows, commune, y)
-            if (data != null) return data
+            if (data != null) return SafetyResult.Data(data)
         }
-        return null
+        // The figures of a small commune are withheld: that is this commune, not a source that is down.
+        return if (answered) SafetyResult.Empty else SafetyResult.Failed
     }
 
     private fun parseCommune(body: String): Commune? {

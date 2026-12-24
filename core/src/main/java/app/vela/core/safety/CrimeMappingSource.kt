@@ -94,18 +94,20 @@ class CrimeMappingSource(private val fetcher: SafetyFetcher) : SafetySource {
 
     private fun span(end: LocalDate): Pair<LocalDate, LocalDate> = end.minusMonths(MONTHS.toLong()) to end
 
-    override suspend fun load(req: SafetyRequest): SafetyData? {
+    override suspend fun load(req: SafetyRequest) = (loadResult(req) as? SafetyResult.Data)?.value
+
+    override suspend fun loadResult(req: SafetyRequest): SafetyResult<SafetyData> {
         val (from, to) = span(req.window.end)
         val dLat = req.radiusM / 110_574.0
         val dLng = req.radiusM / (111_320.0 * cos(Math.toRadians(req.center.lat)))
-        val p = pins(req.center.lat - dLat, req.center.lng - dLng, req.center.lat + dLat, req.center.lng + dLng, from, to) ?: return null
-        if (p.incidents.isEmpty()) return null
+        val p = pins(req.center.lat - dLat, req.center.lng - dLng, req.center.lat + dLat, req.center.lng + dLng, from, to) ?: return SafetyResult.Failed
+        if (p.incidents.isEmpty()) return SafetyResult.Empty
         val day = to.toEpochDay()
-        return PointData(
+        return SafetyResult.Data(PointData(
             id, p.incidents.map { (la, lo, c) -> CrimeRecord(la, lo, c, day, null, c == SafetyCategory.WEAPONS) },
             periodLabel(from, to), monthsCovered = MONTHS, priorYearCovered = false, truncated = p.capped,
             currentFromDay = from.toEpochDay(), tracked = TRACKED,
-        )
+        ))
     }
 
     private fun cellOf(center: LatLng): Pair<Double, Double> =

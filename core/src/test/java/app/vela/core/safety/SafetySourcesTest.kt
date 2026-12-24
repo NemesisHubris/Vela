@@ -107,7 +107,7 @@ class OpenDataSourcesTest {
         val two = FakeHttp { url -> if (url.contains("aaaa-1111")) null else ok("[]") }
         val both = SocrataSource("t", "T", SafetyFetcher(two), listOf(one, SocrataTable("d.example.org", "bbbb-2222", "cmplnt_fr_dt", "latitude", "longitude", "lat_lon", listOf("ofns_desc"))))
         assertNull(both.load(req)) // one table missing would score a part-year
-        assertEquals(1, two.urls.size)
+        assertEquals(2, two.urls.size)
         assertNull(SocrataSource("t", "T", SafetyFetcher(FakeHttp { null }), listOf(one)).load(req))
     }
 
@@ -145,10 +145,10 @@ class OpenDataSourcesTest {
         val ms = LocalDate.of(2026, 5, 1).toEpochDay() * 86_400_000L
         val http = FakeHttp { """{"features":[${feature(ms, "Assault")}],"exceededTransferLimit":true}""".let(::ok) }
         val d = ArcGisSource("t", "T", SafetyFetcher(http), layer).load(req) as PointData
-        assertEquals(ArcGisSource.MAX_PAGES, http.urls.size)
-        assertTrue(decoded(http.urls[1]).contains("resultOffset=1&"))
+        assertEquals(ArcGisSource.MAX_ROWS / ArcGisSource.PAGE, http.urls.size)
+        assertTrue(http.urls.any { decoded(it).contains("resultOffset=1&") })
         assertTrue(d.truncated)
-        assertEquals(ArcGisSource.MAX_PAGES, d.records.size)
+        assertEquals(http.urls.size, d.records.size)
     }
 
     @Test fun `arcgis city totals use grouped statistics`() = runBlocking {

@@ -100,10 +100,11 @@ internal object Nominatim {
     fun url(lat: Double, lng: Double, lang: String): String =
         "https://nominatim.openstreetmap.org/reverse?lat=${"%.6f".format(java.util.Locale.ROOT, lat)}&lon=${"%.6f".format(java.util.Locale.ROOT, lng)}&format=json&zoom=14"
 
+    /** The address in a reply; empty where there is none (the sea), null when the lookup failed. */
     fun address(body: String?): JsonObject? {
         if (body == null) return null
         val root = parseObject(body) ?: return null
-        return root["address"] as? JsonObject
+        return root["address"] as? JsonObject ?: JsonObject(emptyMap())
     }
 
     fun headers(lang: String): Map<String, String> = mapOf("Accept-Language" to lang, "User-Agent" to app.vela.core.VelaConfig.VELA_UA)
@@ -140,9 +141,10 @@ class NswBocsSource(
             "&spatialRel=esriSpatialRelIntersects&outFields=lganame&returnGeometry=false&f=json"
     }
 
-    internal suspend fun lgaAt(lat: Double, lng: Double): String? {
-        val feats = fetcher.get(lgaUrl(lat, lng))?.let { parseObject(it) }?.get("features") as? JsonArray ?: return null
-        return ((feats.firstOrNull() as? JsonObject)?.get("attributes") as? JsonObject)?.s("lganame")?.takeIf { it.isNotBlank() }
+    private suspend fun lgaAt(lat: Double, lng: Double): SafetyResult<String> {
+        val feats = fetcher.get(lgaUrl(lat, lng))?.let { parseObject(it) }?.get("features") as? JsonArray ?: return SafetyResult.Failed
+        val name = ((feats.firstOrNull() as? JsonObject)?.get("attributes") as? JsonObject)?.s("lganame")?.takeIf { it.isNotBlank() }
+        return name?.let { SafetyResult.Data(it) } ?: SafetyResult.Empty
     }
 
     private suspend fun rows(): List<List<String>>? {
@@ -211,9 +213,15 @@ class NswBocsSource(
         return AreaData(id, name, AreaUnit.MUNICIPALITY, counts, residents, reference, "the New South Wales rate", period, natCounts.keys.toSet())
     }
 
-    override suspend fun load(req: SafetyRequest): SafetyData? {
-        val lga = lgaAt(req.center.lat, req.center.lng) ?: return null
-        return parse(rows() ?: return null, lga)
+    override suspend fun load(req: SafetyRequest) = (loadResult(req) as? SafetyResult.Data)?.value
+
+    override suspend fun loadResult(req: SafetyRequest): SafetyResult<SafetyData> {
+        val lga = when (val found = lgaAt(req.center.lat, req.center.lng)) {
+            SafetyResult.Failed -> return SafetyResult.Failed
+            SafetyResult.Empty -> return SafetyResult.Empty
+            is SafetyResult.Data -> found.value
+        }
+        return parse(rows() ?: return SafetyResult.Failed, lga).orEmptyResult()
     }
 
     companion object {
@@ -345,14 +353,16 @@ class TokyoMpdSource(
         )
     }
 
-    override suspend fun load(req: SafetyRequest): SafetyData? {
-        val f = files() ?: return null
-        val addr = Nominatim.lookup(fetcher, req.center.lat, req.center.lng, "ja") ?: return null
-        val ward = (addr["city"] ?: addr["town"] ?: addr["village"])?.str() ?: return null
-        if (ward !in f.pop) return null
+    override suspend fun load(req: SafetyRequest) = (loadResult(req) as? SafetyResult.Data)?.value
+
+    override suspend fun loadResult(req: SafetyRequest): SafetyResult<SafetyData> {
+        val f = files() ?: return SafetyResult.Failed
+        val addr = Nominatim.lookup(fetcher, req.center.lat, req.center.lng, "ja") ?: return SafetyResult.Failed
+        val ward = (addr["city"] ?: addr["town"] ?: addr["village"])?.str() ?: return SafetyResult.Empty
+        if (ward !in f.pop) return SafetyResult.Empty
         // The source keeps answering at ward level; only the name is English: the bundled ward romaji, else a neutral word.
         val display = NameTables.load("jp_tokyo_wards.json")[ward] ?: "Tokyo (municipality)"
-        return parse(f.crime, f.pop, ward, display)
+        return parse(f.crime, f.pop, ward, display)?.let { SafetyResult.Data(it) } ?: SafetyResult.Failed
     }
 
     companion object {
@@ -409,11 +419,13 @@ class IsraelPoliceSource(
         return map
     }
 
-    override suspend fun load(req: SafetyRequest): SafetyData? {
-        val addr = Nominatim.lookup(fetcher, req.center.lat, req.center.lng, "he") ?: return null
-        val city = (addr["city"] ?: addr["town"] ?: addr["village"] ?: addr["municipality"])?.str()?.takeIf { it.isNotBlank() } ?: return null
-        val table = localities() ?: return null
-        val (code, residents) = table[Nominatim.loose(city)] ?: return null
+    override suspend fun load(req: SafetyRequest) = (loadResult(req) as? SafetyResult.Data)?.value
+
+    override suspend fun loadResult(req: SafetyRequest): SafetyResult<SafetyData> {
+        val addr = Nominatim.lookup(fetcher, req.center.lat, req.center.lng, "he") ?: return SafetyResult.Failed
+        val city = (addr["city"] ?: addr["town"] ?: addr["village"] ?: addr["municipality"])?.str()?.takeIf { it.isNotBlank() } ?: return SafetyResult.Empty
+        val table = localities() ?: return SafetyResult.Failed
+        val (code, residents) = table[Nominatim.loose(city)] ?: return SafetyResult.Empty
         // The English name comes from the bundled CBS locality list by the code the source holds, never from the geocoder.
         val display = NameTables.load("il_localities_en.json")[code.toString()] ?: "Israel (locality)"
         val gate = Semaphore(4)
@@ -432,8 +444,8 @@ class IsraelPoliceSource(
             if (ns.any { it == null }) continue
             counts[cat] = ns.sumOf { it!! }
         }
-        if (counts.isEmpty()) return null
-        return AreaData(id, display, AreaUnit.MUNICIPALITY, counts, residents, NATIONAL_PER_1000, "the Israeli national rate", "2025", counts.keys.toSet())
+        if (counts.isEmpty()) return SafetyResult.Failed
+        return SafetyResult.Data(AreaData(id, display, AreaUnit.MUNICIPALITY, counts, residents, NATIONAL_PER_1000, "the Israeli national rate", "2025", counts.keys.toSet()))
     }
 
     companion object {
@@ -480,6 +492,8 @@ class HkPifSource(
 
     @Volatile private var cached: Cached? = null
 
+    private fun resultOf(body: String): SafetyResult<SafetyData> = parse(body)?.let { SafetyResult.Data(it) } ?: SafetyResult.Failed
+
     internal fun parse(body: String): AreaData? {
         val root = parseObject(body) ?: return null
         val year = root.keys.filter { it.all { c -> c.isDigit() } }.maxOrNull() ?: return null
@@ -524,14 +538,16 @@ class HkPifSource(
         return names.any { it == "hong kong" || it.contains("hong kong") }
     }
 
-    override suspend fun load(req: SafetyRequest): SafetyData? {
+    override suspend fun load(req: SafetyRequest) = (loadResult(req) as? SafetyResult.Data)?.value
+
+    override suspend fun loadResult(req: SafetyRequest): SafetyResult<SafetyData> {
         // Territory source: answer only for points inside Hong Kong (the profile box also covers Shenzhen).
-        val addr = Nominatim.lookup(fetcher, req.center.lat, req.center.lng, "en") ?: return null
-        if (!isHongKong(addr)) return null
-        cached?.takeIf { clock() - it.atMs in 0 until CACHE_MS }?.let { return parse(it.body) }
-        val body = fetcher.get(PIF_URL) ?: return null
+        val addr = Nominatim.lookup(fetcher, req.center.lat, req.center.lng, "en") ?: return SafetyResult.Failed
+        if (!isHongKong(addr)) return SafetyResult.Empty
+        cached?.takeIf { clock() - it.atMs in 0 until CACHE_MS }?.let { return resultOf(it.body) }
+        val body = fetcher.get(PIF_URL) ?: return SafetyResult.Failed
         cached = Cached(clock(), body)
-        return parse(body)
+        return resultOf(body)
     }
 
     companion object {

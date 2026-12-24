@@ -129,6 +129,15 @@ answers from the city and country tables. Low data mode asks for nothing live.
 A large reply can be read as it arrives (`SafetyFetcher.stream`, up to 32 MB and 60 seconds) instead of being held as text (up to 8 MB).
 A reply over the cap counts as failed, so a cut list never passes for a whole one.
 
+A place asks a source for two years, to compare one with the other; the map asks for one. A source gives its newest rows first and stops
+at a cap: 50,000 for a Socrata table, 64,000 for an ArcGIS layer, 32,000 for a CKAN one. New York and San Francisco reach it on a view 12 km around the
+center and then draw about the last two and six months. A city split over several tables is asked for the newest first, and an older
+one adds nothing from before the day a cut table reaches, so no gap is left in the middle. Philadelphia is read from the city's CARTO
+service, which answers a year within 12 km in three seconds. Kansas City lists a row for every person in a report, so its reports are
+counted, not its rows. Washington, DC keeps one layer per year, and a year the app does not know
+is found by its name in the service's list. A source says "nothing here" apart from "no reply" (`SafetyResult`), so a place in an
+empty suburb never holds back the rest of its city.
+
 ## Limits
 
 - Police-recorded counts are reports, not risk; places people visit but few live in score high on per-resident sources, which

@@ -285,7 +285,7 @@ object SafetySources {
             ArcGisSource("minneapolis", "City of Minneapolis, police incidents", fetcher, NorthAmericaLayers.minneapolis()),
             ArcGisSource("charlotte", "City of Charlotte, CMPD incidents", fetcher, NorthAmericaLayers.charlotte()),
             ArcGisSource("las-vegas", "Las Vegas Metropolitan Police Department, reported NIBRS crimes", fetcher, NorthAmericaLayers.lasVegas()),
-            ArcGisSource("philadelphia", "City of Philadelphia, police incidents part 1 and 2", fetcher, NorthAmericaLayers.philadelphia()),
+            PhiladelphiaSource(fetcher),
             ArcGisSource("sacramento", "City of Sacramento, police crime reports", fetcher, NorthAmericaLayers.sacramento()),
             ArcGisSource("columbus", "City of Columbus, police incident reports", fetcher, NorthAmericaLayers.columbus()),
             ArcGisSource("omaha", "City of Omaha, police incident data", fetcher, NorthAmericaLayers.omaha()),

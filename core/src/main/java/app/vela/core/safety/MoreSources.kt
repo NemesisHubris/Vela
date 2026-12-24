@@ -2,8 +2,6 @@ package app.vela.core.safety
 
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import java.time.LocalDate
 
 /**
@@ -18,11 +16,17 @@ class SouthAfricaSource(private val fetcher: SafetyFetcher, private val table: S
     override val id = "za-saps"
     override val attribution = "South African Police Service via ISS Africa"
 
-    override suspend fun load(req: SafetyRequest): SafetyData? {
+    override suspend fun load(req: SafetyRequest) = (loadResult(req) as? SafetyResult.Data)?.value
+
+    override suspend fun loadResult(req: SafetyRequest): SafetyResult<SafetyData> {
         val f = { d: Double -> "%.6f".format(java.util.Locale.ROOT, d) }
         val sql = "select station,pop24,m,aigb,ca,tsc,cr,rac,tmv,tomv from $table where " +
             "ST_Intersects(the_geom,ST_SetSRID(ST_Point(${f(req.center.lng)},${f(req.center.lat)}),4326)) limit 1"
-        val row = (fetcher.get("$ENDPOINT?q=${enc(sql)}")?.let { parseObject(it) }?.get("rows") as? JsonArray)?.firstOrNull() as? JsonObject ?: return null
+        val rows = fetcher.get("$ENDPOINT?q=${enc(sql)}")?.let { parseObject(it) }?.get("rows") as? JsonArray ?: return SafetyResult.Failed
+        return (rows.firstOrNull() as? JsonObject)?.let(::precinctOf).orEmptyResult()
+    }
+
+    private fun precinctOf(row: JsonObject): AreaData? {
         val residents = row["pop24"].dbl()?.toInt()?.takeIf { it > 0 } ?: return null
         fun sum(vararg k: String): Int? = k.map { row[it].dbl() }.let { v -> if (v.any { it == null }) null else v.sumOf { it!! }.toInt() }
         val counts = HashMap<SafetyCategory, Int>()
@@ -54,51 +58,46 @@ class MontrealSource(private val fetcher: SafetyFetcher, private val resourceId:
 
     private fun dates(from: LocalDate, to: LocalDate) = "\"DATE\" >= '$from' AND \"DATE\" <= '$to' AND \"CATEGORIE\" LIKE 'Vol%'"
 
-    private suspend fun query(sql: String): JsonArray? {
-        val body = buildJsonObject { put("sql", sql) }.toString()
-        val root = fetcher.get(ENDPOINT, body = body)?.let { parseObject(it) } ?: return null
-        return (root["result"] as? JsonObject)?.get("records") as? JsonArray
-    }
+    private suspend fun <T : Any> query(sql: String, read: (JsonObject) -> T?): List<T?>? = fetcher.ckanSql(ENDPOINT, sql, read)
 
     fun sql(req: SafetyRequest): String {
         val dLat = req.radiusM / 110_574.0
         val dLng = req.radiusM / (111_320.0 * kotlin.math.cos(Math.toRadians(req.center.lat.coerceIn(-85.0, 85.0))))
-        return "SELECT \"CATEGORIE\",\"DATE\",\"LATITUDE\",\"LONGITUDE\" FROM \"$resourceId\" WHERE ${dates(req.window.priorStart, req.window.end)} AND " +
+        return "SELECT \"CATEGORIE\",\"DATE\",\"LATITUDE\",\"LONGITUDE\" FROM \"$resourceId\" WHERE ${dates(req.firstDay, req.window.end)} AND " +
             textRange("\"LATITUDE\"", req.center.lat - dLat, req.center.lat + dLat) + " AND " +
             textRange("\"LONGITUDE\"", req.center.lng - dLng, req.center.lng + dLng) + " ORDER BY \"DATE\" DESC LIMIT $LIMIT"
     }
 
-    override suspend fun load(req: SafetyRequest): SafetyData? {
-        val rows = query(sql(req)) ?: return null
-        val records = ArrayList<CrimeRecord>()
-        for (e in rows) {
-            val o = e as? JsonObject ?: continue
-            val m = OffenceMapper.map(o.s("CATEGORIE") ?: continue) ?: continue
-            records += CrimeRecord(o["LATITUDE"].dbl() ?: continue, o["LONGITUDE"].dbl() ?: continue, m.category, isoDay(o.s("DATE")) ?: continue, null, m.weapon)
-        }
-        if (records.isEmpty()) return null
+    private fun recordOf(o: JsonObject): CrimeRecord? {
+        val m = OffenceMapper.map(o.s("CATEGORIE") ?: return null) ?: return null
+        return CrimeRecord(o["LATITUDE"].dbl() ?: return null, o["LONGITUDE"].dbl() ?: return null, m.category, isoDay(o.s("DATE")) ?: return null, null, m.weapon)
+    }
+
+    override suspend fun load(req: SafetyRequest) = (loadResult(req) as? SafetyResult.Data)?.value
+
+    override suspend fun loadResult(req: SafetyRequest): SafetyResult<SafetyData> {
+        val rows = query(sql(req), ::recordOf) ?: return SafetyResult.Failed
+        val records = rows.filterNotNull()
+        if (records.isEmpty()) return SafetyResult.Empty
         val truncated = rows.size >= LIMIT
-        return PointData(
-            id, records, req.window.periodLabel(),
-            monthsCovered = 12, priorYearCovered = !truncated, truncated = truncated, tracked = TRACKED,
+        return SafetyResult.Data(
+            PointData(
+                id, records, req.window.periodLabel(),
+                monthsCovered = 12, priorYearCovered = !truncated && !req.isMapView, truncated = truncated, tracked = TRACKED,
+            ),
         )
     }
 
     override suspend fun cityTotals(window: SafetyWindow): Map<SafetyCategory, Int>? {
         val sql = "SELECT \"CATEGORIE\", count(*) AS n FROM \"$resourceId\" WHERE ${dates(window.currentStart, window.end)} AND \"LATITUDE\" >= '4' GROUP BY \"CATEGORIE\""
-        val totals = HashMap<SafetyCategory, Int>()
-        for (e in query(sql) ?: return null) {
-            val o = e as? JsonObject ?: continue
-            val m = OffenceMapper.map(o.s("CATEGORIE") ?: continue) ?: continue
-            totals.merge(m.category, o["n"].dbl()?.toInt() ?: continue, Int::plus)
-        }
-        return totals.ifEmpty { null }
+        return query(sql) { countOf(it, "CATEGORIE") }?.let(::sumByCategory)
     }
 
     companion object {
         const val ENDPOINT = "https://donnees.montreal.ca/api/3/action/datastore_search_sql"
         const val RESOURCE = "c6f482bf-bf0f-4960-8b2f-9982c211addd"
-        const val LIMIT = 50_000
+        /** The most rows a CKAN portal returns for one question. */
+        const val LIMIT = 32_000
         val TRACKED = setOf(SafetyCategory.VEHICLE, SafetyCategory.ROBBERY)
     }
 }

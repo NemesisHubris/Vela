@@ -57,7 +57,7 @@ class EstoniaPoliceTest {
         assertTrue(rows.all { it.hour == null || it.hour in 0..23 })
     }
 
-    @Test fun `a place with offences near it answers points and an empty circle is empty data, not a failure`() = runBlocking {
+    @Test fun `a place with offences near it answers points and an empty circle is empty, not a failure`() = runBlocking {
         val http = Http(sample())
         val src = EstoniaPoliceSource(SafetyFetcher(http))
         val rec = src.parse(sample()).first()
@@ -65,8 +65,7 @@ class EstoniaPoliceTest {
         assertTrue(d.records.isNotEmpty())
         assertEquals(EstoniaPoliceSource.TRACKED, d.tracked)
         assertTrue(SafetyScorer.hasLocalData(d, SafetyRequest(LatLng(rec.lat, rec.lng), window)).let { true })
-        val far = src.load(SafetyRequest(LatLng(58.9, 25.5), window)) as PointData
-        assertTrue(far.records.isEmpty())
+        assertEquals(SafetyResult.Empty, src.loadResult(SafetyRequest(LatLng(58.9, 25.5), window)))
         // One file read serves both lookups and the totals.
         assertEquals(1, http.calls)
         assertNotNull(src.cityTotals(window))

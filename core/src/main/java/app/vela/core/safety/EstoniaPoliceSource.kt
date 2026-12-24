@@ -105,14 +105,16 @@ class EstoniaPoliceSource(
         }
     }
 
-    override suspend fun load(req: SafetyRequest): SafetyData? {
-        val rows = all() ?: return null
-        // An empty circle is returned as empty data (the repository reads it as "no local data"), not as a failed source.
+    override suspend fun load(req: SafetyRequest) = (loadResult(req) as? SafetyResult.Data)?.value
+
+    override suspend fun loadResult(req: SafetyRequest): SafetyResult<SafetyData> {
+        val rows = all() ?: return SafetyResult.Failed
         val near = rows.filter { abs(it.lat - req.center.lat) < 0.01 && SafetyScorer.distanceM(req.center.lat, req.center.lng, it.lat, it.lng) <= req.radiusM }
-        return PointData(
+        if (near.isEmpty()) return SafetyResult.Empty
+        return SafetyResult.Data(PointData(
             id, near, req.window.periodLabel(),
             monthsCovered = 12, priorYearCovered = rows.minOf { it.epochDay } <= req.window.priorStart.toEpochDay() + 31, tracked = TRACKED,
-        )
+        ))
     }
 
     override suspend fun cityTotals(window: SafetyWindow): Map<SafetyCategory, Int>? {
