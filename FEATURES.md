@@ -99,7 +99,8 @@ What Vela Maps does today, one line per feature. How each one works is in [SPEC.
   app: at once, and offline.
 - Safety notes: place sheets and route cards show a police-recorded crime summary (Low, Moderate or
   High crime, the same level the Safety map layer shows) backed
-  by worldwide official open datasets (England/Wales/NI street-level, Scotland wards and councils, 31-country
+  by worldwide official open datasets (street-level reports in about 330 US and Canadian cities,
+  England/Wales/NI street-level, Scotland wards and councils, 31-country
   Eurostat regions + 11 European national municipal tables, 36 North American city neighborhood
   tables, US FBI agency/county/state tables by real city and county outline,
   England and Wales districts, Canada CMA/police/province tables, Australia, New

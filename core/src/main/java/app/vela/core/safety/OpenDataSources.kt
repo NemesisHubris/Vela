@@ -262,7 +262,7 @@ class ArcGisSource(
             val where = "${layer.dateField} <= timestamp '$upTo 23:59:59'"
             val a = fetcher.get("${layer.url}/query?where=${enc(where)}&outStatistics=${enc(stats)}&returnGeometry=false&f=json")?.let { parseObject(it) }
                 ?.let { (it["features"] as? JsonArray)?.firstOrNull() as? JsonObject }?.get("attributes") as? JsonObject
-            (a?.get("d") ?: a?.get("D")).dbl()?.let { LocalDate.ofEpochDay((it / DAY_MS).toLong()) }
+            a?.let { dayOf(it, "d") ?: dayOf(it, "D") }?.let(LocalDate::ofEpochDay)
         },
         count = { from, to -> countOf(dateWhereIn(layer, from, to)) },
     )
@@ -299,15 +299,18 @@ class ArcGisSource(
     /** A report with its number, when the layer counts by report. */
     private class Row(val record: CrimeRecord, val report: String?)
 
+    /** A date and time is a number of milliseconds, a date alone is "2026-11-30". */
+    private fun dayOf(a: JsonObject, field: String): Long? = a[field].dbl()?.let { (it / DAY_MS).toLong() } ?: isoDay(a.s(field))
+
     private fun recordOf(layer: ArcGisLayer, o: JsonObject): Row? {
         val a = o["attributes"] as? JsonObject ?: return null
         val g = o["geometry"] as? JsonObject ?: return null
-        val ms = a[layer.dateField].dbl() ?: return null
+        val day = dayOf(a, layer.dateField) ?: return null
         val lng = g["x"].dbl() ?: return null
         val lat = g["y"].dbl() ?: return null
         val m = layer.offence(a) ?: return null
         val hour = layer.hourField?.let { parseHour(a[it], layer.hhmmHour) }
-        return Row(CrimeRecord(lat, lng, m.category, (ms / DAY_MS).toLong(), hour, m.weapon), layer.reportField?.let { a.s(it) })
+        return Row(CrimeRecord(lat, lng, m.category, day, hour, m.weapon), layer.reportField?.let { a.s(it) })
     }
 
     /**
